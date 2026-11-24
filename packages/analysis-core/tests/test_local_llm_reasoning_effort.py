@@ -79,3 +79,10 @@ def test_sent_through_request_to_chat_ai(sent, monkeypatch):
     monkeypatch.setenv("LOCAL_LLM_REASONING_EFFORT", "none")
     llm.request_to_chat_ai(MESSAGES, model="gemma4:e4b", provider="local", local_llm_address="127.0.0.1:11434")
     assert sent[0]["reasoning_effort"] == "none"
+
+
+def test_effort_can_change_for_each_request(sent, monkeypatch):
+    monkeypatch.setenv("LOCAL_LLM_REASONING_EFFORT", "medium")
+    for effort in ("none", "high", None):
+        llm.request_to_chat_ai(MESSAGES, model="gpt-oss", provider="local", local_reasoning_effort=effort)
+    assert [body["reasoning_effort"] for body in sent] == ["none", "high", "medium"]

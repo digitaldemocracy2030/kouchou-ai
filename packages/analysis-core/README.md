@@ -52,14 +52,16 @@ kouchou-analyze --config config.json --only embedding
 ```
 
 ```bash
-LOCAL_LLM_REASONING_EFFORT=high kouchou-analyze kj-group \
+kouchou-analyze kj-group \
   --from-run outputs/my-analysis --provider local --model YOUR_REASONING_MODEL \
-  --limit 30 --max-evaluations 250
+  --limit 30 --max-evaluations 250 --merge-effort none --reflection-effort high
 ```
 
-`--limit` は CSV の先頭から使う枚数です。`--neighbors` は一枚あたりの近傍数、`--max-group-size` はモデルが一度に読む束の枚数上限です。`LOCAL_LLM_REASONING_EFFORT` の対応値はローカルのモデルと接続先に従います。自分で生成した信頼できる実行ディレクトリを指定してください。`embeddings.pkl` は Python の pickle 形式です。
+`--limit` は CSV の先頭から使う枚数です。`--neighbors` は一枚あたりの近傍数、`--max-group-size` はモデルが一度に読む束の枚数上限です。自分で生成した信頼できる実行ディレクトリを指定してください。`embeddings.pkl` は Python の pickle 形式です。
 
-埋め込みの近傍を比較候補に使い、モデルが両方の束を読んで、共通する具体的な一文と全カードの引用根拠を出せたときに統合します。残った束と単独カードは `kj_groups.json` の `roots`、表札と所属カードは `nodes`、採否と根拠は `decisions` で確認できます。評価回数の上限に達した場合は `stop_reason` が `evaluation_limit` になります。保存する JSON には抽出済み意見と引用を含みます。
+モデルは埋め込みの近傍から統合候補を読み、仮の表札と各カードの根拠を返します。採用候補が `--reflect-from-size`（既定は4枚）に達すると、別のリクエストで束全体を読み直し、最終の表札と根拠を作ります。再検討で見送った場合は元の束を残します。LocalLLM の既定の推論設定は一次判定が `none`、再検討が `high` です。再検討には `LOCAL_LLM_REASONING_EFFORT` で指定した値も使えます。対応する推論設定の値は接続先とモデルに従います。`--reflection-model` で再検討用のモデルを指定できます。
+
+残った束と単独カードは `kj_groups.json` の `roots`、表札と所属カードは `nodes`、一次判定・再検討・根拠は `decisions` で確認できます。一次判定の上限に達した場合は `stop_reason` が `evaluation_limit` になります。保存する JSON には抽出済み意見と引用を含みます。
 
 ```bash
 jq -r '.roots[] as $id | .nodes[$id] | [.label, (.card_ids | join(", "))] | @tsv' \

@@ -784,6 +784,8 @@ def request_to_local_llm(
     json_schema: dict | type[BaseModel] | None = None,
     address: str = "localhost:11434",
     timeout_seconds: int = DEFAULT_REQUEST_TIMEOUT_SECONDS,
+    *,
+    reasoning_effort: str | None = None,
 ) -> tuple[str, int, int, int]:  # 戻り値を文字列とトークン使用量(入力・出力・合計)のタプルに変更
     """ローカルLLM（OllamaやLM Studio）にリクエストを送信する関数
 
@@ -841,7 +843,8 @@ def request_to_local_llm(
 
         if response_format:
             payload["response_format"] = response_format
-        reasoning_effort = local_llm_reasoning_effort()
+        if reasoning_effort is None:
+            reasoning_effort = local_llm_reasoning_effort()
         if reasoning_effort:
             payload["reasoning_effort"] = reasoning_effort
 
@@ -870,6 +873,8 @@ def request_to_chat_ai(
     local_llm_address: str | None = None,
     user_api_key: str | None = None,
     timeout_seconds: int = DEFAULT_REQUEST_TIMEOUT_SECONDS,
+    *,
+    local_reasoning_effort: str | None = None,
 ) -> tuple[str, int, int, int]:  # 戻り値を文字列とトークン使用量(入力・出力・合計)のタプルに変更
     """AIプロバイダーにチャットリクエストを送信する関数
 
@@ -880,6 +885,7 @@ def request_to_chat_ai(
         json_schema: JSONスキーマ（Pydanticモデルまたは辞書）
         provider: 使用するプロバイダー（"openai", "azure", "local", "openrouter", "gemini"）
         local_llm_address: ローカルLLMのアドレス（provider="local"の場合のみ使用）
+        local_reasoning_effort: LocalLLM に対するリクエスト単位の推論設定。None のときは環境変数を使用する
 
     Returns:
         AIからのレスポンスとトークン使用量(入力・出力・合計)のタプル
@@ -896,7 +902,15 @@ def request_to_chat_ai(
 
     def dispatch():
         return _dispatch_chat_request(
-            messages, model, is_json, json_schema, provider, local_llm_address, user_api_key, timeout_seconds
+            messages,
+            model,
+            is_json,
+            json_schema,
+            provider,
+            local_llm_address,
+            user_api_key,
+            timeout_seconds,
+            local_reasoning_effort,
         )
 
     if provider == "gemini":
@@ -914,6 +928,7 @@ def _dispatch_chat_request(
     local_llm_address: str | None,
     user_api_key: str | None,
     timeout_seconds: int,
+    local_reasoning_effort: str | None,
 ) -> tuple[str, int, int, int]:
     if provider == "azure":
         return request_to_azure_chatcompletion(messages, is_json, json_schema, user_api_key, timeout_seconds)
@@ -921,7 +936,9 @@ def _dispatch_chat_request(
         return request_to_openai(messages, model, is_json, json_schema, user_api_key, timeout_seconds)
     elif provider == "local":
         address = local_llm_address or "localhost:11434"
-        return request_to_local_llm(messages, model, is_json, json_schema, address, timeout_seconds)
+        return request_to_local_llm(
+            messages, model, is_json, json_schema, address, timeout_seconds, reasoning_effort=local_reasoning_effort
+        )
     elif provider == "gemini":
         return request_to_gemini_chatcompletion(messages, model, is_json, json_schema, user_api_key, timeout_seconds)
     elif provider == "openrouter":

@@ -72,6 +72,51 @@ def test_provider_failure_does_not_send_remaining_candidates():
     assert len(attempted) == 1
 
 
+@pytest.mark.parametrize("accept", [True, False])
+def test_reflection_validates_only_provisional_merges_above_threshold(accept):
+    cards = [Card(f"A{index}", text) for index, text in enumerate(("夜に提出", "帰宅後に提出", "仕事後に手続き"))]
+    embeddings = np.array([[1, 0], [1, 0.01], [1, 0.05]])
+    reflections = []
+
+    def judge(left, right):
+        return MergeDecision(
+            decision="merge",
+            label="手続きの時間",
+            reason="時間帯のばらつきがある",
+            evidence=[Evidence(card_id=cards[i].id, quote=cards[i].text) for i in left.members + right.members],
+        ), 1
+
+    def reflect(left, right, provisional_label):
+        reflections.append((left.members + right.members, provisional_label))
+        if accept:
+            result, _ = judge(left, right)
+            return result.model_copy(update={"label": "仕事のあとに手続きを済ませたい"}), 10
+        return MergeDecision(decision="defer", label="", reason="追加の文脈が必要", evidence=[]), 10
+
+    result = group_cards(
+        cards,
+        embeddings,
+        judge,
+        neighbors=1,
+        max_group_size=3,
+        max_evaluations=20,
+        workers=2,
+        reflect=reflect,
+        reflect_from_size=3,
+    )
+    assert len(reflections) == result["reflection_count"] == 1
+    assert sorted(reflections[0][0]) == [0, 1, 2]
+    assert reflections[0][1] == "手続きの時間"
+    assert result["token_usage"] == 13
+    assert result["reflection_token_usage"] == 10
+    if accept:
+        assert result["nodes"][result["roots"][0]]["label"] == "仕事のあとに手続きを済ませたい"
+        assert result["decisions"][-1]["status"] == "accepted"
+    else:
+        assert len(result["roots"]) == 2
+        assert result["decisions"][-1]["status"] == "reflection_rejected"
+
+
 def test_cli_reuses_artifacts_and_writes_model_decision(tmp_path, monkeypatch):
     (tmp_path / "args.csv").write_text("arg-id,argument\n01,仕事後の申請\n02,夜の申請\n", encoding="utf-8")
     (tmp_path / "embeddings.pkl").write_bytes(
@@ -86,8 +131,8 @@ def test_cli_reuses_artifacts_and_writes_model_decision(tmp_path, monkeypatch):
 
     def request(messages, **kwargs):
         payload = json.loads(messages[-1]["content"])
-        cards = [card for group in payload for card in group["cards"]]
-        calls.append(kwargs["model"])
+        cards = [card for group in payload["groups"] for card in group["cards"]]
+        calls.append((kwargs["model"], kwargs["local_reasoning_effort"], payload.get("provisional_label")))
         decision = MergeDecision(
             decision="merge",
             label="夜にも申請できるようにしたい",
@@ -98,15 +143,29 @@ def test_cli_reuses_artifacts_and_writes_model_decision(tmp_path, monkeypatch):
 
     monkeypatch.setattr(kj_cli, "request_to_chat_ai", request)
     monkeypatch.setattr(
-        sys, "argv", ["kouchou-analyze", "kj-group", "--from-run", str(tmp_path), "--model", "test-model"]
+        sys,
+        "argv",
+        [
+            "kouchou-analyze",
+            "kj-group",
+            "--from-run",
+            str(tmp_path),
+            "--model",
+            "test-model",
+            "--reflection-model",
+            "other-model",
+            "--reflect-from-size",
+            "2",
+        ],
     )
     monkeypatch.setenv("LOCAL_LLM_REASONING_EFFORT", "high")
     assert main() == 0
     artifact = tmp_path / "kj_groups.json"
     result = json.loads(artifact.read_text(encoding="utf-8"))
-    assert result["settings"]["reasoning_effort"] == "high"
+    assert result["settings"]["merge_effort"] == "none"
+    assert result["settings"]["reflection_effort"] == "high"
     assert result["nodes"][result["roots"][0]]["card_ids"] == ["01", "02"]
-    assert result["token_usage"] == 30
+    assert result["token_usage"] == 60
     assert main() == 1
-    assert calls == ["test-model"]
+    assert calls == [("test-model", "none", None), ("other-model", "high", "夜にも申請できるようにしたい")]
     assert json.loads(artifact.read_text(encoding="utf-8")) == result

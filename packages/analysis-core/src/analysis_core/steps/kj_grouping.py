@@ -84,6 +84,8 @@ def group_cards(
     max_group_size: int,
     max_evaluations: int,
     workers: int,
+    reflect: Callable[[Group, Group, str], tuple[MergeDecision, int]] | None = None,
+    reflect_from_size: int = 4,
 ) -> dict:
     """Build a forest by evaluating each candidate as a whole with the model."""
     if not cards or embeddings.ndim != 2 or embeddings.shape[0] != len(cards) or embeddings.shape[1] == 0:
@@ -98,6 +100,8 @@ def group_cards(
     decisions = []
     evaluated = set()
     tokens = 0
+    reflections = 0
+    reflection_tokens = 0
     stop_reason = "no_eligible_candidates"
 
     with ThreadPoolExecutor(max_workers=workers) as executor:
@@ -145,6 +149,21 @@ def group_cards(
                     entry["status"] = "superseded_candidate"
                     continue
 
+                if reflect is not None and len(members) >= reflect_from_size:
+                    decision, used_tokens = reflect(groups[left], groups[right], decision.label)
+                    tokens += used_tokens
+                    reflections += 1
+                    reflection_tokens += used_tokens
+                    entry["reflection"] = decision.model_dump()
+                    if decision.decision != "merge":
+                        entry["status"] = "reflection_rejected"
+                        continue
+                    why_rejected = _rejected_merge(decision, [cards[index] for index in members])
+                    if why_rejected:
+                        entry["status"] = "reflection_invalid_evidence"
+                        entry["validation_error"] = why_rejected
+                        continue
+
                 group = Group(len(groups), members, decision.label.strip(), (left, right))
                 groups.append(group)
                 roots.difference_update((left, right))
@@ -168,6 +187,8 @@ def group_cards(
             for group in groups
         ],
         "decisions": decisions,
+        "reflection_count": reflections,
+        "reflection_token_usage": reflection_tokens,
         "stop_reason": stop_reason,
         "token_usage": tokens,
     }
