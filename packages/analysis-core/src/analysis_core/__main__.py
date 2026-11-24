@@ -19,9 +19,15 @@ from analysis_core.services.error_summary import redact_secrets
 
 def main() -> int:
     """Main CLI entry point."""
+    if sys.argv[1:2] == ["kj-group"]:
+        from analysis_core.kj_cli import main as kj_main
+
+        return kj_main(sys.argv[2:])
+
     parser = argparse.ArgumentParser(
         prog="kouchou-analyze",
         description="広聴AI分析パイプライン - Broadlistening Analysis Pipeline",
+        epilog="KJ法を参考にした探索用分析: kouchou-analyze kj-group --help",
     )
     parser.add_argument(
         "--config",

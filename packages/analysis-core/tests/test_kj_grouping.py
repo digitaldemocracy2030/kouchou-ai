@@ -1,0 +1,112 @@
+"""Tests for decisions changing the hierarchy and for the CLI artifacts."""
+
+import json
+import pickle
+import sys
+
+import numpy as np
+import pytest
+
+from analysis_core import kj_cli
+from analysis_core.__main__ import main
+from analysis_core.steps.kj_grouping import Card, Evidence, MergeDecision, group_cards
+
+
+def test_group_is_read_as_a_whole_again_after_merging():
+    cards = [Card(f"A{index}", text) for index, text in enumerate(("仕事後の申請", "夜の申請", "夜の質問窓口"))]
+    embeddings = np.array([[1, 0], [1, 0.01], [1, 0.05]])
+    labels_given_to_judge = []
+
+    def judge(left, right):
+        members = set(left.members + right.members)
+        if len(members) == 2:
+            return MergeDecision(
+                decision="merge",
+                label="仕事の後でも申請できる時間が必要",
+                reason="夜の手続きが共通",
+                evidence=[Evidence(card_id=cards[index].id, quote=cards[index].text) for index in sorted(members)],
+            ), 10
+        labels_given_to_judge.extend((left.label, right.label))
+        return MergeDecision(
+            decision="keep_separate", label="", reason="質問窓口と申請できる時間は条件が違う", evidence=[]
+        ), 10
+
+    result = group_cards(cards, embeddings, judge, neighbors=1, max_group_size=3, max_evaluations=20, workers=2)
+    assert [result["nodes"][index]["card_ids"] for index in result["roots"]] == [["A2"], ["A0", "A1"]]
+    assert "仕事の後でも申請できる時間が必要" in labels_given_to_judge
+    assert [entry["status"] for entry in result["decisions"]] == ["accepted", "superseded_candidate", "keep_separate"]
+    assert result["token_usage"] == 30
+
+
+def test_invalid_evidence_and_evaluation_limit_leave_cards_unmerged():
+    cards = [Card("A", "窓口"), Card("B", "オンライン"), Card("C", "書類")]
+
+    def judge(left, right):
+        return MergeDecision(
+            decision="merge",
+            label="手続きを簡単にしたい",
+            reason="共通点がある",
+            evidence=[Evidence(card_id="A", quote="本文にない引用"), Evidence(card_id="B", quote="オンライン")],
+        ), 1
+
+    result = group_cards(
+        cards, np.ones((len(cards), 2)), judge, neighbors=2, max_group_size=3, max_evaluations=1, workers=1
+    )
+    assert result["roots"] == [0, 1, 2]
+    assert result["stop_reason"] == "evaluation_limit"
+    assert result["decisions"][0]["status"] == "invalid_evidence"
+
+
+def test_provider_failure_does_not_send_remaining_candidates():
+    cards = [Card("A", "窓口"), Card("B", "オンライン"), Card("C", "書類")]
+    attempted = []
+
+    def judge(left, right):
+        attempted.append((left.id, right.id))
+        raise OSError("provider connection failed")
+
+    with pytest.raises(OSError, match="provider connection failed"):
+        group_cards(
+            cards, np.ones((len(cards), 2)), judge, neighbors=2, max_group_size=3, max_evaluations=20, workers=1
+        )
+    assert len(attempted) == 1
+
+
+def test_cli_reuses_artifacts_and_writes_model_decision(tmp_path, monkeypatch):
+    (tmp_path / "args.csv").write_text("arg-id,argument\n01,仕事後の申請\n02,夜の申請\n", encoding="utf-8")
+    (tmp_path / "embeddings.pkl").write_bytes(
+        pickle.dumps(
+            [
+                {"arg-id": "02", "embedding": [1.0, 0.0]},
+                {"arg-id": "01", "embedding": [1.0, 0.0]},
+            ]
+        )
+    )
+    calls = []
+
+    def request(messages, **kwargs):
+        payload = json.loads(messages[-1]["content"])
+        cards = [card for group in payload for card in group["cards"]]
+        calls.append(kwargs["model"])
+        decision = MergeDecision(
+            decision="merge",
+            label="夜にも申請できるようにしたい",
+            reason="両方が時間帯を挙げている",
+            evidence=[Evidence(card_id=card["id"], quote=card["text"]) for card in cards],
+        )
+        return decision.model_dump_json(), 20, 10, 30
+
+    monkeypatch.setattr(kj_cli, "request_to_chat_ai", request)
+    monkeypatch.setattr(
+        sys, "argv", ["kouchou-analyze", "kj-group", "--from-run", str(tmp_path), "--model", "test-model"]
+    )
+    monkeypatch.setenv("LOCAL_LLM_REASONING_EFFORT", "high")
+    assert main() == 0
+    artifact = tmp_path / "kj_groups.json"
+    result = json.loads(artifact.read_text(encoding="utf-8"))
+    assert result["settings"]["reasoning_effort"] == "high"
+    assert result["nodes"][result["roots"][0]]["card_ids"] == ["01", "02"]
+    assert result["token_usage"] == 30
+    assert main() == 1
+    assert calls == ["test-model"]
+    assert json.loads(artifact.read_text(encoding="utf-8")) == result

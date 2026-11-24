@@ -42,6 +42,30 @@ kouchou-analyze --config config.json
 
 CLI の canonical output は `hierarchical_result.json` です。既定ではローカル確認用の補助 HTML として `report.html` も生成しますが、これは保存・配信の対象ではありません。
 
+#### KJ法を参考にしたボトムアップのグループ編成（実験機能）
+
+既存の分析出力にある `args.csv` と `embeddings.pkl` を使い、小さな意見の束を作ります。新しい入力を使うときは、同じ設定で抽出と埋め込みを順に実行します。
+
+```bash
+kouchou-analyze --config config.json --only extraction
+kouchou-analyze --config config.json --only embedding
+```
+
+```bash
+LOCAL_LLM_REASONING_EFFORT=high kouchou-analyze kj-group \
+  --from-run outputs/my-analysis --provider local --model YOUR_REASONING_MODEL \
+  --limit 30 --max-evaluations 250
+```
+
+`--limit` は CSV の先頭から使う枚数です。`--neighbors` は一枚あたりの近傍数、`--max-group-size` はモデルが一度に読む束の枚数上限です。`LOCAL_LLM_REASONING_EFFORT` の対応値はローカルのモデルと接続先に従います。自分で生成した信頼できる実行ディレクトリを指定してください。`embeddings.pkl` は Python の pickle 形式です。
+
+埋め込みの近傍を比較候補に使い、モデルが両方の束を読んで、共通する具体的な一文と全カードの引用根拠を出せたときに統合します。残った束と単独カードは `kj_groups.json` の `roots`、表札と所属カードは `nodes`、採否と根拠は `decisions` で確認できます。評価回数の上限に達した場合は `stop_reason` が `evaluation_limit` になります。保存する JSON には抽出済み意見と引用を含みます。
+
+```bash
+jq -r '.roots[] as $id | .nodes[$id] | [.label, (.card_ids | join(", "))] | @tsv' \
+  outputs/my-analysis/kj_groups.json
+```
+
 ### ライブラリとして
 
 ```python
