@@ -3,7 +3,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useMessages } from "@/lib/i18n/LanguageContext";
 import type { Messages } from "@/lib/i18n/messages";
 import type { ChartType, Result } from "@/type";
-import { Box, Button, HStack, Icon, SegmentGroup, Stack } from "@chakra-ui/react";
+import { Box, Button, HStack, Icon, NativeSelect, SegmentGroup, Stack, Text } from "@chakra-ui/react";
 import { CogIcon, Filter, FullscreenIcon } from "lucide-react";
 import type React from "react";
 import type { ComponentType } from "react";
@@ -39,6 +39,7 @@ export type ResolvedChartMode = {
   label: string;
   icon: ComponentType;
   isDisabled: boolean;
+  isOptional?: boolean;
   /** 無効時の理由、または有効時は読者の目的（「全部読む」など）。両方無いときは undefined */
   tooltip?: string;
 };
@@ -79,7 +80,7 @@ export function resolveChartModes(
     const overrideDisabled = disabledModeOverrides[mode.id] ?? false;
     const isDisabled = pluginDisabled || overrideDisabled;
     const tooltip = isDisabled && mode.disabledTooltip ? mode.disabledTooltip : undefined;
-    return { id: mode.id, label: mode.label, icon: mode.icon, isDisabled, tooltip };
+    return { id: mode.id, label: mode.label, icon: mode.icon, isDisabled, isOptional: mode.isOptional, tooltip };
   });
 }
 
@@ -144,17 +145,22 @@ export function SelectChartButton({
   attentionFilterBadgeCount,
 }: Props) {
   const messages = useMessages();
-  // Generate items from plugin registry, filtered by enabledCharts
+  const modes = useMemo(
+    () =>
+      resolveChartModes(result, enabledCharts, chartOrder, disabledModeOverrides).map((mode) =>
+        localizeChartMode(mode, messages),
+      ),
+    [result, enabledCharts, chartOrder, disabledModeOverrides, messages],
+  );
+  const useCompactSelector = modes.some((mode) => mode.isOptional);
+  const activeMode = modes.find((mode) => mode.id === selected);
   const items = useMemo(() => {
-    // resolveChartModes で並び順・無効判定を一元化し、文言だけ表示言語の辞書で上書きする。
-    return resolveChartModes(result, enabledCharts, chartOrder, disabledModeOverrides)
-      .map((mode) => localizeChartMode(mode, messages))
-      .map((mode) => ({
-        value: mode.id,
-        label: SegmentItemWithIcon(mode.icon, mode.label, selected === mode.id, mode.tooltip),
-        isDisabled: mode.isDisabled,
-      }));
-  }, [selected, result, disabledModeOverrides, enabledCharts, chartOrder, messages]);
+    return modes.map((mode) => ({
+      value: mode.id,
+      label: SegmentItemWithIcon(mode.icon, mode.label, selected === mode.id, mode.tooltip),
+      isDisabled: mode.isDisabled,
+    }));
+  }, [selected, modes]);
 
   // Calculate dynamic tab width based on mode count
   const modeCount = items.length;
@@ -172,19 +178,43 @@ export function SelectChartButton({
   return (
     <Box maxW="1200px" mx="auto" mb={2}>
       <Box display="grid" gridTemplateColumns={["1fr", null, "1fr auto"]} gap="3">
-        <SegmentGroup.Root
-          id="chart-type-selector"
-          value={selected}
-          onChange={handleChange}
-          size="md"
-          justifySelf={["center", null, "left", "center"]}
-          ml={[0, null, null, "104px"]}
-          w={["100%", null, "auto"]}
-          h={["80px", null, "56px"]}
-        >
-          <SegmentGroup.Indicator bg="white" border="1px solid #E4E4E7" boxShadow="0 4px 6px 0 rgba(0, 0, 0, 0.1)" />
-          <SegmentGroup.Items items={items} w={tabWidth} h="100%" cursor="pointer" />
-        </SegmentGroup.Root>
+        {useCompactSelector ? (
+          <Stack gap={1} alignSelf="center" minW={0} w={{ base: "100%", md: "xs" }}>
+            <NativeSelect.Root>
+              <NativeSelect.Field
+                aria-label={messages.optionalViews.selector}
+                value={selected}
+                onChange={(event) => onChange(event.target.value)}
+              >
+                {modes.map((mode) => (
+                  <option key={mode.id} value={mode.id} disabled={mode.isDisabled} title={mode.tooltip}>
+                    {mode.label}
+                  </option>
+                ))}
+              </NativeSelect.Field>
+              <NativeSelect.Indicator />
+            </NativeSelect.Root>
+            {activeMode?.tooltip && (
+              <Text fontSize="sm" color="gray.700">
+                {activeMode.tooltip}
+              </Text>
+            )}
+          </Stack>
+        ) : (
+          <SegmentGroup.Root
+            id="chart-type-selector"
+            value={selected}
+            onChange={handleChange}
+            size="md"
+            justifySelf={["center", null, "left", "center"]}
+            ml={[0, null, null, "104px"]}
+            w={["100%", null, "auto"]}
+            h={["80px", null, "56px"]}
+          >
+            <SegmentGroup.Indicator bg="white" border="1px solid #E4E4E7" boxShadow="0 4px 6px 0 rgba(0, 0, 0, 0.1)" />
+            <SegmentGroup.Items items={items} w={tabWidth} h="100%" cursor="pointer" />
+          </SegmentGroup.Root>
+        )}
 
         <HStack gap={1} justifySelf={["end"]} alignSelf={"center"}>
           {onClickAttentionFilter && (

@@ -82,6 +82,10 @@ export interface ChartMode {
   label: string;
   /** Icon component for this mode */
   icon: ComponentType;
+  /** Opt-in mode, shown in the compact selector when enabled by the report owner. */
+  isOptional?: boolean;
+  /** The chart supplies navigation to individual opinions. */
+  showsOpinions?: boolean;
   /** Whether this mode can be disabled based on data */
   canBeDisabled?: boolean;
   /** Function to check if mode should be disabled */

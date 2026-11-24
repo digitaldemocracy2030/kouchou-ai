@@ -18,6 +18,7 @@ const states = [
   "属性なし",
   "空の意見",
   "明示的な散布図",
+  "オプション可視化",
   "翻訳あり",
 ];
 
@@ -60,6 +61,13 @@ export function ViewerStates() {
   }
   if (state === "明示的な散布図")
     result.visualizationConfig = { version: "1", enabledCharts: ["scatterAll", "treemap"], defaultChart: "scatterAll" };
+  if (state === "オプション可視化") {
+    result.visualizationConfig = {
+      version: "1",
+      enabledCharts: ["scatterAll", "hierarchyList", "mandalart", "stickyNotes"],
+      defaultChart: "scatterAll",
+    };
+  }
   if (state === "翻訳あり") result = withMockTranslations(result);
   return (
     <main style={{ padding: 16 }}>

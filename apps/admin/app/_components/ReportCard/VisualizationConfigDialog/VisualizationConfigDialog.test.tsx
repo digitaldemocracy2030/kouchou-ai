@@ -89,3 +89,22 @@ test("取得失敗時にデフォルト値で既存設定を上書きしない",
   expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
   expect(updateVisualizationConfig).not.toHaveBeenCalled();
 });
+
+test("レポートに任意のビューを追加し、既存の初期表示を保持する", async () => {
+  mount();
+  const mandalart = await screen.findByRole("checkbox", { name: "マンダラート" });
+  const stickyNotes = screen.getByRole("checkbox", { name: "付箋" });
+  expect(mandalart).not.toBeChecked();
+  expect(stickyNotes).not.toBeChecked();
+  fireEvent.click(screen.getByText("マンダラート"));
+  await waitFor(() => expect(mandalart).toBeChecked());
+  fireEvent.click(screen.getByText("付箋"));
+  await waitFor(() => expect(stickyNotes).toBeChecked());
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(updateVisualizationConfig).toHaveBeenCalledWith("test", {
+      ...initial,
+      enabledCharts: [...initial.enabledCharts, "mandalart", "stickyNotes"],
+    }),
+  );
+});

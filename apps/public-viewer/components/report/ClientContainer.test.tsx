@@ -229,3 +229,31 @@ describe("フィルタボタン", () => {
     await flush();
   });
 });
+
+describe("レポートごとのオプション可視化", () => {
+  const config = {
+    version: "1",
+    enabledCharts: ["scatterAll", "mandalart", "stickyNotes"],
+    defaultChart: "scatterAll",
+  };
+
+  it("管理者が有効にした表示を読者が選べる", async () => {
+    await renderViewer({ visualizationConfig: config });
+
+    const selector = screen.getByRole("combobox", { name: "表示方法" });
+    expect(selector).toHaveValue("scatterAll");
+    expect(within(selector).getByRole("option", { name: "付箋" })).toBeEnabled();
+
+    fireEvent.change(selector, { target: { value: "mandalart" } });
+    expect(await screen.findByRole("button", { name: "上の話題へ" })).toBeDisabled();
+    expect(screen.queryByTestId("scatter")).not.toBeInTheDocument();
+  });
+
+  it("座標がない場合は付箋を選べず、既定に指定されていても別のビューを選べる", async () => {
+    await renderViewer({ arguments: [], visualizationConfig: { ...config, defaultChart: "stickyNotes" } });
+
+    const selector = screen.getByRole("combobox", { name: "表示方法" });
+    expect(within(selector).getByRole("option", { name: "付箋" })).toBeDisabled();
+    expect(selector).toHaveValue("scatterAll");
+  });
+});

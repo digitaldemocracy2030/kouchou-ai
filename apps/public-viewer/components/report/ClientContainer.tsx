@@ -106,10 +106,13 @@ export function ClientContainer({ result }: Props) {
     return !isEmpty;
   }, [result.clusters, maxDensity, minValue]);
 
-  // 濃い意見の抽出結果が 0 件になったら、一つ上の階層を濃い意見として見せないよう全体表示へ戻す。
+  // 濃い意見の抽出結果が 0 件、または任意ビューの描画に必要なデータが欠けていれば選び直す。
   // 管理者が外した表示へは切り替えない（全体表示が無ければ表示順で先頭の選べる表示、それも無ければそのまま）
   useEffect(() => {
-    if (selectedChart !== "scatterDensity" || isDenseGroupEnabled) return;
+    const activeMode = chartRegistry.getByMode(selectedChart)?.manifest.modes.find(({ id }) => id === selectedChart);
+    const lostDensity = selectedChart === "scatterDensity" && !isDenseGroupEnabled;
+    const unavailableOptionalMode = activeMode?.isOptional && activeMode.isDisabled?.(result);
+    if (!lostDensity && !unavailableOptionalMode) return;
     const selectable = resolveChartModes(result, enabledCharts, chartOrder, {
       scatterDensity: !isDenseGroupEnabled,
     }).filter((mode) => !mode.isDisabled);
@@ -197,7 +200,8 @@ export function ClientContainer({ result }: Props) {
 
   // --- クラスタ表示 ---
   const clustersToDisplay = useMemo(() => {
-    if (selectedChart === "hierarchyList") return [];
+    const mode = chartRegistry.getByMode(selectedChart)?.manifest.modes.find(({ id }) => id === selectedChart);
+    if (mode?.showsOpinions) return [];
     let c: Cluster[] = [];
     if (selectedChart === "scatterDensity" || selectedChart === "scatterDetail") {
       // 最深階層はフィルタ前の result で決める（抽出が 0 件でも一つ上の階層に繰り上げない）

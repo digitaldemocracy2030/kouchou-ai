@@ -132,6 +132,10 @@ export function loadBuiltinChartPlugins(): void {
   chartRegistry.register(scatterPlugin);
   chartRegistry.register(treemapPlugin);
   chartRegistry.register(hierarchyListPlugin);
+  const { mandalartPlugin } = require("./mandalart");
+  const { stickyNotesPlugin } = require("./sticky-notes");
+  chartRegistry.register(mandalartPlugin);
+  chartRegistry.register(stickyNotesPlugin);
 
   console.debug(`Loaded ${chartRegistry.getAll().length} chart plugins`);
 }

@@ -34,6 +34,8 @@ const AVAILABLE_CHARTS: { id: ChartType; label: string }[] = [
   { id: "scatterDensity", label: "散布図（密度）" },
   { id: "treemap", label: "ツリーマップ" },
   { id: "hierarchyList", label: "階層リスト" },
+  { id: "mandalart", label: "マンダラート" },
+  { id: "stickyNotes", label: "付箋" },
 ];
 
 const DEFAULT_CONFIG: ReportDisplayConfig = {
@@ -125,20 +127,18 @@ function Dialog({ config, setConfig, report, isOpen, setIsOpen, isLoading }: Dia
 
   /** 表示チャートを切り替え、既定チャートを外した場合は残るチャートへ切り替える。 */
   const handleChartToggle = (chartId: ChartType, checked: boolean) => {
-    const newEnabledCharts = checked
-      ? [...config.enabledCharts, chartId]
-      : config.enabledCharts.filter((id) => id !== chartId);
+    setConfig((current) => {
+      if (!current) return current;
+      const enabledCharts = checked
+        ? [...new Set([...current.enabledCharts, chartId])]
+        : current.enabledCharts.filter((id) => id !== chartId);
+      if (enabledCharts.length === 0) return current;
 
-    // If we're disabling the default chart, update the default
-    let newDefaultChart = config.defaultChart;
-    if (!checked && config.defaultChart === chartId) {
-      newDefaultChart = newEnabledCharts[0] || undefined;
-    }
-
-    setConfig({
-      ...config,
-      enabledCharts: newEnabledCharts,
-      defaultChart: newDefaultChart,
+      return {
+        ...current,
+        enabledCharts,
+        defaultChart: !checked && current.defaultChart === chartId ? enabledCharts[0] : current.defaultChart,
+      };
     });
   };
 
