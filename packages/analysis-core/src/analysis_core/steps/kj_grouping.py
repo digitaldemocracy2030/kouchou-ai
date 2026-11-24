@@ -33,12 +33,15 @@ class Evidence(BaseModel):
     quote: str
 
 
-class MergeDecision(BaseModel):
+class MergeProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     decision: Literal["merge", "keep_separate", "defer"]
     label: str
     reason: str
+
+
+class MergeDecision(MergeProposal):
     evidence: list[Evidence]
 
 
@@ -78,7 +81,7 @@ def _rejected_merge(decision: MergeDecision, cards: list[Card]) -> str | None:
 def group_cards(
     cards: list[Card],
     embeddings: np.ndarray,
-    judge: Callable[[Group, Group], tuple[MergeDecision, int]],
+    judge: Callable[[Group, Group], tuple[MergeProposal, int]],
     *,
     neighbors: int,
     max_group_size: int,
@@ -139,30 +142,29 @@ def group_cards(
                     entry["status"] = decision.decision
                     continue
 
-                members = tuple(sorted(groups[left].members + groups[right].members))
-                why_rejected = _rejected_merge(decision, [cards[index] for index in members])
-                if why_rejected:
-                    entry["status"] = "invalid_evidence"
-                    entry["validation_error"] = why_rejected
+                if not decision.label.strip() or not decision.reason.strip():
+                    entry["status"] = "invalid_proposal"
                     continue
                 if left not in roots or right not in roots:
                     entry["status"] = "superseded_candidate"
                     continue
 
+                members = tuple(sorted(groups[left].members + groups[right].members))
                 if reflect is not None and len(members) >= reflect_from_size:
-                    decision, used_tokens = reflect(groups[left], groups[right], decision.label)
+                    review, used_tokens = reflect(groups[left], groups[right], decision.label)
                     tokens += used_tokens
                     reflections += 1
                     reflection_tokens += used_tokens
-                    entry["reflection"] = decision.model_dump()
-                    if decision.decision != "merge":
+                    entry["reflection"] = review.model_dump()
+                    if review.decision != "merge":
                         entry["status"] = "reflection_rejected"
                         continue
-                    why_rejected = _rejected_merge(decision, [cards[index] for index in members])
+                    why_rejected = _rejected_merge(review, [cards[index] for index in members])
                     if why_rejected:
                         entry["status"] = "reflection_invalid_evidence"
                         entry["validation_error"] = why_rejected
                         continue
+                    decision = review
 
                 group = Group(len(groups), members, decision.label.strip(), (left, right))
                 groups.append(group)

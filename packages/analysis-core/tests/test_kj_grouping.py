@@ -9,7 +9,7 @@ import pytest
 
 from analysis_core import kj_cli
 from analysis_core.__main__ import main
-from analysis_core.steps.kj_grouping import Card, Evidence, MergeDecision, group_cards
+from analysis_core.steps.kj_grouping import Card, Evidence, MergeDecision, MergeProposal, group_cards
 
 
 def test_group_is_read_as_a_whole_again_after_merging():
@@ -20,16 +20,13 @@ def test_group_is_read_as_a_whole_again_after_merging():
     def judge(left, right):
         members = set(left.members + right.members)
         if len(members) == 2:
-            return MergeDecision(
+            return MergeProposal(
                 decision="merge",
                 label="仕事の後でも申請できる時間が必要",
                 reason="夜の手続きが共通",
-                evidence=[Evidence(card_id=cards[index].id, quote=cards[index].text) for index in sorted(members)],
             ), 10
         labels_given_to_judge.extend((left.label, right.label))
-        return MergeDecision(
-            decision="keep_separate", label="", reason="質問窓口と申請できる時間は条件が違う", evidence=[]
-        ), 10
+        return MergeProposal(decision="keep_separate", label="", reason="質問窓口と申請できる時間は条件が違う"), 10
 
     result = group_cards(cards, embeddings, judge, neighbors=1, max_group_size=3, max_evaluations=20, workers=2)
     assert [result["nodes"][index]["card_ids"] for index in result["roots"]] == [["A2"], ["A0", "A1"]]
@@ -42,6 +39,9 @@ def test_invalid_evidence_and_evaluation_limit_leave_cards_unmerged():
     cards = [Card("A", "窓口"), Card("B", "オンライン"), Card("C", "書類")]
 
     def judge(left, right):
+        return MergeProposal(decision="merge", label="申請を簡単にしたい", reason="共通点がある"), 1
+
+    def reflect(left, right, provisional_label):
         return MergeDecision(
             decision="merge",
             label="手続きを簡単にしたい",
@@ -50,11 +50,19 @@ def test_invalid_evidence_and_evaluation_limit_leave_cards_unmerged():
         ), 1
 
     result = group_cards(
-        cards, np.ones((len(cards), 2)), judge, neighbors=2, max_group_size=3, max_evaluations=1, workers=1
+        cards,
+        np.ones((len(cards), 2)),
+        judge,
+        neighbors=2,
+        max_group_size=3,
+        max_evaluations=1,
+        workers=1,
+        reflect=reflect,
+        reflect_from_size=2,
     )
     assert result["roots"] == [0, 1, 2]
     assert result["stop_reason"] == "evaluation_limit"
-    assert result["decisions"][0]["status"] == "invalid_evidence"
+    assert result["decisions"][0]["status"] == "reflection_invalid_evidence"
 
 
 def test_provider_failure_does_not_send_remaining_candidates():
@@ -79,18 +87,21 @@ def test_reflection_validates_only_provisional_merges_above_threshold(accept):
     reflections = []
 
     def judge(left, right):
-        return MergeDecision(
+        return MergeProposal(
             decision="merge",
             label="手続きの時間",
             reason="時間帯のばらつきがある",
-            evidence=[Evidence(card_id=cards[i].id, quote=cards[i].text) for i in left.members + right.members],
         ), 1
 
     def reflect(left, right, provisional_label):
         reflections.append((left.members + right.members, provisional_label))
         if accept:
-            result, _ = judge(left, right)
-            return result.model_copy(update={"label": "仕事のあとに手続きを済ませたい"}), 10
+            return MergeDecision(
+                decision="merge",
+                label="仕事のあとに手続きを済ませたい",
+                reason="仕事後の手続きが共通",
+                evidence=[Evidence(card_id=cards[i].id, quote=cards[i].text) for i in left.members + right.members],
+            ), 10
         return MergeDecision(decision="defer", label="", reason="追加の文脈が必要", evidence=[]), 10
 
     result = group_cards(
@@ -133,12 +144,10 @@ def test_cli_reuses_artifacts_and_writes_model_decision(tmp_path, monkeypatch):
         payload = json.loads(messages[-1]["content"])
         cards = [card for group in payload["groups"] for card in group["cards"]]
         calls.append((kwargs["model"], kwargs["local_reasoning_effort"], payload.get("provisional_label")))
-        decision = MergeDecision(
-            decision="merge",
-            label="夜にも申請できるようにしたい",
-            reason="両方が時間帯を挙げている",
-            evidence=[Evidence(card_id=card["id"], quote=card["text"]) for card in cards],
-        )
+        response = {"decision": "merge", "label": "夜にも申請できるようにしたい", "reason": "両方が時間帯を挙げている"}
+        if kwargs["json_schema"] == MergeDecision:
+            response["evidence"] = [{"card_id": card["id"], "quote": card["text"]} for card in cards]
+        decision = kwargs["json_schema"].model_validate(response)
         return decision.model_dump_json(), 20, 10, 30
 
     monkeypatch.setattr(kj_cli, "request_to_chat_ai", request)

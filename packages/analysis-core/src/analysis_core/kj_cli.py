@@ -13,7 +13,7 @@ import polars as pl
 from analysis_core.core.orchestration import resolve_user_api_key, validate_api_keys
 from analysis_core.services.error_summary import redact_secrets
 from analysis_core.services.llm import local_llm_reasoning_effort, request_to_chat_ai
-from analysis_core.steps.kj_grouping import Card, Group, MergeDecision, group_cards
+from analysis_core.steps.kj_grouping import Card, Group, MergeDecision, MergeProposal, group_cards
 from analysis_core.steps.opinion_novelty import load_aligned_embeddings
 
 SYSTEM_PROMPT = """自由記述の意見を、KJ法の発想で小さな束から組み立てます。
@@ -25,15 +25,15 @@ SYSTEM_PROMPT = """自由記述の意見を、KJ法の発想で小さな束か�
 全体に合う具体的な一文を表札にできるなら merge とします。話題名だけが共通する、
 抽象的な表札や二つの意見の羅列が必要、または立場や条件が衝突するなら keep_separate です。
 判断材料が足りなければ defer です。既存の表札は手掛かりとし、カード本文で再確認してください。
-JSONで decision、label、reason、evidence を返してください。
-merge では label に表札を一文で書き、evidence に全カードから一つずつ、
-card_id と原文そのままの短い quote を入れてください。
-reason は決め手を日本語で短く書いてください。merge 以外は label を空文字、evidence を空リストにします。"""
+JSONで decision、label、reason を返してください。merge では label に表札を一文で書き、
+merge 以外では空文字とします。reason は決め手を日本語で一文だけ書いてください。"""
 
 REFLECTION_PROMPT = """これは採用候補になった束の再検討です。仮の表札を参考に、両方の束の全カードを読み、
 この束がなぜ一つのまとまりになるか考えてください。下位の表札を並べるだけで説明せず、
 両側に現れる具体的な状況や目的を探してください。仮の表札が根拠より広いときは書き直してください。
-共通点を具体的に表せなければ keep_separate または defer を返してください。"""
+共通点を具体的に表せなければ keep_separate または defer を返してください。
+JSONに evidence も加えてください。merge では全カードから一つずつ、card_id と本文のままの
+短い quote を入れます。merge 以外では evidence を空リストにします。"""
 
 
 def _positive_int(value: str) -> int:
@@ -121,7 +121,7 @@ def main(argv: list[str]) -> int:
             merge_effort = args.merge_effort or "none"
             reflection_effort = args.reflection_effort or local_llm_reasoning_effort() or "high"
 
-        def request(left: Group, right: Group, provisional_label: str | None = None) -> tuple[MergeDecision, int]:
+        def request(left: Group, right: Group, provisional_label: str | None = None) -> tuple[str, int]:
             payload = {"groups": [_group_payload(left, cards), _group_payload(right, cards)]}
             is_reflection = provisional_label is not None
             if is_reflection:
@@ -135,24 +135,32 @@ def main(argv: list[str]) -> int:
                     {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
                 ],
                 model=reflection_model if is_reflection else args.model,
-                json_schema=MergeDecision,
+                json_schema=MergeDecision if is_reflection else MergeProposal,
                 provider=args.provider,
                 local_llm_address=args.local_llm_address,
                 user_api_key=user_api_key,
                 local_reasoning_effort=reflection_effort if is_reflection else merge_effort,
             )
-            return MergeDecision.model_validate_json(response), total_tokens
+            return response, total_tokens
+
+        def judge(left: Group, right: Group) -> tuple[MergeProposal, int]:
+            response, tokens = request(left, right)
+            return MergeProposal.model_validate_json(response), tokens
+
+        def reflect(left: Group, right: Group, provisional_label: str) -> tuple[MergeDecision, int]:
+            response, tokens = request(left, right, provisional_label)
+            return MergeDecision.model_validate_json(response), tokens
 
         started = time.monotonic()
         result = group_cards(
             cards,
             embeddings[: len(cards)],
-            request,
+            judge,
             neighbors=args.neighbors,
             max_group_size=args.max_group_size,
             max_evaluations=args.max_evaluations,
             workers=args.workers,
-            reflect=request,
+            reflect=reflect,
             reflect_from_size=args.reflect_from_size,
         )
         result["settings"] = {
