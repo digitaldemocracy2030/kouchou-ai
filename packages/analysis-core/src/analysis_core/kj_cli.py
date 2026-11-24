@@ -40,8 +40,9 @@ REFLECTION_PROMPT = """これは採用候補になった束の再検討です。
 束の片側にしか根拠がない主張を付け足して、もう片側まで含む表札を作ることはできません。
 一方の困りごとを解消しても他方の困りごとが別に残るなら、その二つを同じ表札に連ねず見送ってください。
 共通点を具体的に表せなければ keep_separate または defer を返してください。
-JSONに evidence も加えてください。merge では全カードから一つずつ、card_id と本文のままの
-短い quote を入れます。merge 以外では evidence を空リストにします。"""
+JSONに evidence も加えてください。merge では全カードについて card_id、supports_label（そのカード単独で
+表札を支持するか）、reason（本文に基づく短い理由）を返します。カードの本文は ID を使って別途表示します。
+merge 以外では evidence を空リストにします。"""
 
 
 def _positive_int(value: str) -> int:

@@ -30,7 +30,8 @@ class Evidence(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     card_id: str
-    quote: str
+    supports_label: bool
+    reason: str
 
 
 class MergeProposal(BaseModel):
@@ -67,14 +68,16 @@ def _nearest_card_pairs(embeddings: np.ndarray, neighbors: int) -> list[tuple[in
 
 
 def _rejected_merge(decision: MergeDecision, cards: list[Card]) -> str | None:
-    """Verify that every candidate card has a literal quotation in the decision."""
-    quotes = {item.card_id: item.quote.strip() for item in decision.evidence}
+    """Require a support assessment for every card in the proposed group."""
+    evidence = {item.card_id: item for item in decision.evidence}
     if not decision.label.strip() or not decision.reason.strip():
         return "統合の表札または根拠が空です"
-    if len(quotes) != len(decision.evidence) or quotes.keys() != {card.id for card in cards}:
+    if len(evidence) != len(decision.evidence) or evidence.keys() != {card.id for card in cards}:
         return "各カードに一つずつ根拠が必要です"
-    if any(not quotes[card.id] or quotes[card.id] not in card.text for card in cards):
-        return "カードの本文に含まれない根拠があります"
+    if any(not item.reason.strip() for item in evidence.values()):
+        return "根拠の説明が空のカードがあります"
+    if any(not item.supports_label for item in evidence.values()):
+        return "表札を支持しないカードがあります"
     return None
 
 

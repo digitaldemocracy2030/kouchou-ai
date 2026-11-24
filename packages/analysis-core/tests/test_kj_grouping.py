@@ -46,7 +46,10 @@ def test_invalid_evidence_and_evaluation_limit_leave_cards_unmerged():
             decision="merge",
             label="手続きを簡単にしたい",
             reason="共通点がある",
-            evidence=[Evidence(card_id="A", quote="本文にない引用"), Evidence(card_id="B", quote="オンライン")],
+            evidence=[
+                Evidence(card_id="A", supports_label=False, reason="窓口の時間の話"),
+                Evidence(card_id="B", supports_label=True, reason="オンライン申請の話"),
+            ],
         ), 1
 
     result = group_cards(
@@ -63,6 +66,7 @@ def test_invalid_evidence_and_evaluation_limit_leave_cards_unmerged():
     assert result["roots"] == [0, 1, 2]
     assert result["stop_reason"] == "evaluation_limit"
     assert result["decisions"][0]["status"] == "reflection_invalid_evidence"
+    assert result["decisions"][0]["validation_error"] == "表札を支持しないカードがあります"
 
 
 def test_provider_failure_does_not_send_remaining_candidates():
@@ -100,7 +104,10 @@ def test_reflection_validates_only_provisional_merges_above_threshold(accept):
                 decision="merge",
                 label="仕事のあとに手続きを済ませたい",
                 reason="仕事後の手続きが共通",
-                evidence=[Evidence(card_id=cards[i].id, quote=cards[i].text) for i in left.members + right.members],
+                evidence=[
+                    Evidence(card_id=cards[i].id, supports_label=True, reason="夜の手続きが論点")
+                    for i in left.members + right.members
+                ],
             ), 10
         return MergeDecision(decision="defer", label="", reason="追加の文脈が必要", evidence=[]), 10
 
@@ -146,7 +153,9 @@ def test_cli_reuses_artifacts_and_writes_model_decision(tmp_path, monkeypatch):
         calls.append((kwargs["model"], kwargs["local_reasoning_effort"], payload.get("provisional_label")))
         response = {"decision": "merge", "label": "夜にも申請できるようにしたい", "reason": "両方が時間帯を挙げている"}
         if kwargs["json_schema"] == MergeDecision:
-            response["evidence"] = [{"card_id": card["id"], "quote": card["text"]} for card in cards]
+            response["evidence"] = [
+                {"card_id": card["id"], "supports_label": True, "reason": "夜の手続きが論点"} for card in cards
+            ]
         decision = kwargs["json_schema"].model_validate(response)
         return decision.model_dump_json(), 20, 10, 30
 
@@ -174,6 +183,7 @@ def test_cli_reuses_artifacts_and_writes_model_decision(tmp_path, monkeypatch):
     assert result["settings"]["merge_effort"] == "none"
     assert result["settings"]["reflection_effort"] == "high"
     assert result["nodes"][result["roots"][0]]["card_ids"] == ["01", "02"]
+    assert result["cards"][0]["text"] == "仕事後の申請"
     assert result["token_usage"] == 60
     assert main() == 1
     assert calls == [("test-model", "none", None), ("other-model", "high", "夜にも申請できるようにしたい")]
