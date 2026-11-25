@@ -21,3 +21,5 @@ open KV
 #print axioms Tree.singleParent_of_nested
 #print axioms Tree.clusters_keys_nodup_of_singleParent
 #print axioms Tree.not_nested_rejected
+#print axioms Tree.count_eq_direct_add_children
+#print axioms Tree.shown_total_le_count

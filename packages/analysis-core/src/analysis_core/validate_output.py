@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+from collections import Counter
 from pathlib import Path
 
 
@@ -54,6 +55,7 @@ def validate_output(data):
             visited.add(current)
             current = groups[current].get("parent")
     ids = set(groups)
+    counts: Counter[str] = Counter()
     for index, arg in enumerate(arguments):
         if not isinstance(arg, dict):
             errors.append(f"arguments[{index}]: must be an object")
@@ -73,13 +75,24 @@ def validate_output(data):
         if not isinstance(path, list) or not path or path[0] != root:
             errors.append(f"arguments[{index}]: path must start at root")
             continue
+        seen = set()
         for position, group_id in enumerate(path):
             if not isinstance(group_id, str) or group_id not in groups:
                 errors.append(f"arguments[{index}]: unknown cluster reference")
                 break
+            if group_id in seen:
+                errors.append(f"arguments[{index}]: repeated cluster in path")
+                break
             if position and groups[group_id].get("parent") != path[position - 1]:
                 errors.append(f"arguments[{index}]: inconsistent cluster path")
                 break
+            seen.add(group_id)
+        else:
+            counts.update(path)
+    if not errors:
+        for index, group in enumerate(clusters):
+            if group["value"] != counts[group["id"]]:
+                errors.append(f"clusters[{index}]: value does not match the number of assigned opinions")
     return errors
 
 

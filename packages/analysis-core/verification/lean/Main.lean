@@ -68,6 +68,10 @@ def treeOut (j : Json) : Json :=
   Json.arr ((KV.Tree.clusters rows L).map (fun c =>
     Json.arr #[Lean.toJson c.level, Lean.toJson c.id, Lean.toJson c.value, prefJson c.parent])).toArray
 
+def reportCountsOut (j : Json) : Json :=
+  let paths := (arrOf (field j "paths")).map (fun path => (natsOf path).reverse)
+  jnats ((natsOf (field j "nodes")).map (KV.Tree.countAt paths))
+
 def stepsOf (j : Json) : KV.Resolver.Steps :=
   (arrOf (field j "steps")).map (fun s => ⟨natAt s 0, natsOf ((s.getArrVal? 1).toOption.getD Json.null)⟩)
 
@@ -80,6 +84,7 @@ def handle (line : String) : Json :=
     | .ok "validate" => validateOut (stepsOf j)
     | .ok "plan" => planOut j
     | .ok "tree" => treeOut j
+    | .ok "reportCounts" => reportCountsOut j
     | _ => Json.mkObj [("error", "unknown kind")]
 
 partial def loop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit := do

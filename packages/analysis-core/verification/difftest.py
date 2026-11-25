@@ -9,6 +9,7 @@ Lean で証明した性質は「モデルについて」の性質なので、モ
 - resolve_execution_order / validate_dependencies（workflow/resolver.py）
 - decide_what_to_run（core/orchestration.py）。`_disabled_reason` だけは差し替えて、任意の工程を無効にできるようにする
 - melt_cluster_data / _build_parent_child_mapping と left join（steps/hierarchical_merge_labelling.py）
+- validate_output のクラスタ件数検査（validate_output.py）
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from hypothesis import strategies as st
 
 from analysis_core.core import orchestration
 from analysis_core.steps.hierarchical_merge_labelling import _build_parent_child_mapping, melt_cluster_data
+from analysis_core.validate_output import validate_output
 from analysis_core.workflow.definition import WorkflowDefinition, WorkflowStep
 from analysis_core.workflow.resolver import (
     CyclicDependencyError,
@@ -56,6 +58,49 @@ def oracle():
     yield ask
     proc.stdin.close()
     proc.wait()
+
+
+# ---------------------------------------------------------------- report counts
+
+
+@st.composite
+def report_count_inputs(draw):
+    nodes = list(range(draw(st.integers(1, 8))))
+    parents = [-1, *(draw(st.integers(0, node - 1)) for node in nodes[1:])]
+    paths = [[0]]
+    for node in nodes[1:]:
+        paths.append([*paths[parents[node]], node])
+    opinion_paths = draw(st.lists(st.sampled_from(paths), max_size=20))
+    changed_node = draw(st.sampled_from(nodes))
+    change = draw(st.sampled_from([-1, 1]))
+    return nodes, parents, opinion_paths, changed_node, change
+
+
+@settings(max_examples=EXAMPLES, deadline=None)
+@given(inputs=report_count_inputs())
+def test_report_counts_match_lean(oracle, inputs):
+    nodes, parents, paths, changed_node, change = inputs
+    counts = oracle({"kind": "reportCounts", "nodes": nodes, "paths": paths})
+    clusters = [
+        {
+            "id": str(node),
+            "parent": str(parent) if parent >= 0 else "",
+            "label": "cluster",
+            "takeaway": "",
+            "value": counts[node],
+        }
+        for node, parent in zip(nodes, parents, strict=True)
+    ]
+    opinions = [
+        {"arg_id": f"a{index}", "argument": "opinion", "x": 0, "y": 0, "cluster_ids": list(map(str, path))}
+        for index, path in enumerate(paths)
+    ]
+    report = {"clusters": clusters, "arguments": opinions}
+    assert validate_output(report) == []
+    clusters[changed_node]["value"] += change if counts[changed_node] else 1
+    assert validate_output(report) == [
+        f"clusters[{changed_node}]: value does not match the number of assigned opinions"
+    ]
 
 
 # ---------------------------------------------------------------- resolver

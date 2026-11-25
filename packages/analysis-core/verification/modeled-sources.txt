@@ -6,3 +6,4 @@ packages/analysis-core/src/analysis_core/core/orchestration.py 634bbe4a82634ecd1
 packages/analysis-core/src/analysis_core/specs/hierarchical_specs.json a3fc52a84278210c6925172c1b8ffd8b4d22e8b5 afde1cb9
 packages/analysis-core/src/analysis_core/specs/llm_grouping_specs.json df8ced780d9d26935a73d3922a592d9fe907f42e afde1cb9
 packages/analysis-core/src/analysis_core/steps/hierarchical_merge_labelling.py 67af414dbc0f533c248451db3111063a2a3cea74 afde1cb9
+packages/analysis-core/src/analysis_core/validate_output.py d12a1a7cea3fe6699163bd2af9bb6fc6ff3bf1e8 report-count-verification
