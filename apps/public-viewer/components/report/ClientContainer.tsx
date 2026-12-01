@@ -97,6 +97,8 @@ export function ClientContainer({ result }: Props) {
   const [oppositionOrigin, setOppositionOrigin] = useState<{ chart: string; clusterId: string }>();
   const [oppositionSelection, setOppositionSelection] = useState<OppositionSelection>({});
   const [reopenClusterId, setReopenClusterId] = useState<string>();
+  // 散布図で選んだグループの説明から階層リストへ移ったときに、リストで開いておくグループ（#1207）
+  const [openClusterId, setOpenClusterId] = useState<string>();
 
   // --- 属性メタデータ（純粋な派生データなのでuseMemoで計算） ---
   const attributeMetas = useMemo(() => computeAttributeMetas(result.arguments), [result.arguments]);
@@ -158,6 +160,7 @@ export function ClientContainer({ result }: Props) {
       setOppositionOrigin(undefined);
       setOppositionSelection({});
       setReopenClusterId(undefined);
+      setOpenClusterId(undefined);
     },
     [modes],
   );
@@ -168,6 +171,8 @@ export function ClientContainer({ result }: Props) {
       setOppositionOrigin({ chart: selectedChart, clusterId });
       setOppositionSelection({ clusterId });
       setChartPreference(OPPOSITION_CHART);
+      // 散布図から開いたグループは一度だけ開く。対立軸ビューから戻ったときに開き直さない（#1207）
+      setOpenClusterId(undefined);
     },
     [modes, selectedChart],
   );
@@ -294,6 +299,16 @@ export function ClientContainer({ result }: Props) {
   );
   const canNavigateToTreemap = resolveChartSelection(modes, "treemap") === "treemap";
 
+  // 散布図で選んだグループの説明から、階層リストに切り替えてそのグループを意見まで開く（#1207）
+  const showOpinionsInList = useCallback(
+    (clusterId: string) => {
+      changeChart("hierarchyList");
+      setOpenClusterId(clusterId);
+    },
+    [changeChart],
+  );
+  const canShowOpinionsInList = resolveChartSelection(modes, "hierarchyList") === "hierarchyList";
+
   // --- UI ---
   return (
     <div>
@@ -325,7 +340,15 @@ export function ClientContainer({ result }: Props) {
         selected={selectedChart}
         onChange={changeChart}
         onClickDensitySetting={() => setOpenDensityFilterSetting(true)}
-        onClickFullscreen={selectedChart === undefined ? undefined : () => setIsFullscreen(true)}
+        onClickFullscreen={
+          selectedChart === undefined
+            ? undefined
+            : () => {
+                // 全画面の出入りでリストはマウントし直される。散布図から開いたグループを開き直さない（#1207）
+                setOpenClusterId(undefined);
+                setIsFullscreen(true);
+              }
+        }
         result={result}
         disabledModeOverrides={disabledModeOverrides}
         enabledCharts={enabledCharts}
@@ -353,7 +376,10 @@ export function ClientContainer({ result }: Props) {
           modeResult={result}
           selectedChart={selectedChart}
           isFullscreen={isFullscreen}
-          onExitFullscreen={() => setIsFullscreen(false)}
+          onExitFullscreen={() => {
+            setOpenClusterId(undefined);
+            setIsFullscreen(false);
+          }}
           onChangeChart={changeChart}
           enabledCharts={enabledCharts}
           chartOrder={chartOrder}
@@ -373,6 +399,7 @@ export function ClientContainer({ result }: Props) {
           onOpenOpposition={canOpenOpposition ? openOpposition : undefined}
           onBackFromOpposition={oppositionOrigin ? backFromOpposition : undefined}
           reopenClusterId={reopenClusterId}
+          openClusterId={openClusterId}
           textSearch={textSearch}
         />
       )}
@@ -401,6 +428,7 @@ export function ClientContainer({ result }: Props) {
             isFiltering={isFiltering}
             isSelected={c.id === selectedClusterId}
             onNavigate={canNavigateToTreemap ? navigateToTreemap : undefined}
+            onShowOpinions={canShowOpinionsInList ? showOpinionsInList : undefined}
             onOpenOpposition={canOpenOpposition && oppositionClusterIds.has(c.id) ? openOpposition : undefined}
           />
         ))
