@@ -76,7 +76,7 @@ export type Result = {
   translations?: ReportTranslations; // 翻訳情報（言語コードごと。無い・空なら元の言語だけ表示する）
   overview: string; // 解析概要
   config: Config; // 設定情報
-  comment_num: number; // コメント数
+  comment_num?: number; // 入力コメント数（旧形式のレポートでは無い。表示は getCommentNum を通す）
   filteredArgumentIds?: string[]; // フィルターに一致した引数IDのリスト（グレーアウト表示の制御に使用）
   visibility?: ReportVisibility; // レポートの可視性設定
   visualizationConfig?: ReportDisplayConfig; // 可視化設定（存在する場合）

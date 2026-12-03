@@ -1,6 +1,7 @@
 "use client";
 
 import { getClusterNum } from "@/app/utils/cluster-num";
+import { getCommentNum } from "@/app/utils/comment-num";
 import {
   DrawerBackdrop,
   DrawerBody,
@@ -104,6 +105,8 @@ export function Analysis({ result }: ReportProps) {
     body: string;
   } | null>(null);
   const clusterNum = getClusterNum(result);
+  // 旧形式のレポートには入力コメント数が無い（#1275）。無いときは欄ごと出さない
+  const commentNum = getCommentNum(result);
   const level1ClusterNum = clusterNum[1] ?? 0;
   const level2ClusterNum = clusterNum[2];
   const groupCounts = [
@@ -119,18 +122,22 @@ export function Analysis({ result }: ReportProps) {
         {messages.analysisOverview}
       </Heading>
       <HStack mb={5} justify={"center"}>
-        <Tooltip content={messages.commentCountTooltip} openDelay={0} closeDelay={0}>
-          <VStack gap={0} w={"200px"}>
-            <Icon mb={2}>
-              <MessageCircleWarningIcon size={"30px"} />
-            </Icon>
-            <Text className={"headingColor"} fontSize={"3xl"} fontWeight={"bold"} lineHeight={1} mb={1}>
-              {result.comment_num.toLocaleString()}
-            </Text>
-            <Text fontSize={"xs"}>{messages.commentCount}</Text>
-          </VStack>
-        </Tooltip>
-        <ChevronRightIcon />
+        {commentNum !== undefined && (
+          <>
+            <Tooltip content={messages.commentCountTooltip} openDelay={0} closeDelay={0}>
+              <VStack gap={0} w={"200px"}>
+                <Icon mb={2}>
+                  <MessageCircleWarningIcon size={"30px"} />
+                </Icon>
+                <Text className={"headingColor"} fontSize={"3xl"} fontWeight={"bold"} lineHeight={1} mb={1}>
+                  {commentNum.toLocaleString()}
+                </Text>
+                <Text fontSize={"xs"}>{messages.commentCount}</Text>
+              </VStack>
+            </Tooltip>
+            <ChevronRightIcon />
+          </>
+        )}
         <Tooltip content={messages.opinionCountTooltip} openDelay={0} closeDelay={0}>
           <VStack gap={0} w={"200px"}>
             <Icon mb={2}>

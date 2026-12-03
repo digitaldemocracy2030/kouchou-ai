@@ -71,7 +71,7 @@
 | `propertyMap` | object | 属性名 → （`arg_id` → 値）。`hierarchical_aggregation.hidden_properties` に指定した属性は列ごと含めない |
 | `translations` | object | 言語コード → 訳。各言語の `overview` / `question` / `intro` / `clusters` / `arguments` は省略可能。生成に使ったモデル等の `meta` は含めない |
 | `overview` | string | 全体概要 |
-| `comment_num` | int | 入力コメント数 |
+| `comment_num` | int | 入力コメント数。正本に整数で入っているときだけ含める。旧形式のレポートには無く、公開ビューアはその場合コメント数を表示しない |
 | `config` | object | 表示に使う設定だけ（下の表） |
 | `layouts` | object | 省略可能。レイアウト名 → `{ kind, points, meta }`。レイアウト生成ステップを実行したときだけ |
 | `default_layout_id` | string | 省略可能。`layouts` の既定 |
