@@ -444,3 +444,43 @@ class TestPublicResultArtifact:
 
         assert response.status_code == 500
         assert response.json()["detail"] == "Invalid report data"
+
+    def test_source_url_is_limited_to_http_and_https(self, client, temp_report_dir, test_settings):
+        """公開 API の出典 URL は、ホスト名のある http(s) の URL だけを返し、それ以外は null にする
+
+        公開用の形に変換するところで絞るので、修正より前に作られた結果ファイルにも効く。
+        """
+        result = self._full_result()
+        base = result["arguments"][0]
+        urls = {
+            "A1_0": "javascript:alert(document.domain)",
+            "A2_0": " JavaScript:alert(1)",
+            "A3_0": "data:text/html,<script>alert(1)</script>",
+            "A4_0": "https://example.org/r/1",
+            "A5_0": "http://example.org/r/2",
+            # スキームが http(s) でもホスト名の無いものは通さない
+            "A6_0": "http:alert(1)",
+            "A7_0": "https://:443/r/3",
+            "A8_0": "https:///r/4",
+            # ホスト名を持てるが http(s) でないスキーム
+            "A9_0": "javascript://example.org/%0Aalert(1)",
+        }
+        result["arguments"] = [{**base, "arg_id": arg_id, "url": url} for arg_id, url in urls.items()]
+        result["config"]["enable_source_link"] = True
+        self._write(temp_report_dir, "hierarchical_result.json", result)
+
+        response = self._get(client, temp_report_dir, test_settings)
+
+        assert response.status_code == 200
+        returned = {a["arg_id"]: a["url"] for a in response.json()["arguments"]}
+        assert returned == {
+            "A1_0": None,
+            "A2_0": None,
+            "A3_0": None,
+            "A4_0": "https://example.org/r/1",
+            "A5_0": "http://example.org/r/2",
+            "A6_0": None,
+            "A7_0": None,
+            "A8_0": None,
+            "A9_0": None,
+        }

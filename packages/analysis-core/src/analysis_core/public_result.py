@@ -20,6 +20,7 @@ from typing import Any
 
 from analysis_core.core import utils as _utils
 from analysis_core.opinion_sources import comment_source_fields, read_comment_ids
+from analysis_core.steps.hierarchical_visualization import _safe_source_url
 
 PUBLIC_RESULT_FILENAME = "public_result.json"
 RESULT_FILENAME = "hierarchical_result.json"
@@ -194,7 +195,11 @@ def build_public_result(result: dict[str, Any]) -> dict[str, Any]:
     for arg in result.get("arguments") or []:
         if isinstance(arg, dict):
             ids = read_comment_ids(arg)
-            arguments.append({**_pick(arg, ARGUMENT_KEYS), **comment_source_fields(ids)})
+            public_arg = _pick(arg, ARGUMENT_KEYS)
+            if "url" in public_arg:
+                # 公開する出典 URL は、report.html の出典リンクと同じく、ホスト名のある http(s) だけにする
+                public_arg["url"] = _safe_source_url(public_arg["url"])
+            arguments.append({**public_arg, **comment_source_fields(ids)})
             linked_ids.update(ids)
     config = _public_config_view(result.get("config"))
     allow_bodies = config.get("enable_original_comments") is True

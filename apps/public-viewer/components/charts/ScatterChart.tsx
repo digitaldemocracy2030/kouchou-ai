@@ -19,6 +19,21 @@ const NO_ARGUMENTS: Argument[] = [];
 // ホバーに添える元コメント本文の最大文字数。長文の全文は階層リストなどで読めるので、ホバーは先頭だけにする
 const ORIGINAL_COMMENT_HOVER_LIMIT = 200;
 
+// 点クリックで開く出典 URL は、ホスト名のある http(s) の絶対 URL だけにする（report.html の _safe_source_url と同じ判定）。
+// 公開 API の側でも同じく絞っているが、API を通らずに作られた結果 JSON を表示する場合もあるため、ここでも確かめる。
+function openSourceUrl(url: string) {
+  try {
+    const parsed = new URL(url.trim());
+    if ((parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname) {
+      window.open(url.trim(), "_blank", "noopener,noreferrer");
+      return;
+    }
+  } catch {
+    // 相対 URL や不正な文字列は開かない
+  }
+  console.log("Skipped non-http(s) source URL");
+}
+
 export function truncateText(text: string, limit: number): string {
   const chars = Array.from(text);
   return chars.length > limit ? `${chars.slice(0, limit).join("")}…` : text;
@@ -833,12 +848,12 @@ export function ScatterChart({
       // customdataから直接argumentの情報を取得
       if (customData) {
         if (customData.url) {
-          window.open(customData.url, "_blank", "noopener,noreferrer");
+          openSourceUrl(customData.url);
         } else {
           // customdataにURLがない場合、argumentListから検索
           const matchedArgument = latest.argumentList.find((arg) => arg.arg_id === customData.arg_id);
           if (matchedArgument?.url) {
-            window.open(matchedArgument.url, "_blank", "noopener,noreferrer");
+            openSourceUrl(matchedArgument.url);
           } else {
             console.log("No URL found for argument:", customData.arg_id);
           }
