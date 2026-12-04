@@ -59,6 +59,18 @@ describe("[slug] page (SSR / ISR)", () => {
       expect(metadata.robots).toEqual({ index: false, follow: false });
     });
 
+    it("metadata.json がエラー（500）を返しても、限定公開レポートには noindex, nofollow を付ける", async () => {
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/meta/metadata.json")) {
+          return jsonResponse({}, 500);
+        }
+        return jsonResponse(makeResult(ReportVisibility.UNLISTED));
+      }) as typeof fetch;
+      const metadata = await generateMetadata({ params });
+      expect(metadata.robots).toEqual({ index: false, follow: false });
+    });
+
     it("公開レポートには noindex を付けない", async () => {
       mockFetch(makeResult(ReportVisibility.PUBLIC));
       const metadata = await generateMetadata({ params });

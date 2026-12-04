@@ -1,5 +1,7 @@
 """Test cases for YouTube plugin."""
 
+import re
+
 import httpx
 import pytest
 
@@ -352,3 +354,38 @@ class TestYouTubeErrorMessagesDoNotLeakApiKey:
         rendered = "".join(traceback.format_exception(exc_info.value))
         assert SECRET_KEY not in rendered
         assert exc_info.value.__cause__ is None
+
+
+def _install_api_echoing_key(monkeypatch, failing_call: str, status: int):
+    """failing_call への要求だけが、受け取ったキーをエラー文に含めて返すようにする。"""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(f"/{failing_call}"):
+            body = _error_body(status, "badRequest", "global")
+            body["error"]["message"] = f"API key not valid: {request.headers.get('X-Goog-Api-Key')}"
+            return httpx.Response(status, json=body)
+        return httpx.Response(200, json={"items": []})
+
+    _use_transport(monkeypatch, handler)
+
+
+class TestYouTubeErrorReasonEchoingApiKeyIsMasked:
+    """API がエラー文にキーを含めて返しても、利用者向けの文言ではキーを伏せる（#1134）"""
+
+    @pytest.mark.parametrize(
+        ("method", "failing_call", "status"),
+        [
+            ("_fetch_video_comments", "videos", 400),
+            ("_fetch_playlist_comments", "playlistItems", 500),
+        ],
+    )
+    def test_reason_with_api_key_is_masked(self, monkeypatch, method, failing_call, status):
+        _install_api_echoing_key(monkeypatch, failing_call, status)
+        with pytest.raises(ValueError) as exc_info:
+            getattr(YouTubePlugin(), method)("dQw4w9WgXcQ", SECRET_KEY, 10, False)
+
+        message = str(exc_info.value)
+        assert SECRET_KEY not in message
+        # キーの一部だけを伏せる形（先頭だけ置き換えるなど）で断片が残らないよう、キー全体が *** になっていること
+        assert re.search(r"API key not valid: \*\*\*(?![0-9A-Za-z_-])", message), message
+        assert str(status) in message

@@ -723,3 +723,59 @@ def test_cli_output_redacts_config_only_user_api_key(tmp_path, monkeypatch, caps
     assert "Incorrect API key provided" in output.out
     assert "Incorrect API key provided" in output.err
     assert USER_KEY_MARKER not in output.out + output.err
+
+
+# --- ローカル LLM の失敗ログの伏せ字 ---------------------------------------------
+# #1141 で LocalLLM のチャット・埋め込みの失敗ログも redact_secrets を通すようにしたが、
+# OpenAI・Gemini などと違ってこの 2 か所を確かめるテストが無かった。
+
+
+def _assert_no_key_fragment(text: str) -> None:
+    """キーの一部だけを伏せる形（先頭だけ置き換えるなど）でも、残りの断片が出ていないこと"""
+    body = FAKE_OPENAI_KEY.removeprefix("sk-proj-")
+    leaked = [body[i : i + 4] for i in range(len(body) - 3) if body[i : i + 4] in text]
+    assert not leaked, leaked
+
+
+def _local_llm_auth_error():
+    import httpx
+    import openai
+
+    request = httpx.Request("POST", "https://gateway.example.invalid/v1/chat/completions")
+    return openai.AuthenticationError(
+        f"Error code: 401 - Incorrect API key provided: {FAKE_OPENAI_KEY}",
+        response=httpx.Response(401, request=request),
+        body=None,
+    )
+
+
+def test_local_llm_chat_error_log_is_redacted(monkeypatch, caplog, capfd):
+    import openai
+
+    client = MagicMock()
+    client.chat.completions.create.side_effect = _local_llm_auth_error()
+    monkeypatch.delenv("LOCAL_LLM_API_KEY", raising=False)
+    # 伏せ字つきの ERROR の行とは別に、伏せ字なしの文を低いレベルで出していないかも見るため DEBUG から拾う
+    with caplog.at_level(logging.DEBUG), patch.object(llm, "OpenAI", return_value=client):
+        with pytest.raises(openai.AuthenticationError):
+            llm.request_to_local_llm(
+                [{"role": "user", "content": "hi"}], model="local-model", address="127.0.0.1:11434"
+            )
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert any("LocalLLM API error" in m and "Incorrect API key provided" in m for m in errors)
+    # ログのどのレベルにも、標準出力・標準エラーにも、キーの断片を出さない
+    out, err = capfd.readouterr()
+    _assert_no_key_fragment(caplog.text + out + err)
+
+
+def test_local_llm_embed_error_log_is_redacted(monkeypatch, caplog, capfd):
+    client = MagicMock()
+    client.embeddings.create.side_effect = _local_llm_auth_error()
+    monkeypatch.delenv("LOCAL_LLM_API_KEY", raising=False)
+    with caplog.at_level(logging.DEBUG), patch.object(llm, "OpenAI", return_value=client):
+        with pytest.raises(RuntimeError):
+            llm.request_to_local_llm_embed(["hi"], model="local-embed", address="127.0.0.1:11434")
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert any("LocalLLM embedding API error" in m for m in errors)
+    out, err = capfd.readouterr()
+    _assert_no_key_fragment(caplog.text + out + err)
