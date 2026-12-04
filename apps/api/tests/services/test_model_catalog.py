@@ -293,3 +293,49 @@ async def test_openrouter_labels_use_model_name(monkeypatch):
         {"value": "anthropic/claude-3.5-haiku", "label": "Anthropic: Claude 3.5 Haiku"},
         {"value": "example/no-name", "label": "example/no-name"},
     ]
+
+
+def test_gemini_model_discovery_keeps_server_key_out_of_url_and_logs(client, monkeypatch, caplog):
+    """モデル一覧の取得で、GEMINI_API_KEY をヘッダー（x-goog-api-key）で送り、URL とログに載せない。"""
+    import logging
+
+    import httpx
+
+    from src.routers.admin_report import verify_admin_api_key
+
+    # 本物の鍵と同じ形（AIzaSy で始まる 39 文字）の作り物。鍵の検出に引っかからないよう分けて書く
+    key = "AIza" + "Sy" + "Fake_Test_Key_Not_Real_0123456789"
+    monkeypatch.setenv("GEMINI_API_KEY", key)
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {"name": "models/gemini-x", "displayName": "X", "supportedGenerationMethods": ["generateContent"]}
+                ]
+            },
+        )
+
+    real_async_client = httpx.AsyncClient
+
+    def mocked_async_client(*args, **kwargs):
+        return real_async_client(*args, transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr("src.services.llm_models.httpx.AsyncClient", mocked_async_client)
+    client.app.dependency_overrides[verify_admin_api_key] = lambda: "test"
+    try:
+        # DEBUG を有効にした運用も含め、どのレベルのログにも鍵を出さない
+        with caplog.at_level(logging.DEBUG):
+            response = client.get("/admin/models?provider=gemini")
+    finally:
+        client.app.dependency_overrides.pop(verify_admin_api_key, None)
+
+    assert response.status_code == 200
+    assert any(row["value"] == "gemini-x" for row in response.json())
+    assert len(sent) == 1
+    assert key not in str(sent[0].url)
+    assert sent[0].headers.get("x-goog-api-key") == key
+    assert all(key not in record.getMessage() for record in caplog.records)
