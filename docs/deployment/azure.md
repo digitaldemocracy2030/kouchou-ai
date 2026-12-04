@@ -50,6 +50,14 @@ REVALIDATE_SECRET=your_revalidate_secret
 
 `ADMIN_API_KEY` は api だけでなく、管理画面（admin）のサーバー側（再利用設定の取得・レポートの複製）でも使います。`make azure-config-update` と GitHub Actions の `azure-deploy.yml` は、admin コンテナにも `ADMIN_API_KEY` を設定します。
 
+api と admin はインターネットから接続できる形（`--ingress external`）で作られます。`make azure-setup-all`・`make azure-update-deployment`・`make azure-config-update`・`make azure-fix-admin`、手順を分けて実行するときの `make azure-build`・`make azure-deploy` は、始める前に `.env` の次の値を確かめ、当てはまると何も作らずに止まります（値は、`make azure-config-update` が Azure に設定するときと同じ読み方で確かめます。引用符は外れ、`$` は展開されます。対にならない引用符を含む値は止まります）。
+
+- `ADMIN_API_KEY` が空か、`.env.example` の固定値 `admin` のまま（`NEXT_PUBLIC_ADMIN_API_KEY` も同じ値にしてください）
+- `REVALIDATE_SECRET` が空か、`.env.example` の固定値 `revalidate-secret` のまま
+- `BASIC_AUTH_USERNAME` / `BASIC_AUTH_PASSWORD` のどちらかが空（空だと管理画面が認証なしで開きます）
+
+鍵は `openssl rand -hex 32` などで作った推測されにくい値にしてください。
+
 次に、以下の手順で `.env.azure` を作成し、Azure環境で用いる環境変数を設定してください。
 
 ```bash
