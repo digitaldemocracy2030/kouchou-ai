@@ -311,3 +311,144 @@ def test_duplicated_relation_rows_do_not_duplicate_comment_csv(tmp_path):
 
     rows = pl.read_csv(report / "final_result_with_comments.csv", infer_schema_length=0)
     assert rows["arg_id"].to_list() == ["Ac1_0", "Ac1_2"]
+
+
+def test_comment_csv_does_not_start_cells_with_spreadsheet_formulas(tmp_path):
+    """パブコメ用 CSV（管理画面から Excel 用にもダウンロードされる）で、回答者が書いた値を数式として残さない。
+
+    = + - @ タブ CR で始まるセルは表計算ソフトが数式として扱うので、先頭に ' を付けて文字列にする。
+    """
+    report, config = _write_report(
+        tmp_path,
+        'comment-id,comment-body,attribute_地域\nc1,"=HYPERLINK(""https://example.invalid/"",""x"")",@SUM(1)\n'
+        'c2,ふつうの意見,東京\nc3,-2+3+cmd|\' /C calc\'!A0,"\tタブ始まり"\nc4,"\r=CR始まり",-1\n'
+        "-5,+81 で始まる電話番号のような値,+81\n",
+        [
+            ("Ac1_0", "+リンクを見て"),
+            ("Ac2_0", "ふつうの意見"),
+            ("Ac3_0", "意見3"),
+            ("Ac4_0", "意見4"),
+            ("A-5_0", "-0.5"),
+        ],
+        [("Ac1_0", "c1"), ("Ac2_0", "c2"), ("Ac3_0", "c3"), ("Ac4_0", "c4"), ("A-5_0", "-5")],
+    )
+    config["is_pubcom"] = True
+    _run(report, config)
+
+    rows = {
+        r["comment-id"]: r
+        for r in pl.read_csv(report / "final_result_with_comments.csv", infer_schema_length=0).iter_rows(named=True)
+    }
+    first = rows["c1"]
+    assert first["original-comment"] == '\'=HYPERLINK("https://example.invalid/","x")'
+    assert first["argument"] == "'+リンクを見て"
+    assert first["attribute_地域"] == "'@SUM(1)"
+    # - ・タブ・CR で始まる値も文字列にする
+    assert rows["c3"]["original-comment"] == "'-2+3+cmd|' /C calc'!A0"
+    assert rows["c3"]["attribute_地域"] == "'\tタブ始まり"
+    assert rows["c4"]["original-comment"] == "'\r=CR始まり"
+    # 数式でない値はそのまま
+    second = rows["c2"]
+    assert second["original-comment"] == "ふつうの意見"
+    assert second["attribute_地域"] == "東京"
+    # ただの数（ID・属性・意見）は数式にならないので書き換えない
+    assert rows["c4"]["attribute_地域"] == "-1"
+    assert rows["-5"]["attribute_地域"] == "+81"
+    assert rows["-5"]["argument"] == "-0.5"
+
+
+def test_comment_csv_neutralizes_every_string_column(tmp_path):
+    """出典の url・source・カテゴリ名・コメント ID も、本文と同じく数式のまま残さない。
+
+    記号だけの値（無回答の「-」など）は式になりえないので、そのまま残す。
+    """
+    report, config = _write_report(
+        tmp_path,
+        "comment-id,comment-body,source,url,attribute_回答\n"
+        'c1,本文1,@cmd,"=HYPERLINK(""https://example.invalid/"",""x"")",-\n'
+        "@c2,本文2,ふつうの出典,https://example.org/2,+\n"
+        "c3,本文3,-,https://example.org/3,--\n",
+        [("Ac1_0", "意見1"), ("A@c2_0", "意見2"), ("Ac3_0", "=")],
+        [("Ac1_0", "c1"), ("A@c2_0", "@c2"), ("Ac3_0", "c3")],
+    )
+    pl.DataFrame(
+        {
+            "level": [1],
+            "id": ["1_0"],
+            "label": ["=1+1"],
+            "description": ["desc"],
+            "value": [3],
+            "parent": ["0"],
+            "density_rank_percentile": [0.5],
+        }
+    ).write_csv(report / "hierarchical_merge_labels.csv")
+    config["is_pubcom"] = True
+    _run(report, config)
+
+    csv = pl.read_csv(report / "final_result_with_comments.csv", infer_schema_length=0)
+    rows = {r["arg_id"]: r for r in csv.iter_rows(named=True)}
+    assert rows["Ac1_0"]["source"] == "'@cmd"
+    assert rows["Ac1_0"]["url"] == '\'=HYPERLINK("https://example.invalid/","x")'
+    assert rows["Ac1_0"]["category"] == "'=1+1"
+    assert rows["A@c2_0"]["comment-id"] == "'@c2"
+    assert rows["A@c2_0"]["arg_id"] == "A@c2_0"
+    # 式になりえない値はそのまま
+    assert rows["Ac1_0"]["attribute_回答"] == "-"
+    assert rows["A@c2_0"]["attribute_回答"] == "+"
+    assert rows["Ac3_0"]["attribute_回答"] == "--"
+    assert rows["Ac3_0"]["source"] == "-"
+    assert rows["Ac3_0"]["argument"] == "="
+    assert rows["A@c2_0"]["source"] == "ふつうの出典"
+    assert rows["A@c2_0"]["url"] == "https://example.org/2"
+    assert rows["Ac1_0"]["category_id"] == "1_0"
+
+
+def test_comment_csv_neutralizes_full_width_and_line_feed_starts(tmp_path):
+    """全角の ＝ ＋ － ＠ と改行で始まる値も、表計算ソフトの数式の始まりとして扱う（OWASP の一覧）。"""
+    report, config = _write_report(
+        tmp_path,
+        "comment-id,comment-body,attribute_回答\n"
+        "c1,＝SUM(1),＋\n"
+        "c2,－全角マイナスで始まる,－\n"
+        "c3,＠市役所,＠担当\n"
+        'c4,"\n=改行始まり",ふつう\n',
+        [("Ac1_0", "a"), ("Ac2_0", "b"), ("Ac3_0", "c"), ("Ac4_0", "d")],
+        [("Ac1_0", "c1"), ("Ac2_0", "c2"), ("Ac3_0", "c3"), ("Ac4_0", "c4")],
+    )
+    config["is_pubcom"] = True
+    _run(report, config)
+
+    rows = {
+        r["comment-id"]: r
+        for r in pl.read_csv(report / "final_result_with_comments.csv", infer_schema_length=0).iter_rows(named=True)
+    }
+    assert rows["c1"]["original-comment"] == "'＝SUM(1)"
+    assert rows["c2"]["original-comment"] == "'－全角マイナスで始まる"
+    assert rows["c3"]["original-comment"] == "'＠市役所"
+    assert rows["c3"]["attribute_回答"] == "'＠担当"
+    assert rows["c4"]["original-comment"] == "'\n=改行始まり"
+    # 記号だけの値（全角の無回答など）はそのまま
+    assert rows["c1"]["attribute_回答"] == "＋"
+    assert rows["c2"]["attribute_回答"] == "－"
+
+
+def test_comment_csv_judges_multiline_values_as_a_whole(tmp_path):
+    """複数行の値は値全体で判定する。1 行目がただの数・記号だけでも、2 行目以降があれば先頭に ' を付ける。"""
+    report, config = _write_report(
+        tmp_path,
+        'comment-id,comment-body,attribute_回答\nc1,"-1\n=SUM(1)","+81\n@SUM(1)"\nc2,"-\n=SUM(1)","ふつう\n=二行目"\n',
+        [("Ac1_0", "a"), ("Ac2_0", "b")],
+        [("Ac1_0", "c1"), ("Ac2_0", "c2")],
+    )
+    config["is_pubcom"] = True
+    _run(report, config)
+
+    rows = {
+        r["comment-id"]: r
+        for r in pl.read_csv(report / "final_result_with_comments.csv", infer_schema_length=0).iter_rows(named=True)
+    }
+    assert rows["c1"]["original-comment"] == "'-1\n=SUM(1)"
+    assert rows["c1"]["attribute_回答"] == "'+81\n@SUM(1)"
+    assert rows["c2"]["original-comment"] == "'-\n=SUM(1)"
+    # 先頭が数式の始まりの文字でなければ、2 行目以降はそのまま
+    assert rows["c2"]["attribute_回答"] == "ふつう\n=二行目"

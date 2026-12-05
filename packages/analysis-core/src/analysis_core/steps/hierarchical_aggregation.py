@@ -296,9 +296,33 @@ def add_original_comments(labels, arguments, relation_df, clusters, config):
         }
     )
 
+    # 回答者が書いた本文・属性などを表計算ソフトで開いたときに数式として実行させない
+    final_df = _neutralize_spreadsheet_formulas(final_df)
+
     # 保存
     with atomic_output_path(f"{output_base_dir}/{config['output_dir']}/final_result_with_comments.csv") as tmp_path:
         final_df.write_csv(tmp_path)
+
+
+# 表計算ソフトが数式の始まりとして扱う文字（OWASP「CSV Injection」の一覧に合わせ、全角の ＝ ＋ － ＠ も含める）
+_SPREADSHEET_FORMULA_PATTERN = r"^[=+\-@\t\r\n＝＋－＠]"
+# 式になりえない値は書き換えない。ただの数（-1・+81・-0.5 など）と、記号だけの値
+# （アンケートの無回答の「-」など）。数式として読まれても参照や関数を含まないため
+_NOT_A_FORMULA_PATTERN = r"^(?:[+-]?[0-9]+(?:\.[0-9]+)?|[=+\-@＝＋－＠]+)$"
+
+
+def _neutralize_spreadsheet_formulas(df: pl.DataFrame) -> pl.DataFrame:
+    """文字列の列で、数式の始まりの文字で始まる値の先頭に ' を付けて文字列として扱わせる。"""
+    return df.with_columns(
+        pl.when(
+            pl.col(name).str.contains(_SPREADSHEET_FORMULA_PATTERN) & ~pl.col(name).str.contains(_NOT_A_FORMULA_PATTERN)
+        )
+        .then(pl.lit("'") + pl.col(name))
+        .otherwise(pl.col(name))
+        .alias(name)
+        for name, dtype in df.schema.items()
+        if dtype == pl.String
+    )
 
 
 def _build_arguments(
