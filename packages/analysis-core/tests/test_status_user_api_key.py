@@ -106,6 +106,37 @@ def test_update_progress_with_legacy_config_keeps_orchestrator_status(tmp_path):
     assert legacy_config["current_job_progress"] == 3
 
 
+def test_update_progress_drops_user_api_key_left_in_existing_status_file(tmp_path):
+    """前の版が書いた status ファイルにキーが残っていても、進捗更新の書き直しで除く（#1136）。"""
+    from analysis_core.core import update_progress
+
+    (tmp_path / "demo").mkdir()
+    status_file = tmp_path / "demo" / "hierarchical_status.json"
+    status_file.write_text(
+        json.dumps(
+            {
+                "status": "running",
+                "current_job": "extraction",
+                "user_api_key": SECRET,
+                "completed_jobs": [{"step": "embedding", "params": {"user_api_key": SECRET}}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    update_progress({"output_dir": "demo", "current_job_progress": 0}, total=4, output_base_dir=tmp_path)
+
+    status_text = status_file.read_text(encoding="utf-8")
+    assert SECRET not in status_text
+    # キーの一部だけを残す形（先頭だけ書くなど）でも、断片が残らないこと
+    body = SECRET.removeprefix("sk-user-")
+    assert not [body[i : i + 4] for i in range(len(body) - 3) if body[i : i + 4] in status_text]
+    status = json.loads(status_text)
+    assert status["current_jop_tasks"] == 4
+    assert status["current_job"] == "extraction"
+    assert status["completed_jobs"] == [{"step": "embedding", "params": {}}]
+
+
 def test_run_workflow_status_during_step_keeps_lock_and_hides_user_api_key(tmp_path, monkeypatch):
     """workflow 実行中（抽出の進捗更新後）も status / lock が残り、キーが書かれない。"""
     from analysis_core import PipelineOrchestrator
