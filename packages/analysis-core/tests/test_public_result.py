@@ -238,6 +238,136 @@ def test_build_public_result_does_not_mutate_input_and_tolerates_missing_keys():
     assert "layouts" not in build_public_result({"layouts": "broken", "comment_num": "3"})
 
 
+# 出典 URL（入力 CSV の url 列）は、ホスト名のある http(s) だけを公開し、それ以外は null にする
+SOURCE_URLS = {
+    "A1_0": ("javascript:alert(document.domain)", None),
+    "A2_0": (" JavaScript:alert(1)", None),
+    "A3_0": ("data:text/html,<script>alert(1)</script>", None),
+    "A4_0": ("javascript://example.org/%0Aalert(1)", None),
+    "A5_0": ("http:alert(1)", None),
+    "A6_0": ("https:///no-host", None),
+    "A7_0": ("mailto:someone@example.org", None),
+    "A8_0": ("/relative/path", None),
+    "A9_0": ("https://example.org/r/1", "https://example.org/r/1"),
+    "A10_0": ("http://example.org/a?b=c#d", "http://example.org/a?b=c#d"),
+    "A11_0": ("HTTPS://Example.org/X", "HTTPS://Example.org/X"),
+    "A12_0": ("https://例え.jp/パス", "https://例え.jp/パス"),
+}
+
+
+def _result_with_source_urls() -> dict:
+    result = _full_result()
+    base = result["arguments"][0]
+    result["arguments"] = [{**base, "arg_id": arg_id, "url": url} for arg_id, (url, _) in SOURCE_URLS.items()]
+    result["arguments"].append({**base, "arg_id": "A13_0", "url": None})
+    no_url = {k: v for k, v in base.items() if k != "url"}
+    result["arguments"].append({**no_url, "arg_id": "A14_0"})
+    return result
+
+
+def test_build_public_result_limits_source_url_to_http_and_https():
+    result = _result_with_source_urls()
+    public = build_public_result(result)
+
+    urls = {a["arg_id"]: a.get("url", "<no key>") for a in public["arguments"]}
+    expected = {arg_id: want for arg_id, (_, want) in SOURCE_URLS.items()}
+    assert urls == {**expected, "A13_0": None, "A14_0": "<no key>"}
+    # 正本（入力の dict）は書き換えない
+    assert result["arguments"][0]["url"] == "javascript:alert(document.domain)"
+
+
+def test_build_public_result_limits_source_url_even_when_source_link_is_disabled():
+    """出典リンクを無効にしたレポートでも、公開する url は同じく絞る（後から有効にされても安全なように）。"""
+    result = _result_with_source_urls()
+    result["config"]["enable_source_link"] = False
+    urls = {a["arg_id"]: a.get("url") for a in build_public_result(result)["arguments"]}
+    assert urls["A1_0"] is None
+    assert urls["A3_0"] is None
+    assert urls["A9_0"] == "https://example.org/r/1"
+
+
+def test_write_result_files_limits_source_url_only_in_public_result(tmp_path):
+    """パイプラインが書く public_result.json（shell 書き出しの入力にもなる）でも絞り、正本はそのまま残す。"""
+    result_path = tmp_path / "hierarchical_result.json"
+    public_path = write_result_files(result_path, _result_with_source_urls())
+
+    public = {a["arg_id"]: a.get("url") for a in json.loads(public_path.read_text(encoding="utf-8"))["arguments"]}
+    saved = {a["arg_id"]: a.get("url") for a in json.loads(result_path.read_text(encoding="utf-8"))["arguments"]}
+    assert public["A1_0"] is None
+    assert public["A3_0"] is None
+    assert public["A9_0"] == "https://example.org/r/1"
+    assert saved["A1_0"] == "javascript:alert(document.domain)"
+    assert saved["A3_0"] == "data:text/html,<script>alert(1)</script>"
+
+
+def test_safe_source_url_matches_report_html_filter():
+    """public_result.json の絞り込みは、report.html の出典リンクの絞り込みと同じに判定する。"""
+    from analysis_core.source_url import safe_source_url
+    from analysis_core.steps.hierarchical_visualization import _safe_source_url
+
+    urls = [url for url, _ in SOURCE_URLS.values()]
+    urls += [
+        "  http://example.com  ",
+        "https://:80/path",
+        "https://user@",
+        "https://[::1",
+        "//example.org/x",
+        "",
+        1,
+        None,
+    ]
+    assert [safe_source_url(url) for url in urls] == [_safe_source_url(url) for url in urls]
+
+
+# public_result は工程の module（analysis_core.steps の下）から import しない。import すると
+# analysis_core.steps.hierarchical_visualization が工程の関数でなく module を指し、
+# 記録する工程のソースコード（公開ビューアの「分析手順」）が module 全体になる。
+# 同じプロセスで先に工程の関数を引いたテストがあると見えなくなるので、新しいプロセスで確かめる
+_STEP_LOOKUP_SCRIPT = """
+import inspect, json, sys
+from pathlib import Path
+for name in sys.argv[2:]:
+    if name == "build_public_result":
+        from analysis_core.public_result import build_public_result
+
+        build_public_result({"arguments": [{"arg_id": "A1_0", "argument": "a", "comment_id": "1", "url": "/x"}]})
+    else:
+        __import__(name)
+import analysis_core.steps as steps
+from analysis_core.orchestrator import PipelineOrchestrator
+base = Path(sys.argv[1])
+config_path = base / "job.json"
+config_path.write_text(json.dumps({"input": "comments", "question": "Q?", "provider": "local"}), "utf-8")
+orchestrator = PipelineOrchestrator.from_config(
+    config_path=config_path, persist_status=False, validate_api_keys_early=False,
+    output_base_dir=base / "outputs", input_base_dir=base / "inputs",
+)
+print(json.dumps({
+    "is_function": inspect.isfunction(steps.hierarchical_visualization),
+    "source_code": orchestrator.config["hierarchical_visualization"].get("source_code", ""),
+}))
+"""
+
+
+@pytest.mark.parametrize(
+    "imported_first",
+    [[], ["analysis_core.public_result"], ["analysis_core.steps.hierarchical_aggregation"], ["build_public_result"]],
+)
+def test_importing_public_result_keeps_visualization_step_a_function(tmp_path, imported_first):
+    import subprocess
+    import sys
+
+    completed = subprocess.run(
+        [sys.executable, "-c", _STEP_LOOKUP_SCRIPT, str(tmp_path), *imported_first],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    looked_up = json.loads(completed.stdout.strip().splitlines()[-1])
+    assert looked_up["is_function"] is True
+    assert looked_up["source_code"].startswith("def hierarchical_visualization(")
+
+
 def test_write_result_files_writes_both_files(tmp_path):
     result_path = tmp_path / "hierarchical_result.json"
     public_path = write_result_files(result_path, _full_result())

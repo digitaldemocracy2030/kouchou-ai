@@ -65,7 +65,7 @@
 | キー | 型 | 説明 |
 |---|---|---|
 | `schema_version` | int | この契約の版。互換性を壊す変更のときだけ上がる |
-| `arguments[]` | object | 意見。`arg_id` / `argument` / `comment_id` / `comment_ids` / `x` / `y` / `p` / `cluster_ids` / `attributes` / `url` のみ。`attributes` は自由形式（元データの `attribute_*` 列と、意見ごとの分類・スコア） |
+| `arguments[]` | object | 意見。`arg_id` / `argument` / `comment_id` / `comment_ids` / `x` / `y` / `p` / `cluster_ids` / `attributes` / `url` のみ。`attributes` は自由形式（元データの `attribute_*` 列と、意見ごとの分類・スコア）。`url` はホスト名のある http / https の URL だけを入れ、それ以外は `null` にする（`report.html` の出典リンクと同じ判定） |
 | `clusters[]` | object | クラスタ。`level` / `id` / `label` / `takeaway` / `value` / `parent` / `density_rank_percentile` のみ |
 | `comments` | object | 出典ID → `{ "comment": 本文 }`。元コメントの公開設定（`config.enable_original_comments`）が `true` のとき、公開意見から参照される本文を入れる。それ以外は `{}` |
 | `propertyMap` | object | 属性名 → （`arg_id` → 値）。`hierarchical_aggregation.hidden_properties` に指定した属性は列ごと含めない |
