@@ -18,6 +18,8 @@ on:
       - 'test/e2e/tests/viewer-states/**'
       - 'test/e2e/playwright.viewer-states.config.ts'
       - '.github/workflows/client-jest.yml'
+      # app/api/revalidate/__tests__/deployEnv.test.ts が読む
+      - 'Makefile'
   pull_request:
     branches: [ main ]
     paths:
@@ -35,6 +37,8 @@ on:
       - 'test/e2e/tests/viewer-states/**'
       - 'test/e2e/playwright.viewer-states.config.ts'
       - '.github/workflows/client-jest.yml'
+      # app/api/revalidate/__tests__/deployEnv.test.ts が読む
+      - 'Makefile'
 
 jobs:
   test:
