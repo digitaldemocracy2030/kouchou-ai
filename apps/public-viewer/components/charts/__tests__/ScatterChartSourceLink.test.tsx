@@ -59,6 +59,12 @@ describe("ScatterChart の点クリックで開くソース URL", () => {
     // ホスト名を持てるが http(s) でないスキーム
     "javascript://example.com/%0Aalert(1)",
     "ftp://example.com/file",
+    // 「//」の直後のホスト名が空。ブラウザの URL 解析はホスト名を補うが、report.html と公開 API の絞り込みは通さない
+    "https:///example.com/x",
+    "https:example.com/x",
+    "https:/example.com/x",
+    "https:\\\\example.com/x",
+    "http:///example.com",
   ])("http(s) の絶対 URL でないもの (%s) は開かない", (url) => {
     clickPoint(url);
     expect(open).not.toHaveBeenCalled();
@@ -69,11 +75,16 @@ describe("ScatterChart の点クリックで開くソース URL", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  it.each(["https://example.com/comments/1", "http://example.com/a?b=c#d"])(
-    "http(s) の URL (%s) はこれまでどおり開く",
-    (url) => {
-      clickPoint(url);
-      expect(open).toHaveBeenCalledWith(url, "_blank", "noopener,noreferrer");
-    },
-  );
+  it.each([
+    "https://example.com/comments/1",
+    "http://example.com/a?b=c#d",
+    "HTTPS://Example.com/X",
+    "https://例え.jp/パス?q=日本語",
+    "https://example.com:8443/x",
+    "https://user@example.com/x",
+    "http://[::1]:8080/x",
+  ])("http(s) の URL (%s) はこれまでどおり開く", (url) => {
+    clickPoint(url);
+    expect(open).toHaveBeenCalledWith(url, "_blank", "noopener,noreferrer");
+  });
 });

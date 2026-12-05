@@ -300,6 +300,74 @@ def test_write_result_files_limits_source_url_only_in_public_result(tmp_path):
     assert saved["A3_0"] == "data:text/html,<script>alert(1)</script>"
 
 
+def test_safe_source_url_matches_report_html_filter():
+    """public_result.json の絞り込みは、report.html の出典リンクの絞り込みと同じに判定する。"""
+    from analysis_core.source_url import safe_source_url
+    from analysis_core.steps.hierarchical_visualization import _safe_source_url
+
+    urls = [url for url, _ in SOURCE_URLS.values()]
+    urls += [
+        "  http://example.com  ",
+        "https://:80/path",
+        "https://user@",
+        "https://[::1",
+        "//example.org/x",
+        "",
+        1,
+        None,
+    ]
+    assert [safe_source_url(url) for url in urls] == [_safe_source_url(url) for url in urls]
+
+
+# public_result は工程の module（analysis_core.steps の下）から import しない。import すると
+# analysis_core.steps.hierarchical_visualization が工程の関数でなく module を指し、
+# 記録する工程のソースコード（公開ビューアの「分析手順」）が module 全体になる。
+# 同じプロセスで先に工程の関数を引いたテストがあると見えなくなるので、新しいプロセスで確かめる
+_STEP_LOOKUP_SCRIPT = """
+import inspect, json, sys
+from pathlib import Path
+for name in sys.argv[2:]:
+    if name == "build_public_result":
+        from analysis_core.public_result import build_public_result
+
+        build_public_result({"arguments": [{"arg_id": "A1_0", "argument": "a", "comment_id": "1", "url": "/x"}]})
+    else:
+        __import__(name)
+import analysis_core.steps as steps
+from analysis_core.orchestrator import PipelineOrchestrator
+base = Path(sys.argv[1])
+config_path = base / "job.json"
+config_path.write_text(json.dumps({"input": "comments", "question": "Q?", "provider": "local"}), "utf-8")
+orchestrator = PipelineOrchestrator.from_config(
+    config_path=config_path, persist_status=False, validate_api_keys_early=False,
+    output_base_dir=base / "outputs", input_base_dir=base / "inputs",
+)
+print(json.dumps({
+    "is_function": inspect.isfunction(steps.hierarchical_visualization),
+    "source_code": orchestrator.config["hierarchical_visualization"].get("source_code", ""),
+}))
+"""
+
+
+@pytest.mark.parametrize(
+    "imported_first",
+    [[], ["analysis_core.public_result"], ["analysis_core.steps.hierarchical_aggregation"], ["build_public_result"]],
+)
+def test_importing_public_result_keeps_visualization_step_a_function(tmp_path, imported_first):
+    import subprocess
+    import sys
+
+    completed = subprocess.run(
+        [sys.executable, "-c", _STEP_LOOKUP_SCRIPT, str(tmp_path), *imported_first],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    looked_up = json.loads(completed.stdout.strip().splitlines()[-1])
+    assert looked_up["is_function"] is True
+    assert looked_up["source_code"].startswith("def hierarchical_visualization(")
+
+
 def test_write_result_files_writes_both_files(tmp_path):
     result_path = tmp_path / "hierarchical_result.json"
     public_path = write_result_files(result_path, _full_result())

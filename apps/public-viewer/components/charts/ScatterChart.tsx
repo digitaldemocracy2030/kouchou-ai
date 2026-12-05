@@ -19,13 +19,28 @@ const NO_ARGUMENTS: Argument[] = [];
 // ホバーに添える元コメント本文の最大文字数。長文の全文は階層リストなどで読めるので、ホバーは先頭だけにする
 const ORIGINAL_COMMENT_HOVER_LIMIT = 200;
 
+// report.html の _safe_source_url（Python の urlparse）と同じく、「http(s)://」の直後のホスト名が空でないかを、
+// ブラウザの URL 解析が補う前の文字列で確かめる。new URL は "https:///x" や "https:x" もホスト名 x として読むため
+function hasHostAfterScheme(url: string): boolean {
+  const authority = /^https?:\/\/([^/?#]*)/i.exec(url.replace(/[\t\n\r]/g, ""))?.[1];
+  if (authority === undefined) return false;
+  const hostAndPort = authority.slice(authority.lastIndexOf("@") + 1);
+  const host = hostAndPort.startsWith("[") ? hostAndPort.slice(1).split("]")[0] : hostAndPort.split(":")[0];
+  return host !== "";
+}
+
 // 点クリックで開く出典 URL は、ホスト名のある http(s) の絶対 URL だけにする（report.html の _safe_source_url と同じ判定）。
 // 公開 API の側でも同じく絞っているが、API を通らずに作られた結果 JSON を表示する場合もあるため、ここでも確かめる。
 function openSourceUrl(url: string) {
+  const trimmed = url.trim();
   try {
-    const parsed = new URL(url.trim());
-    if ((parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname) {
-      window.open(url.trim(), "_blank", "noopener,noreferrer");
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.hostname &&
+      hasHostAfterScheme(trimmed)
+    ) {
+      window.open(trimmed, "_blank", "noopener,noreferrer");
       return;
     }
   } catch {
