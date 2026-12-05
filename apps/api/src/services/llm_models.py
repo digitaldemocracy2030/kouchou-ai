@@ -29,9 +29,10 @@ async def get_gemini_models() -> list[dict]:
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
+            # API キーは URL に載せずヘッダーで送る（URL は HTTP クライアントやプロキシのログに残りやすい）
             response = await client.get(
                 "https://generativelanguage.googleapis.com/v1/models",
-                params={"key": api_key},
+                headers={"x-goog-api-key": api_key},
             )
 
             if response.status_code != 200:
