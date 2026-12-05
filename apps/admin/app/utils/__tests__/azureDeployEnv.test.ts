@@ -34,6 +34,9 @@ const validEnv = {
   BASIC_AUTH_PASSWORD: "a-random-password-for-test",
 };
 
+// 確認が shell の中で使いうる変数の名前。.env の値がこれを $$ で参照する例に使う。make を走らせる環境からは外し、未設定にしておく
+const shellLocalNames = ["u", "p", "v"];
+
 // 値は .env の「KEY=」の後ろにそのまま書く（引用符やコメントもそのまま）。
 // 行全体を書き換えたいときは lines に「KEY: 行」を渡す（export 付きの行など）
 const runMake = (target: string, overrides: Record<string, string>, lines: Record<string, string> = {}) => {
@@ -60,9 +63,11 @@ const runMake = (target: string, overrides: Record<string, string>, lines: Recor
     symlinkSync(path.join(repoRoot, "Makefile"), path.join(work, "Makefile"));
 
     // azure-setup-all は途中で sleep するので、確認が後ろへずれた場合でも長く待たない
+    const makeEnv: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}`, MAKEFLAGS: "" };
+    for (const name of shellLocalNames) delete makeEnv[name];
     const result = spawnSync("make", [target], {
       cwd: work,
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MAKEFLAGS: "" },
+      env: makeEnv,
       encoding: "utf8",
       timeout: 20_000,
     });
@@ -109,6 +114,17 @@ const brokenSpellings: [string, Record<string, string>, Record<string, string>][
   ["展開すると空になる BASIC_AUTH_PASSWORD", { BASIC_AUTH_PASSWORD: "$$KOUCHOU_TEST_UNSET_VARIABLE" }, {}],
   // 対にならない一重引用符を含む値は、Azure に渡すときに後ろの引数と混ざるので、読めない値として止める
   ["対にならない一重引用符を含む ADMIN_API_KEY", { ADMIN_API_KEY: "a-random-admin-key-for-test'" }, {}],
+  // 確認の中で shell の変数に代入しても、後の値の読み取りに見えない（Azure に渡すときの shell にその変数は無い）
+  ...shellLocalNames.flatMap((name) =>
+    ["BASIC_AUTH_USERNAME", "BASIC_AUTH_PASSWORD", "ADMIN_API_KEY", "REVALIDATE_SECRET"].map(
+      (key) =>
+        [`未設定の変数 ${name} を参照する ${key}`, { [key]: `$$${name}` }, {}] as [
+          string,
+          Record<string, string>,
+          Record<string, string>,
+        ],
+    ),
+  ),
 ];
 
 describeWithMake("make azure-config-update の .env の確認", () => {

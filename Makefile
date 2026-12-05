@@ -683,15 +683,17 @@ azure-check-fixed-keys:
 		exit 1; \
 	fi
 
+# 値ごとに別の行（別の shell）で確かめる。同じ shell で先に代入した変数は、後の値の読み取りで $ の展開に使われてしまい、
+# Azure に渡るとき（その変数が無い shell）と値が食い違うため
+azure-basic-auth-error = echo "エラー: BASIC_AUTH_USERNAME / BASIC_AUTH_PASSWORD の両方を.envファイルに設定してください。"; \
+	echo "どちらかが空だと、管理画面がインターネットから認証なしで開けます。"; \
+	$(azure-env-value-note); \
+	exit 1
+
 azure-check-basic-auth:
 	$(call read-env)
-	@u=$(call azure-env-value,BASIC_AUTH_USERNAME); p=$(call azure-env-value,BASIC_AUTH_PASSWORD); \
-	if [ -z "$$u" ] || [ -z "$$p" ]; then \
-		echo "エラー: BASIC_AUTH_USERNAME / BASIC_AUTH_PASSWORD の両方を.envファイルに設定してください。"; \
-		echo "どちらかが空だと、管理画面がインターネットから認証なしで開けます。"; \
-		$(azure-env-value-note); \
-		exit 1; \
-	fi
+	@v=$(call azure-env-value,BASIC_AUTH_USERNAME); if [ -z "$$v" ]; then $(azure-basic-auth-error); fi
+	@v=$(call azure-env-value,BASIC_AUTH_PASSWORD); if [ -z "$$v" ]; then $(azure-basic-auth-error); fi
 
 # デプロイの完全アップデート
 azure-update-deployment:
