@@ -73,16 +73,23 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // （opengraph-image）が Next の既定の http://localhost:<PORT> を指してしまう。
   // NEXT_PUBLIC_SITE_URL が不正だと getMetadataBase() が例外を投げるので、try の中で付ける。
   const fallbackMetadata: Metadata = isStaticExportBuild() ? {} : { title: "広聴AI" };
+  // 限定公開レポートの noindex は、レポートを読めた時点で決め、その後のどこで失敗しても落とさない
+  // （metadata.json の取得の失敗・本文の破損・NEXT_PUBLIC_SITE_URL の誤りなど）
+  let robots: Metadata["robots"];
+  const fallbackWithRobots = (): Metadata => (robots ? { ...fallbackMetadata, robots } : fallbackMetadata);
 
-  try {
-    if (!isStaticExportBuild()) {
+  if (!isStaticExportBuild()) {
+    try {
       const metadataBase = getMetadataBase();
       if (metadataBase) fallbackMetadata.metadataBase = metadataBase;
+    } catch (_e) {
+      // 既定値は metadataBase なしで返す。noindex の判定はこのまま続ける
     }
+  }
+
+  try {
     const slug = (await params).slug;
-    const metaResponse = await fetch(`${getApiBaseUrl()}/meta/metadata.json`, {
-      next: { tags: ["meta"] },
-    });
+    // レポートを先に読む。metadata.json の取得が投げても、限定公開なら noindex を付けられるように
     const resultResponse = await fetch(`${getApiBaseUrl()}/reports/${slug}`, {
       headers: {
         "x-api-key": process.env.NEXT_PUBLIC_PUBLIC_API_KEY || "",
@@ -96,11 +103,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
     const result: Result = await resultResponse.json();
     // visibilityが"unlisted"の場合、noindexを設定（meta の取得に失敗しても付ける）
-    const robots: Metadata["robots"] =
-      result.visibility === ReportVisibility.UNLISTED ? { index: false, follow: false } : undefined;
+    robots = result.visibility === ReportVisibility.UNLISTED ? { index: false, follow: false } : undefined;
 
+    const metaResponse = await fetch(`${getApiBaseUrl()}/meta/metadata.json`, {
+      next: { tags: ["meta"] },
+    });
     if (!metaResponse.ok) {
-      return robots ? { ...fallbackMetadata, robots } : fallbackMetadata;
+      return fallbackWithRobots();
     }
 
     const meta: Meta = await metaResponse.json();
@@ -130,7 +139,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
     return metaData;
   } catch (_e) {
-    return fallbackMetadata;
+    return fallbackWithRobots();
   }
 }
 
