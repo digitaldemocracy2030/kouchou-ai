@@ -73,6 +73,9 @@ CONFIG_STEP_KEYS: dict[str, tuple[str, ...]] = {
 # 翻訳のうち表示に使わない生成メタ情報（モデル名など）は入れない
 TRANSLATION_DROP_KEYS = ("meta",)
 
+# 結果を書いたプログラムの名前・版と、書いた時刻（集計の generator_info が書く）
+GENERATOR_KEYS = ("name", "version", "generated_at")
+
 
 def _pick(obj: Any, keys: tuple[str, ...]) -> dict[str, Any]:
     """dict から keys にあるものだけを（順序を保って）写す。dict でなければ空。"""
@@ -92,6 +95,12 @@ def _public_config_view(config: Any) -> dict[str, Any]:
         if isinstance(config.get(step), dict):
             view[step] = _pick(config[step], keys)
     return view
+
+
+def _public_generator(generator: Any) -> dict[str, str]:
+    if not isinstance(generator, dict):
+        return {}
+    return {key: generator[key] for key in GENERATOR_KEYS if isinstance(generator.get(key), str)}
 
 
 def _public_comments(comments: Any, linked_ids: set[str]) -> dict[str, dict[str, str]]:
@@ -212,6 +221,9 @@ def build_public_result(result: dict[str, Any]) -> dict[str, Any]:
     }
     if isinstance(result.get("comment_num"), int):
         public["comment_num"] = result["comment_num"]
+    generator = _public_generator(result.get("generator"))
+    if generator:
+        public["generator"] = generator
     opposition_axes = _public_opposition_axes(result.get("opposition_axes"), public["clusters"], public["arguments"])
     if opposition_axes:
         public["opposition_axes"] = opposition_axes

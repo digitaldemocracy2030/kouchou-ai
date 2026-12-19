@@ -4,6 +4,7 @@ import json
 import os
 from collections import defaultdict
 from collections.abc import Collection
+from datetime import UTC, datetime
 from typing import Any, TypedDict
 
 import numpy as np
@@ -45,6 +46,24 @@ def json_serialize_numpy(obj: Any) -> Any:
         return tuple(json_serialize_numpy(item) for item in obj)
     else:
         return obj
+
+
+GENERATOR_NAME = "kouchou-ai-analysis-core"
+
+
+def generator_info() -> dict[str, str]:
+    """結果 JSON の generator に入れる、書いたプログラムの名前・版と書いた時刻（UTC）を返す。
+
+    時刻はパイプラインの開始ではなく、この集計が結果を書いた時。ラベル編集などで集計をやり直すと更新される。
+    """
+    # パッケージの初期化が steps を読み込むので、循環を避けて呼ばれた時に読む
+    from analysis_core import __version__
+
+    return {
+        "name": GENERATOR_NAME,
+        "version": __version__,
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
 
 
 _NON_PUBLIC_CONFIG_KEYS = {"user_api_key", "error_stack_trace"}
@@ -173,6 +192,7 @@ def hierarchical_aggregation(config) -> bool:
         results["config"]["intro"] = create_custom_intro(config)
         # 訳は原文（ラベル・概要・イントロなど）が確定してから、それに合うものだけを入れる
         results["translations"] = _build_translations(config, results)
+        results["generator"] = generator_info()
 
         # 公開 API が読み続けるファイルなので、一時ファイルに書いてから差し替え、1 回で書き終える。
         # 公開用のホワイトリスト版 public_result.json も同じ場所に書く（analysis_core.public_result）

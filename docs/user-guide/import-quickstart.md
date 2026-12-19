@@ -124,6 +124,7 @@ print(f"成功: {result.success}")
 | `arguments` | 抽出された意見のリスト。各要素に `arg_id`・`argument`（意見本文）・`comment_id`（元コメントの ID）・`x` / `y`（散布図の座標）・`cluster_ids`（所属クラスタの ID）などが入ります |
 | `clusters` | クラスタのリスト。各要素に `level`（`0` は全体、`1` 以降が各階層）・`id`・`label`・`takeaway`（説明）・`value`（意見数）・`parent`（親クラスタの ID）などが入ります |
 | `comments` | 現在は常に空です。元のコメント本文は入力 CSV から読み込んでください |
+| `generator` | 結果を書いたプログラムの名前・版（`version`）と、書いた時刻（`generated_at`、UTC）。この記録より前に作った結果には無いので、`data.get("generator")` で読んでください |
 
 ### 結果JSONの読み込み
 

@@ -6,11 +6,12 @@ public_result.json は hierarchical_result.json から公開してよい項目�
 
 import argparse
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from analysis_core import translate
+from analysis_core import __version__, translate
 from analysis_core.public_result import (
     CONFIG_SCALAR_KEYS,
     CONFIG_STEP_KEYS,
@@ -114,6 +115,12 @@ def _full_result() -> dict:
             "embedding_umap": {"kind": "point_layout", "points": {"A1_0": {"x": 0.1, "y": 0.2}}, "meta": {}, "tmp": 1},
         },
         "default_layout_id": "embedding_umap",
+        "generator": {
+            "name": "kouchou-ai-analysis-core",
+            "version": "0.3.0",
+            "generated_at": "2026-12-19T03:04:05+00:00",
+            "host": INTERNAL_PATH,  # 公開しない
+        },
         "config": {
             "name": "slug-internal",
             "question": "問い",
@@ -193,6 +200,11 @@ def test_build_public_result_keeps_only_whitelisted_keys():
         "embedding_umap": {"kind": "point_layout", "points": {"A1_0": {"x": 0.1, "y": 0.2}}, "meta": {}}
     }
     assert public["default_layout_id"] == "embedding_umap"
+    assert public["generator"] == {
+        "name": "kouchou-ai-analysis-core",
+        "version": "0.3.0",
+        "generated_at": "2026-12-19T03:04:05+00:00",
+    }
 
     config = public["config"]
     assert set(config) <= ALLOWED_CONFIG_KEYS
@@ -236,6 +248,12 @@ def test_build_public_result_does_not_mutate_input_and_tolerates_missing_keys():
     }
     # 無い項目（layouts / comment_num）は省略され、None や壊れた型は捨てる
     assert "layouts" not in build_public_result({"layouts": "broken", "comment_num": "3"})
+    # generator は文字列の値だけを写し、写すものが無ければキーごと省く
+    assert build_public_result({"generator": {"name": "x", "version": 3, "generated_at": None}})["generator"] == {
+        "name": "x"
+    }
+    assert "generator" not in build_public_result({"generator": "broken"})
+    assert "generator" not in build_public_result({"generator": {"version": 3}})
 
 
 def test_write_result_files_writes_both_files(tmp_path):
@@ -318,6 +336,13 @@ def test_aggregation_writes_public_result_next_to_result(tmp_path, enable_origin
     assert public["config"]["intro"] == result["config"]["intro"]
     assert "status" not in public["config"]
     assert "previous" not in public["config"]
+    # 書いたプログラムの版と時刻（UTC）を記録し、公開用にも写す
+    assert result["generator"]["name"] == "kouchou-ai-analysis-core"
+    assert result["generator"]["version"] == __version__
+    generated_at = datetime.fromisoformat(result["generator"]["generated_at"])
+    assert generated_at.utcoffset() == UTC.utcoffset(None)
+    assert abs((datetime.now(UTC) - generated_at).total_seconds()) < 60
+    assert public["generator"] == result["generator"]
 
 
 def test_aggregation_public_result_drops_hidden_property_columns(tmp_path):
@@ -362,6 +387,11 @@ def test_layout_generation_refreshes_public_result(tmp_path):
         "translations": {},
         "overview": "o",
         "comment_num": 1,
+        "generator": {
+            "name": "kouchou-ai-analysis-core",
+            "version": "0.0.1",
+            "generated_at": "2026-01-01T00:00:00+00:00",
+        },
         "config": {"question": "q", "user_api_key": SECRET},
     }
     write_result_files(result_path, result)
@@ -374,6 +404,9 @@ def test_layout_generation_refreshes_public_result(tmp_path):
     assert public["layouts"]["embedding_umap"]["points"] == {"A1_0": {"x": 1.0, "y": 2.0}}
     assert public["default_layout_id"] == "embedding_umap"
     assert SECRET not in json.dumps(public)
+    # レイアウトの書き足しは集計をやり直さないので、generator は集計の時のまま
+    refreshed = json.loads(result_path.read_text(encoding="utf-8"))
+    assert refreshed["generator"] == public["generator"] == result["generator"]
 
 
 def test_translate_in_place_refreshes_public_result(tmp_path):
