@@ -41,7 +41,7 @@ jobs:
         working-directory: ./packages/analysis-core/verification/lean
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # 写したファイルが写した版でなければ warning（失敗にはしない）
       - name: Compare the modeled sources
@@ -60,7 +60,7 @@ jobs:
 
       - name: Cache elan and the Lean toolchain
         id: elan-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.elan
           key: elan-${{ runner.os }}-${{ hashFiles('packages/analysis-core/verification/lean/lean-toolchain') }}
@@ -76,7 +76,7 @@ jobs:
           "$HOME/.elan/bin/lean" --version
 
       - name: Cache the build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: packages/analysis-core/verification/lean/.lake
           key: lake-${{ runner.os }}-${{ hashFiles('packages/analysis-core/verification/lean/lean-toolchain', 'packages/analysis-core/verification/lean/lakefile.toml') }}-${{ hashFiles('packages/analysis-core/verification/lean/**/*.lean') }}
@@ -105,7 +105,7 @@ jobs:
         run: .lake/build/bin/oracle check 4
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: "pip"
