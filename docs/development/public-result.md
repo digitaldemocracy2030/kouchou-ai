@@ -56,6 +56,7 @@
   "translations": { "en": { "overview": "…", "question": "…", "intro": "…", "clusters": { "1_0": { "label": "…", "takeaway": "…" } } } },
   "overview": "…",
   "comment_num": 1234,
+  "generator": { "name": "kouchou-ai-analysis-core", "version": "0.3.0", "generated_at": "2026-12-19T03:04:05+00:00" },
   "config": { "...": "下の表" },
   "layouts": { "embedding_umap": { "kind": "point_layout", "points": { "A1_0": { "x": 0.1, "y": 0.2 } }, "meta": {} } },
   "default_layout_id": "embedding_umap"
@@ -72,6 +73,7 @@
 | `translations` | object | 言語コード → 訳。各言語の `overview` / `question` / `intro` / `clusters` / `arguments` は省略可能。生成に使ったモデル等の `meta` は含めない |
 | `overview` | string | 全体概要 |
 | `comment_num` | int | 入力コメント数。正本に整数で入っているときだけ含める。旧形式のレポートには無く、公開ビューアはその場合コメント数を表示しない |
+| `generator` | object | 省略可能。結果を書いたプログラムの `name` / `version` と、集計が結果を書いた時刻 `generated_at`（UTC・タイムゾーン付き）。文字列の値だけを写す。この記録より前に作ったレポートには無い |
 | `config` | object | 表示に使う設定だけ（下の表） |
 | `layouts` | object | 省略可能。レイアウト名 → `{ kind, points, meta }`。レイアウト生成ステップを実行したときだけ |
 | `default_layout_id` | string | 省略可能。`layouts` の既定 |

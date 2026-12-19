@@ -248,6 +248,7 @@ import numpy as np
 - `propertyMap`: 属性マップ（必要な場合のみ）
 - `translations`: 翻訳データ（`kouchou-translate` で後から追加。言語コードごとに `clusters` / `overview` / `question` / `intro` / `arguments` の訳。形は `packages/analysis-core/README.md` を参照）
 - `config`: 実行時設定
+- `generator`: 書いたプログラムと時刻。`name`（`kouchou-ai-analysis-core`）・`version`（analysis-core の版）・`generated_at`（集計が結果を書いた時刻。UTC・タイムゾーン付き）。ラベル編集などで集計をやり直すと更新され、レイアウト生成や翻訳での書き足しでは変わらない。この記録より前に作ったレポートには無い
 
 `arguments` の構造（抜粋）:
 
