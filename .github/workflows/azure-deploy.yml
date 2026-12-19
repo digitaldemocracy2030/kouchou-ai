@@ -60,7 +60,7 @@ jobs:
       - name: Python依存関係のインストール
         run: |
           python -m pip install --upgrade pip
-          pip install requests python-dotenv
+          pip install requests==2.34.2 python-dotenv==1.2.4  # apps/api/requirements.lock と同じ版
           pip install -r apps/api/requirements.lock
 
       - name: 環境変数ファイルの準備

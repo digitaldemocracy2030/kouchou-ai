@@ -86,7 +86,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install -r docs/requirements.txt
+          pip install --require-hashes -r docs/requirements.txt
 
       - name: Check workflow paths cover copied files
         run: python scripts/check_docs_workflow_paths.py

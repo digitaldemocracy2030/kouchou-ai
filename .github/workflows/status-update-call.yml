@@ -46,7 +46,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install -r .github/requirements.txt
+        pip install --require-hashes -r .github/requirements.txt
 
     - name: Update Status based on Assignment
       env:

@@ -1,4 +1,4 @@
-FROM node:22-alpine AS builder
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 
 WORKDIR /repo
 RUN corepack enable
@@ -17,7 +17,7 @@ COPY apps/public-viewer apps/public-viewer
 RUN node_modules/.bin/tsc --project packages/report-schema/tsconfig.json
 RUN node_modules/.bin/tsc --project apps/static-site-builder/tsconfig.json
 
-FROM node:22-alpine AS runner
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runner
 
 WORKDIR /repo
 RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
