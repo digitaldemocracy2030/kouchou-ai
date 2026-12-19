@@ -1,0 +1,7 @@
+# docs.yml（ドキュメントのサイトのビルド）が使うパッケージ。
+# CI は requirements.txt（ハッシュ付きで版を固定したもの）を `pip install --require-hashes` で入れる。
+# このファイルを変えたら、次のコマンドで requirements.txt を作り直す。
+# --exclude-newer には 3 日前の日付を入れる（公開された直後の版を取り込まないため）。
+#   uv pip compile docs/requirements.in --universal --python-version 3.12 --generate-hashes --exclude-newer <3 日前の日付>T00:00:00Z -o docs/requirements.txt
+mkdocs-material>=9.7.1
+mkdocs-redirects>=1.2.1
