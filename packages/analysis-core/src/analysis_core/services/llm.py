@@ -36,6 +36,10 @@ _OPENAI_FLEX_EXCLUDED_TOKENS = frozenset(
     {"pro", "chat", "codex", "realtime", "audio", "search", "transcribe", "tts", "image"}
 )
 _OPENAI_FLEX_EXACT_MODELS = frozenset({"o3", "o4-mini"})
+# Flex のリソース不足を表す 429 のエラーコード。現在の公式ガイドは flex_unavailable と書く
+# (https://developers.openai.com/api/docs/guides/flex-processing#resource-unavailable-errors)。
+# 以前の名前 resource_unavailable も受け付ける。
+_OPENAI_FLEX_UNAVAILABLE_CODES = frozenset({"flex_unavailable", "resource_unavailable"})
 
 
 class LLMResponseBlockedError(ValueError):
@@ -196,8 +200,8 @@ def _openai_flex_timeout_seconds(timeout_seconds: int) -> int:
 
 
 def _is_openai_flex_unavailable(error: openai.RateLimitError) -> bool:
-    """Flex のリソース不足 (429 resource_unavailable) か。通常の rate limit / quota 超過とは区別する。"""
-    return getattr(error, "code", None) == "resource_unavailable"
+    """Flex のリソース不足 (429 flex_unavailable) か。通常の rate limit / quota 超過とは区別する。"""
+    return getattr(error, "code", None) in _OPENAI_FLEX_UNAVAILABLE_CODES
 
 
 def _parse_structured_completion(client: OpenAI | AzureOpenAI, payload: dict[str, Any]):
@@ -297,7 +301,7 @@ def request_to_openai(
         except openai.RateLimitError as e:
             if payload.get("service_tier") != "flex" or not _is_openai_flex_unavailable(e):
                 raise
-            # Flex はリソース不足時に 429 (resource_unavailable) を返し、課金されない。
+            # Flex はリソース不足時に 429 (flex_unavailable) を返し、課金されない。
             # "auto" は自動選択で再び Flex になり得るため、"default" で標準処理を明示する。
             # 以降のリトライは標準処理のみで行い、Flex を叩き直さない。
             logging.warning(
