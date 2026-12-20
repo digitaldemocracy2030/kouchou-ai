@@ -452,3 +452,17 @@ def test_comment_csv_judges_multiline_values_as_a_whole(tmp_path):
     assert rows["c2"]["original-comment"] == "'-\n=SUM(1)"
     # 先頭が数式の始まりの文字でなければ、2 行目以降はそのまま
     assert rows["c2"]["attribute_回答"] == "ふつう\n=二行目"
+
+
+@pytest.mark.parametrize("value", ["-1e-05", "+1E+5", "-2.5e3", "-.5", "+.25"])
+def test_plain_numbers_with_exponent_or_leading_dot_stay_unchanged(value):
+    """指数表記や、整数部を省いた小数（-1e-05・-.5 など）も、ただの数なので書き換えない。"""
+    df = pl.DataFrame({"v": [value]})
+    assert aggregation._neutralize_spreadsheet_formulas(df)["v"].to_list() == [value]
+
+
+@pytest.mark.parametrize("value", ["-1e", "-e5", "-1e5+A1", "-.5*2"])
+def test_values_that_only_look_like_numbers_are_neutralized(value):
+    """数の形に見えても、数として完結しない値は先頭に ' を付ける。"""
+    df = pl.DataFrame({"v": [value]})
+    assert aggregation._neutralize_spreadsheet_formulas(df)["v"].to_list() == ["'" + value]
