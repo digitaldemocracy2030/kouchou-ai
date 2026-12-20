@@ -131,6 +131,8 @@ def test_update_progress_drops_user_api_key_left_in_existing_status_file(tmp_pat
 
     status_text = status_file.read_text(encoding="utf-8")
     assert secret not in status_text
+    # 値を空にするだけでなく、キーそのものを除く（"user_api_key": null や "" も残さない）
+    assert '"user_api_key"' not in status_text
     # キーの一部だけを残す形（先頭だけ書くなど）でも、断片が残らないこと
     body = secret.removeprefix("sk-user-")
     assert not [body[i : i + 4] for i in range(len(body) - 3) if body[i : i + 4] in status_text]
