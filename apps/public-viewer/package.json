@@ -39,11 +39,11 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
-    "@chakra-ui/cli": "^3.21.0",
+    "@chakra-ui/cli": "^3.38.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
     "@types/jest": "^29.5.14",
-    "@types/node": "^20",
+    "@types/node": "^26.6.12",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/react-window": "^1.8.8",
