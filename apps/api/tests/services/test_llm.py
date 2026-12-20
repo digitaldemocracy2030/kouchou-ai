@@ -343,13 +343,13 @@ class TestLLMService:
         assert "temperature" not in kwargs
         assert kwargs["seed"] == 0
 
-    def test_request_to_openai_flex_falls_back_to_standard_on_rate_limit(self, flex_env, mock_openai_response):
-        """Flexがresource_unavailable(429)を返したら標準処理(default)で再送する"""
+    @pytest.mark.parametrize("code", ["flex_unavailable", "resource_unavailable"])
+    def test_request_to_openai_flex_falls_back_to_standard_on_rate_limit(self, flex_env, mock_openai_response, code):
+        """Flexがリソース不足の429を返したら標準処理(default)で再送する。
+        公式ガイドのコード flex_unavailable と、以前の名前 resource_unavailable の両方"""
         messages = [{"role": "user", "content": "Hello, world!"}]
         mock_client = self._make_mock_openai_client(mock_openai_response)
-        rate_limit_error = openai.RateLimitError(
-            message="Resource unavailable", response=MagicMock(), body={"code": "resource_unavailable"}
-        )
+        rate_limit_error = openai.RateLimitError(message="Flex unavailable", response=MagicMock(), body={"code": code})
         mock_client.chat.completions.create.side_effect = [rate_limit_error, mock_openai_response]
 
         with patch("analysis_core.services.llm.OpenAI", return_value=mock_client):
@@ -368,7 +368,7 @@ class TestLLMService:
         assert second_kwargs["timeout"] == 300
 
     def test_request_to_openai_flex_ordinary_rate_limit_retries_on_flex(self, flex_env, mock_openai_response):
-        """Flex利用中でもresource_unavailable以外の429は標準処理へ切り替えず、Flexのまま送り直す(request_to_chat_ai が送り直す)"""
+        """Flex利用中でもリソース不足以外の429は標準処理へ切り替えず、Flexのまま送り直す(request_to_chat_ai が送り直す)"""
         messages = [{"role": "user", "content": "Hello, world!"}]
         mock_client = self._make_mock_openai_client(mock_openai_response)
         rate_limit_error = openai.RateLimitError(
@@ -389,7 +389,7 @@ class TestLLMService:
         messages = [{"role": "user", "content": "Hello, world!"}]
         mock_client = self._make_mock_openai_client(mock_openai_response)
         flex_unavailable = openai.RateLimitError(
-            message="Resource unavailable", response=MagicMock(), body={"code": "resource_unavailable"}
+            message="Flex unavailable", response=MagicMock(), body={"code": "flex_unavailable"}
         )
         rate_limit_error = openai.RateLimitError(
             message="Rate limit exceeded", response=MagicMock(), body={"code": "rate_limit_exceeded"}
@@ -413,7 +413,7 @@ class TestLLMService:
         messages = [{"role": "user", "content": "Hello, world!"}]
         mock_client = self._make_mock_openai_client(mock_openai_response)
         flex_unavailable = openai.RateLimitError(
-            message="Resource unavailable", response=MagicMock(), body={"code": "resource_unavailable"}
+            message="Flex unavailable", response=MagicMock(), body={"code": "flex_unavailable"}
         )
         rate_limit_error = openai.RateLimitError(
             message="Rate limit exceeded", response=MagicMock(), body={"code": "rate_limit_exceeded"}
