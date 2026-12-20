@@ -339,3 +339,40 @@ def test_gemini_model_discovery_keeps_server_key_out_of_url_and_logs(client, mon
     assert key not in str(sent[0].url)
     assert sent[0].headers.get("x-goog-api-key") == key
     assert all(key not in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.parametrize("suffix", [" ", "\n", "\r\n", "\t"])
+def test_gemini_model_discovery_does_not_send_or_log_malformed_key(client, monkeypatch, caplog, suffix):
+    """前後に空白や改行が付いた GEMINI_API_KEY は送らず、ログにも出さない（httpx の例外の文面に値が入るため）。"""
+    import logging
+
+    import httpx
+
+    from src.routers.admin_report import verify_admin_api_key
+
+    key = "AIza" + "Sy" + "Fake_Test_Key_Not_Real_0123456789"
+    monkeypatch.setenv("GEMINI_API_KEY", key + suffix)
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json={"models": []})
+
+    real_async_client = httpx.AsyncClient
+
+    def mocked_async_client(*args, **kwargs):
+        return real_async_client(*args, transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr("src.services.llm_models.httpx.AsyncClient", mocked_async_client)
+    client.app.dependency_overrides[verify_admin_api_key] = lambda: "test"
+    try:
+        with caplog.at_level(logging.DEBUG):
+            response = client.get("/admin/models?provider=gemini")
+    finally:
+        client.app.dependency_overrides.pop(verify_admin_api_key, None)
+
+    # 取得できなくても、サーバーの一覧に戻ってモデルは選べる
+    assert response.status_code == 200
+    assert response.json()
+    assert sent == []
+    assert all(key not in record.getMessage() for record in caplog.records)
