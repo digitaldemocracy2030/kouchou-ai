@@ -503,7 +503,7 @@ def test_openai_logs_redact_user_api_key_argument(monkeypatch, caplog, no_env_us
 def test_openai_flex_fallback_log_redacts_user_api_key_argument(monkeypatch, caplog, no_env_user_key):
     import openai
 
-    flex_unavailable = _openai_sdk_error(openai.RateLimitError, 429, body={"code": "resource_unavailable"})
+    flex_unavailable = _openai_sdk_error(openai.RateLimitError, 429, body={"code": "flex_unavailable"})
     client = MagicMock()
     client.chat.completions.create.side_effect = [flex_unavailable, _openai_completion({"content": "ok"})]
     monkeypatch.setenv("OPENAI_USE_FLEX", "1")
