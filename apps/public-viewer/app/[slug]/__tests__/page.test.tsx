@@ -66,6 +66,89 @@ describe("[slug] page (SSR / ISR)", () => {
       expect(metadata.title).toBe("テストの問い - テスト報告者");
     });
 
+    it("metadata.json の本文が壊れていても、限定公開レポートには noindex, nofollow を付ける", async () => {
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/meta/metadata.json")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => {
+              throw new SyntaxError("Unexpected token");
+            },
+          } as unknown as Response;
+        }
+        return jsonResponse(makeResult(ReportVisibility.UNLISTED));
+      }) as typeof fetch;
+      const metadata = await generateMetadata({ params });
+      expect(metadata.title).toBe("広聴AI");
+      expect(metadata.robots).toEqual({ index: false, follow: false });
+    });
+
+    it("metadata.json が 404 を返しても、限定公開レポートには noindex, nofollow を付ける", async () => {
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/meta/metadata.json")) {
+          return jsonResponse({}, 404);
+        }
+        return jsonResponse(makeResult(ReportVisibility.UNLISTED));
+      }) as typeof fetch;
+      const metadata = await generateMetadata({ params });
+      expect(metadata.robots).toEqual({ index: false, follow: false });
+    });
+
+    it("metadata.json の取得が接続の失敗で投げても、限定公開レポートには noindex, nofollow を付ける", async () => {
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/meta/metadata.json")) {
+          throw new TypeError("fetch failed");
+        }
+        return jsonResponse(makeResult(ReportVisibility.UNLISTED));
+      }) as typeof fetch;
+      const metadata = await generateMetadata({ params });
+      expect(metadata.title).toBe("広聴AI");
+      expect(metadata.robots).toEqual({ index: false, follow: false });
+    });
+
+    it("NEXT_PUBLIC_SITE_URL が不正でも、限定公開レポートには noindex, nofollow を付ける", async () => {
+      process.env.NEXT_PUBLIC_SITE_URL = "not a url";
+      mockFetch(makeResult(ReportVisibility.UNLISTED));
+      const metadata = await generateMetadata({ params });
+      expect(metadata.robots).toEqual({ index: false, follow: false });
+    });
+
+    it("NEXT_PUBLIC_SITE_URL が不正なとき、公開レポートはこれまでどおり既定のタイトルだけを返す", async () => {
+      process.env.NEXT_PUBLIC_SITE_URL = "not a url";
+      mockFetch(makeResult(ReportVisibility.PUBLIC));
+      const metadata = await generateMetadata({ params });
+      expect(metadata).toEqual({ title: "広聴AI" });
+    });
+
+    it("レポートの config が欠けていても、限定公開レポートには noindex, nofollow を付ける", async () => {
+      mockFetch({ overview: "概要", visibility: ReportVisibility.UNLISTED });
+      const metadata = await generateMetadata({ params });
+      expect(metadata.robots).toEqual({ index: false, follow: false });
+    });
+
+    it("metadata.json の本文が壊れていても、公開レポートには noindex を付けない", async () => {
+      global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/meta/metadata.json")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => {
+              throw new SyntaxError("Unexpected token");
+            },
+          } as unknown as Response;
+        }
+        return jsonResponse(makeResult(ReportVisibility.PUBLIC));
+      }) as typeof fetch;
+      const metadata = await generateMetadata({ params });
+      expect(metadata.title).toBe("広聴AI");
+      expect(metadata.robots).toBeUndefined();
+    });
+
     it("API に届かない場合は既定のタイトルにフォールバックする", async () => {
       global.fetch = jest.fn(async () => {
         throw new TypeError("fetch failed");
