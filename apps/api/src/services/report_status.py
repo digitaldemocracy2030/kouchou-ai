@@ -156,6 +156,14 @@ def add_new_report_to_status(report_input: ReportInput) -> None:
 
 def add_new_report_to_status_from_config(slug: str, config: dict, source_slug: str | None = None) -> None:
     with _lock:
+        # 再利用（複製）で作るレポートは限定公開で作る。ただし複製元が非公開なら非公開で作り、
+        # 複製元より広い公開範囲にしない（複製元の状態が ready・error のどちらでも同じ）
+        source_visibility = (_report_status.get(source_slug) or {}).get("visibility") if source_slug else None
+        visibility = (
+            ReportVisibility.PRIVATE.value
+            if source_visibility == ReportVisibility.PRIVATE.value
+            else ReportVisibility.UNLISTED.value
+        )
         _report_status[slug] = {
             "slug": slug,
             "source_slug": source_slug,
@@ -163,7 +171,7 @@ def add_new_report_to_status_from_config(slug: str, config: dict, source_slug: s
             "title": config.get("question", ""),
             "description": config.get("intro", ""),
             "is_pubcom": config.get("is_pubcom", False),
-            "visibility": ReportVisibility.UNLISTED.value,
+            "visibility": visibility,
             "created_at": datetime.now(UTC).isoformat(),
             "token_usage": 0,
             "token_usage_input": 0,

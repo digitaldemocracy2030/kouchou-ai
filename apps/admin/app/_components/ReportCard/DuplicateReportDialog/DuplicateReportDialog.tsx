@@ -311,7 +311,7 @@ export function DuplicateReportDialog({ report, isOpen, setIsOpen }: Props) {
             <DialogBody maxH="70vh" overflowY="scroll" pr={4}>
               <VStack gap={4} align="stretch">
                 <Text fontSize="sm" color="gray.500">
-                  変更されていない項目は再利用されます。可視性は再利用時に非公開（unlisted）で作成されます。
+                  変更されていない項目は再利用されます。可視性は限定公開（unlisted）で作成されます（元のレポートが非公開の場合は非公開）。
                 </Text>
                 <Box>
                   <Text mb={2} fontWeight="bold">
