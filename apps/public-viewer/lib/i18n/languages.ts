@@ -63,9 +63,12 @@ export function withLanguageQuery(search: string, language: Language): string {
  * `window.localStorage` を安全に取り出す。サンドボックスの iframe やサイトデータを拒否した設定では、
  * プロパティを読んだだけで SecurityError になるので、そのときは null を返す。
  */
-export function getBrowserStorage(): StorageLike | null {
+// win はテストで差し替えるための引数。省略すると実際の window を使う
+export function getBrowserStorage(
+  win: { readonly localStorage: StorageLike } | undefined = typeof window === "undefined" ? undefined : window,
+): StorageLike | null {
   try {
-    return typeof window === "undefined" ? null : window.localStorage;
+    return win ? win.localStorage : null;
   } catch {
     return null;
   }

@@ -23,6 +23,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # 型の定義は、実行環境の Node.js（Dockerfile・CI・engines）より新しくしない。
+      # Node.js を上げるときは、この版も一緒に上げる。
+      - dependency-name: "@types/node"
+        versions: [">=27"]
 
   # .github/workflows の action
   - package-ecosystem: "github-actions"

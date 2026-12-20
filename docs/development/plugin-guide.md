@@ -718,7 +718,7 @@ apps/public-viewer/components/charts/
 
 [ChartSelection.lean](https://github.com/digitaldemocracy2030/kouchou-ai/blob/main/apps/public-viewer/verification/ChartSelection.lean) は、登録済みで有効化されたモードの順序付きリストを入力にする。無効なモードを選ばず、優先順位に従い、利用可能な候補が 0 件のときだけ選択を返さないことを証明する。CI の `Visualization Plugin Contract` は Lean が出した期待値とビューアの TypeScript 関数を比較する。登録の一意性、必要データの判定、描画や操作は Jest とブラウザで確認する。
 
-ローカルでは Lean と Node.js 22 を使い、リポジトリのルートから以下を実行する。
+ローカルでは Lean と Node.js 26 を使い、リポジトリのルートから以下を実行する。
 
 ```sh
 cd apps/public-viewer/verification

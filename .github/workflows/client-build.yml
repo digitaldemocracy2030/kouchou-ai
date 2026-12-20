@@ -44,7 +44,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '22'
+          node-version: '26'
           cache: 'pnpm'
           cache-dependency-path: './pnpm-lock.yaml'
 
@@ -175,7 +175,7 @@ jobs:
             if [ "$attempt" -gt 1 ]; then
               registry="public.ecr.aws/docker/library/"
             fi
-            if docker pull --platform linux/amd64 "${registry}node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"; then
+            if docker pull --platform linux/amd64 "${registry}node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3"; then
               printf 'registry=%s\n' "$registry" >> "$GITHUB_OUTPUT"
               exit 0
             fi
