@@ -71,16 +71,16 @@ describe("withLanguageQuery", () => {
 });
 
 describe("getBrowserStorage", () => {
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
   it("localStorage のプロパティを読んだだけで例外になる環境では null を返す", () => {
-    jest.spyOn(window, "localStorage", "get").mockImplementation(() => {
-      throw new DOMException("The operation is insecure.", "SecurityError");
-    });
-    expect(getBrowserStorage()).toBeNull();
-    expect(resolveInitialLanguage("", getBrowserStorage())).toBe("ja");
+    // Node.js 26 の jsdom の環境では window.localStorage の getter を差し替えられない
+    // （jest.spyOn も Object.defineProperty も効かない）ので、window の代わりを渡す
+    const insecureWindow = {
+      get localStorage(): Storage {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    };
+    expect(getBrowserStorage(insecureWindow)).toBeNull();
+    expect(resolveInitialLanguage("", getBrowserStorage(insecureWindow))).toBe("ja");
   });
 
   it("使える環境では localStorage を返す", () => {
