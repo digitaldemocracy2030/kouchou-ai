@@ -110,6 +110,9 @@ def test_update_progress_drops_user_api_key_left_in_existing_status_file(tmp_pat
     """前の版が書いた status ファイルにキーが残っていても、進捗更新の書き直しで除く（#1136）。"""
     from analysis_core.core import update_progress
 
+    # 断片の検査に使うので、数字を含まないキーにする。数字の断片は lock_until の時刻（マイクロ秒）に偶然現れうる
+    secret = "sk-user-QZXJ-WVKP-MBRT"
+
     (tmp_path / "demo").mkdir()
     status_file = tmp_path / "demo" / "hierarchical_status.json"
     status_file.write_text(
@@ -117,8 +120,8 @@ def test_update_progress_drops_user_api_key_left_in_existing_status_file(tmp_pat
             {
                 "status": "running",
                 "current_job": "extraction",
-                "user_api_key": SECRET,
-                "completed_jobs": [{"step": "embedding", "params": {"user_api_key": SECRET}}],
+                "user_api_key": secret,
+                "completed_jobs": [{"step": "embedding", "params": {"user_api_key": secret}}],
             }
         ),
         encoding="utf-8",
@@ -127,9 +130,9 @@ def test_update_progress_drops_user_api_key_left_in_existing_status_file(tmp_pat
     update_progress({"output_dir": "demo", "current_job_progress": 0}, total=4, output_base_dir=tmp_path)
 
     status_text = status_file.read_text(encoding="utf-8")
-    assert SECRET not in status_text
+    assert secret not in status_text
     # キーの一部だけを残す形（先頭だけ書くなど）でも、断片が残らないこと
-    body = SECRET.removeprefix("sk-user-")
+    body = secret.removeprefix("sk-user-")
     assert not [body[i : i + 4] for i in range(len(body) - 3) if body[i : i + 4] in status_text]
     status = json.loads(status_text)
     assert status["current_jop_tasks"] == 4
