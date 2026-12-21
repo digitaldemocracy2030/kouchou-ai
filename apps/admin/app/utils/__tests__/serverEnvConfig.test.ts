@@ -27,6 +27,15 @@ const listSourceFiles = (dir: string): string[] =>
 // Windows でも "/" 区切りで比べる
 const relative = (file: string) => path.relative(repoRoot, file).split(path.sep).join("/");
 
+// process.env.X / process.env["X"] / const { X } = process.env のどの書き方も拾う
+const readsAdminApiKeyEnv = [
+  /process\.env\.(NEXT_PUBLIC_)?ADMIN_API_KEY\b/,
+  /process\.env\[\s*["'`](NEXT_PUBLIC_)?ADMIN_API_KEY["'`]\s*\]/,
+  /\{[^}]*\b(NEXT_PUBLIC_)?ADMIN_API_KEY\b[^}]*\}\s*=\s*process\.env\b/,
+];
+// "@/app/utils/adminApiKey" も "../utils/adminApiKey" も拾う
+const importsAdminApiKey = /from\s+["'][^"']*\/adminApiKey["']/;
+
 describe("管理キーをブラウザに渡さない（#547）", () => {
   const sources = listSourceFiles(adminAppDir).map((file) => ({
     file: relative(file),
@@ -35,7 +44,7 @@ describe("管理キーをブラウザに渡さない（#547）", () => {
 
   it("管理キーの環境変数を読むのは getAdminApiKey だけ", () => {
     const readers = sources
-      .filter(({ text }) => /process\.env\.(NEXT_PUBLIC_)?ADMIN_API_KEY/.test(text))
+      .filter(({ text }) => readsAdminApiKeyEnv.some((pattern) => pattern.test(text)))
       .map(({ file }) => file);
     expect(readers).toEqual(["apps/admin/app/utils/adminApiKey.ts"]);
   });
@@ -44,13 +53,26 @@ describe("管理キーをブラウザに渡さない（#547）", () => {
     // Server Action（"use server"）、Route Handler、Server Component のページ、Route Handler 用の中継
     const serverOnlyFiles = new Set(["apps/admin/app/page.tsx", "apps/admin/app/utils/adminApiProxy.ts"]);
     const clientUsers = sources
-      .filter(({ text }) => text.includes("@/app/utils/adminApiKey"))
+      .filter(({ text }) => importsAdminApiKey.test(text))
       .filter(
         ({ file, text }) =>
           !text.startsWith('"use server";') && !file.endsWith("/route.ts") && !serverOnlyFiles.has(file),
       )
       .map(({ file }) => file);
     expect(clientUsers).toEqual([]);
+  });
+
+  it("検査のパターンが、別の書き方の読み出しと相対パスの import も拾う", () => {
+    for (const text of [
+      "const key = process.env.ADMIN_API_KEY;",
+      'const key = process.env["NEXT_PUBLIC_ADMIN_API_KEY"];',
+      "const { ADMIN_API_KEY } = process.env;",
+    ]) {
+      expect(readsAdminApiKeyEnv.some((pattern) => pattern.test(text))).toBe(true);
+    }
+    expect(readsAdminApiKeyEnv.some((pattern) => pattern.test("ADMIN_API_KEY is not set"))).toBe(false);
+    expect(importsAdminApiKey.test('import { getAdminApiKey } from "../utils/adminApiKey";')).toBe(true);
+    expect(importsAdminApiKey.test('import { getAdminApiKey } from "@/app/utils/adminApiKey";')).toBe(true);
   });
 
   it("ADMIN_API_KEY を正とし、旧名の NEXT_PUBLIC_ADMIN_API_KEY は無いときだけ読む", () => {
