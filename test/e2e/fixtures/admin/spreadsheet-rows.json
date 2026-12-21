@@ -1,0 +1,23 @@
+[
+  {
+    "id": "1",
+    "comment": "元のコメント1",
+    "attribute_opinion": "公園を増やしてほしい",
+    "attribute_area": "北",
+    "attribute_zip": "01234"
+  },
+  {
+    "id": "2",
+    "comment": "元のコメント2",
+    "attribute_opinion": "バスを増便してほしい",
+    "attribute_area": "南",
+    "attribute_zip": "00999"
+  },
+  {
+    "id": "3",
+    "comment": "元のコメント3",
+    "attribute_opinion": "駅に屋根がほしい",
+    "attribute_area": "北",
+    "attribute_zip": "00001"
+  }
+]

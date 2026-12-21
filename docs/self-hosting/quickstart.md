@@ -50,7 +50,7 @@
 | API | http://localhost:8000 | バックエンド API |
 
 !!! note "他の端末からのアクセス"
-    既定では、各ポートはこの PC（127.0.0.1）からだけ接続できます。同じ LAN の他の端末から接続させたい場合は、`.env` の `HOST_BIND_ADDRESS` を `0.0.0.0` などに変更してください。その場合は、管理画面に `BASIC_AUTH_USERNAME` / `BASIC_AUTH_PASSWORD` を設定し、`ADMIN_API_KEY` と `NEXT_PUBLIC_ADMIN_API_KEY` を推測されにくい同じ値に変更してください。
+    既定では、各ポートはこの PC（127.0.0.1）からだけ接続できます。同じ LAN の他の端末から接続させたい場合は、`.env` の `HOST_BIND_ADDRESS` を `0.0.0.0` などに変更してください。その場合は、管理画面に `BASIC_AUTH_USERNAME` / `BASIC_AUTH_PASSWORD` を設定し、`ADMIN_API_KEY` を推測されにくい値に変更してください（`.env` に旧名の `NEXT_PUBLIC_ADMIN_API_KEY` も残っている場合は同じ値にします）。
 
     他の端末のブラウザは `localhost` ではこの PC に届かないので、`NEXT_PUBLIC_API_BASEPATH` と `NEXT_PUBLIC_CLIENT_BASEPATH` も、他の端末から届くこの PC のアドレス（例: `http://192.168.0.10:8000` と `http://192.168.0.10:3000`）に変えてください。`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、変えたら `docker compose up -d --build` で作り直します。
 
@@ -90,11 +90,11 @@ API は起動したままにして、別のターミナルを開き、リポジ�
 
     cp apps/admin/.env-sample apps/admin/.env
 
-`apps/admin/.env` を以下のように設定します。`NEXT_PUBLIC_ADMIN_API_KEY` は、API 側の `ADMIN_API_KEY` と同じ値にしてください（`.env-sample` の初期値 `yyyyyyyyyy` のままでは管理画面から API を呼べません）：
+`apps/admin/.env` を以下のように設定します。`ADMIN_API_KEY` は、API 側の `ADMIN_API_KEY` と同じ値にしてください（`.env-sample` の初期値 `yyyyyyyyyy` のままでは管理画面から API を呼べません）：
 
     NEXT_PUBLIC_CLIENT_BASEPATH=http://localhost:3000
     NEXT_PUBLIC_API_BASEPATH=http://localhost:8000
-    NEXT_PUBLIC_ADMIN_API_KEY=admin
+    ADMIN_API_KEY=admin
 
 ### 4. 管理画面の起動
 

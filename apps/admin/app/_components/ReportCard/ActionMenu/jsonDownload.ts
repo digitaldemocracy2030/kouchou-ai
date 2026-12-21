@@ -1,5 +1,6 @@
 "use server";
 
+import { getAdminApiKey } from "@/app/utils/adminApiKey";
 import { getApiBaseUrl } from "../../../utils/api";
 
 type JsonDownloadResult =
@@ -19,7 +20,7 @@ export async function jsonDownload(slug: string): Promise<JsonDownloadResult> {
   try {
     const response = await fetch(`${getApiBaseUrl()}/admin/reports/${encodedSlug}/json`, {
       headers: {
-        "x-api-key": process.env.NEXT_PUBLIC_ADMIN_API_KEY || "",
+        "x-api-key": getAdminApiKey(),
         "Content-Type": "application/json",
       },
     });

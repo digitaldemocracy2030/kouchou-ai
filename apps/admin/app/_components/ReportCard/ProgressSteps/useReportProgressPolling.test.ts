@@ -4,19 +4,6 @@ import { useReportProgressPoll } from "./useReportProgressPolling";
 // Mock fetch
 global.fetch = jest.fn();
 
-// Mock environment variables
-const mockEnv = {
-  NEXT_PUBLIC_API_BASEPATH: "http://localhost:8000",
-  NEXT_PUBLIC_ADMIN_API_KEY: "test-api-key",
-};
-
-Object.defineProperty(process.env, "NEXT_PUBLIC_API_BASEPATH", {
-  value: mockEnv.NEXT_PUBLIC_API_BASEPATH,
-});
-Object.defineProperty(process.env, "NEXT_PUBLIC_ADMIN_API_KEY", {
-  value: mockEnv.NEXT_PUBLIC_ADMIN_API_KEY,
-});
-
 // Mock timers
 jest.useFakeTimers();
 
@@ -51,7 +38,7 @@ describe("useReportProgressPoll", () => {
     expect(result.current.progress).toBe("loading");
   });
 
-  it("正しいヘッダーとURLでAPI呼び出しが行われる", async () => {
+  it("管理キーを付けずに admin の Route Handler を呼ぶ", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ current_step: "completed" }),
@@ -60,10 +47,8 @@ describe("useReportProgressPoll", () => {
     renderHook(() => useReportProgressPoll("test-slug"));
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith("http://localhost:8000/admin/reports/test-slug/status/step-json", {
+      expect(mockFetch).toHaveBeenCalledWith("/api/admin/reports/test-slug/status/step-json", {
         headers: {
-          "x-api-key": "test-api-key",
-          "Content-Type": "application/json",
           "Cache-Control": "no-cache, no-store, must-revalidate",
           Pragma: "no-cache",
         },

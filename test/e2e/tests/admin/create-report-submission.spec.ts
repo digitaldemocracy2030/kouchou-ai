@@ -1,52 +1,18 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
+
+const spreadsheetRows: unknown[] = JSON.parse(
+  readFileSync(path.resolve(__dirname, "../../fixtures/admin/spreadsheet-rows.json"), "utf-8"),
+);
 
 test("スプレッドシートで選んだ列と変更したAI設定が作成APIに届く", async ({ page, request }) => {
   const id = `e2e-create-${randomUUID()}`;
   const spreadsheetUrl = "https://docs.google.com/spreadsheets/d/e2e-test-sheet/edit";
-  const spreadsheetRows = [
-    {
-      id: "1",
-      comment: "元のコメント1",
-      attribute_opinion: "公園を増やしてほしい",
-      attribute_area: "北",
-      attribute_zip: "01234",
-    },
-    {
-      id: "2",
-      comment: "元のコメント2",
-      attribute_opinion: "バスを増便してほしい",
-      attribute_area: "南",
-      attribute_zip: "00999",
-    },
-    {
-      id: "3",
-      comment: "元のコメント3",
-      attribute_opinion: "駅に屋根がほしい",
-      attribute_area: "北",
-      attribute_zip: "00001",
-    },
-  ];
-  const importPath = "/admin/spreadsheet/import";
-  const dataPath = `/admin/spreadsheet/data/${id}`;
-  // Googleにはアクセスせず、ブラウザから呼ぶインポートAPIの応答を置き換える。
-  await page.route(`**${importPath}`, (route) =>
-    route.fulfill({
-      json: {
-        status: "success",
-        message: "スプレッドシートのインポートが完了しました",
-        file_path: `inputs/${id}.csv`,
-        file_name: id,
-      },
-      headers: { "Access-Control-Allow-Origin": "*" },
-    }),
-  );
-  await page.route(`**${dataPath}`, (route) =>
-    route.fulfill({
-      json: { status: "success", file_name: id, comments: spreadsheetRows, total: spreadsheetRows.length },
-      headers: { "Access-Control-Allow-Origin": "*" },
-    }),
-  );
+  // 取り込みは admin の Server Action からダミーAPIを呼ぶ（管理キーをブラウザに渡さない、#547）。
+  // ダミーAPIはこの行を返し、受け取った取り込みリクエストを e2eSubmittedId で返す。
+  const dummyApi = "http://localhost:8002";
 
   await page.goto("/create");
   await page.waitForLoadState("networkidle");
@@ -56,13 +22,18 @@ test("スプレッドシートで選んだ列と変更したAI設定が作成API
   const importButton = sheetPanel.getByRole("button", { name: "データを取得" });
   await expect(importButton).toBeDisabled();
   await sheetPanel.getByRole("textbox", { name: "スプレッドシートURL" }).fill(spreadsheetUrl);
-  const [importRequest, dataRequest] = await Promise.all([
-    page.waitForRequest((request) => new URL(request.url()).pathname === importPath && request.method() === "POST"),
-    page.waitForRequest((request) => new URL(request.url()).pathname === dataPath && request.method() === "GET"),
-    importButton.click(),
-  ]);
-  expect(importRequest.postDataJSON()).toEqual({ url: spreadsheetUrl, file_name: id });
-  await expect(sheetPanel.getByText("スプレッドシートのデータ 3 件を取得しました")).toBeVisible();
+  await importButton.click();
+  // dev サーバーでは、初回の取り込みで Server Action とダミーAPIの経路のコンパイルを待つ
+  await expect(sheetPanel.getByText(`スプレッドシートのデータ ${spreadsheetRows.length} 件を取得しました`)).toBeVisible(
+    {
+      timeout: 30_000,
+    },
+  );
+  const importCaptureUrl = new URL("/admin/spreadsheet/import", dummyApi);
+  importCaptureUrl.searchParams.set("e2eSubmittedId", id);
+  const imported = await request.get(importCaptureUrl.toString(), { headers: { "x-api-key": "public" } });
+  await expect(imported).toBeOK();
+  expect(await imported.json()).toEqual({ url: spreadsheetUrl, file_name: id });
 
   const commentColumn = sheetPanel.getByRole("combobox", { name: "コメントカラム選択" });
   await expect(commentColumn).toHaveValue("comment");
@@ -101,7 +72,7 @@ test("スプレッドシートで選んだ列と変更したAI設定が作成API
   await expect(page).toHaveURL("/");
 
   // 作成は Server Action 経由なので、ダミーAPIが受け取ったHTTPリクエストを検証する。
-  const captureUrl = new URL("/admin/reports", dataRequest.url());
+  const captureUrl = new URL("/admin/reports", dummyApi);
   captureUrl.searchParams.set("e2eSubmittedId", id);
   const submitted = await request.get(captureUrl.toString(), { headers: { "x-api-key": "public" } });
   await expect(submitted).toBeOK();

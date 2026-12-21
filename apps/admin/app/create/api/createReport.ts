@@ -1,5 +1,6 @@
 "use server";
 
+import { getAdminApiKey } from "@/app/utils/adminApiKey";
 import { getApiBaseUrl } from "@/app/utils/api";
 import type { CsvData } from "../parseCsv";
 import type { PromptSettings } from "../types";
@@ -78,7 +79,7 @@ export async function createReport({
 }): Promise<CreateReportResult> {
   try {
     const headers: Record<string, string> = {
-      "x-api-key": process.env.NEXT_PUBLIC_ADMIN_API_KEY || "",
+      "x-api-key": getAdminApiKey(),
       "Content-Type": "application/json",
     };
 
