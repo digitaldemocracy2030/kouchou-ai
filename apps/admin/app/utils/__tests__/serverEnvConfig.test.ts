@@ -24,7 +24,8 @@ const listSourceFiles = (dir: string): string[] =>
     if (entry.isDirectory()) return entry.name === "__tests__" ? [] : listSourceFiles(full);
     return /\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name) ? [full] : [];
   });
-const relative = (file: string) => path.relative(repoRoot, file);
+// Windows でも "/" 区切りで比べる
+const relative = (file: string) => path.relative(repoRoot, file).split(path.sep).join("/");
 
 describe("管理キーをブラウザに渡さない（#547）", () => {
   const sources = listSourceFiles(adminAppDir).map((file) => ({

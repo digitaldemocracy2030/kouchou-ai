@@ -14,6 +14,10 @@ export function checkEnvOverrides() {
 
   const keysToCheck = ["API_BASEPATH", "NEXT_PUBLIC_API_BASEPATH", "ADMIN_API_KEY", "NEXT_PUBLIC_ADMIN_API_KEY"];
 
+  // キーの値はログに出さない
+  const secretKeys = new Set(["ADMIN_API_KEY", "NEXT_PUBLIC_ADMIN_API_KEY"]);
+  const display = (key: string, value: string) => (secretKeys.has(key) ? "(hidden)" : value);
+
   let hasOverride = false;
 
   for (const key of keysToCheck) {
@@ -26,8 +30,8 @@ export function checkEnvOverrides() {
         hasOverride = true;
       }
       console.warn(`  ${key}:`);
-      console.warn(`    .env file:    ${fileValue}`);
-      console.warn(`    shell env:    ${actualValue} (this value is used)`);
+      console.warn(`    .env file:    ${display(key, fileValue)}`);
+      console.warn(`    shell env:    ${display(key, actualValue)} (this value is used)`);
     }
   }
 
