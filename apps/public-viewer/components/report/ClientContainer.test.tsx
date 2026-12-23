@@ -523,21 +523,33 @@ describe("管理画面と共有する表示の一覧（#1312）", () => {
     expect(chartRegistry.getAllModes().map(({ id }) => id)).toEqual([...REPORT_CHART_IDS]);
   });
 
-  it("管理画面の初期値を保存しても、未保存のときと同じ表示を選べる", () => {
-    const base = fixture as unknown as Result;
+  const base = fixture as unknown as Result;
+  const readingCharts = ["scatterAll", "scatterDetail", "scatterDensity", "treemap", "hierarchyList"];
+  const axis = {
+    id: "test-axis",
+    cluster_id: base.clusters.find(({ level }) => level === 1)?.id ?? "",
+    name: "論点",
+    left_pole: "左",
+    right_pole: "右",
+    scores: {},
+  };
+
+  it.each([
+    { name: "対立軸データなし", axes: undefined, expected: readingCharts },
+    { name: "対立軸データあり", axes: [axis], expected: [...readingCharts, "opposition"] },
+  ])("管理画面の初期値を保存しても、未保存のときと同じ表示を選べる（$name）", ({ axes, expected }) => {
     const modesOf = (visualizationConfig: Result["visualizationConfig"]) => {
       const view = render(
         <Provider>
-          <ClientContainer result={{ ...base, visualizationConfig }} />
+          <ClientContainer result={{ ...base, opposition_axes: axes, visualizationConfig }} />
         </Provider>,
       );
       const values = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
       view.unmount();
       return values;
     };
-    const unsaved = modesOf(undefined);
-    expect(unsaved).toEqual(["scatterAll", "scatterDetail", "scatterDensity", "treemap", "hierarchyList"]);
-    expect(modesOf({ version: "1", enabledCharts: [...REPORT_CHART_IDS], defaultChart: null })).toEqual(unsaved);
+    expect(modesOf(undefined)).toEqual(expected);
+    expect(modesOf({ version: "1", enabledCharts: [...REPORT_CHART_IDS], defaultChart: null })).toEqual(expected);
   });
 
   it("管理画面の初期値を保存しても、狭い画面ではリストから開く", async () => {

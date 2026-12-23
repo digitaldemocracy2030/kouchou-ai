@@ -858,8 +858,8 @@ API で加えたモード ID は、その後に管理画面のダイアログで
 | 場所 | 使われる場面 |
 |------|------------|
 | `apps/public-viewer/components/charts/SelectChartButton.tsx` の `DEFAULT_ENABLED_CHARTS` | `resolveChartModes` に `enabledCharts` を渡さなかったときの既定 |
-| `apps/public-viewer/components/report/ClientContainer.tsx` の `DEFAULT_READING_CHARTS` | 可視化設定を保存していないレポートを表示するとき。対立軸データがあるレポートでは、`opposition` を加えた `READING_CHARTS_WITH_OPPOSITION` を使う |
-| `apps/api/src/schemas/visualization_config.py` の `DEFAULT_REPORT_DISPLAY_CONFIG` | 保存された可視化設定を読めなかったとき |
+| `apps/public-viewer/components/report/ClientContainer.tsx` の `DEFAULT_READING_CHARTS` | 可視化設定を保存していないレポートや、設定ファイルを読めない・JSON として壊れているレポートを表示するとき。対立軸データがあるレポートでは、`opposition` を加えた `READING_CHARTS_WITH_OPPOSITION` を使う |
+| `apps/api/src/schemas/visualization_config.py` の `DEFAULT_REPORT_DISPLAY_CONFIG` | 保存された可視化設定が、形式の検証に通らなかったとき（濃いクラスタの条件だけが不正な場合は、その項目だけを補う） |
 | `apps/shared/reportCharts.ts` の `REPORT_CHART_IDS` | 管理画面のダイアログの選択肢と初期値。公開ビューアの `DEFAULT_READING_CHARTS` もここから作る |
 
 ## プラグインインターフェース
