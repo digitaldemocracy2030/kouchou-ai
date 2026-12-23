@@ -8,7 +8,7 @@ kouchou-ai には3種類のプラグインシステムがあります：
 
 自作プラグインの私的利用・配布・サービス提供の違いは、[ライセンスと結果の公開](../user-guide/license.md)を参照してください。
 
-入力プラグインのサンプルとして YouTube 入力プラグインを同梱しています（環境変数で有効化）。可視化プラグインは散布図・ツリーマップ・階層リスト（詳細モード）の 3 つが組み込みで、`visualization_config` で表示する組み合わせを変えられます。階層リストは plugin システムの実装例としても読めます。
+入力プラグインのサンプルとして YouTube 入力プラグインを同梱しています（環境変数で有効化）。可視化プラグインは散布図・ツリーマップ・階層リスト（詳細モード）・対立軸ビューの 4 つが組み込みで、`visualization_config` で表示する組み合わせを変えられます。階層リストは plugin システムの実装例としても読めます。
 
 ---
 
@@ -697,12 +697,17 @@ apps/public-viewer/components/charts/
 ├── plugins/
 │   ├── types.ts          # プラグインの型定義
 │   ├── registry.ts       # プラグインレジストリ
+│   ├── selection.ts      # 表示するモードの選択規則
+│   ├── validation.ts     # バリデーション
 │   ├── scatter.tsx       # 散布図プラグイン (scatterAll, scatterDetail, scatterDensity)
 │   ├── treemap.tsx       # ツリーマップ プラグイン
-│   └── hierarchy-list.tsx # 階層リストプラグイン
+│   ├── hierarchy-list.tsx # 階層リストプラグイン
+│   ├── opposition.tsx     # 対立軸ビュープラグイン
+│   └── opposition-data.ts # 対立軸データの読み取りと検査
 ├── ScatterChart.tsx       # 散布図コンポーネント
 ├── TreemapChart.tsx       # ツリーマップコンポーネント
 ├── HierarchyListChart.tsx # 階層リストコンポーネント
+├── OppositionChart.tsx    # 対立軸ビューコンポーネント
 └── SelectChartButton.tsx  # チャート選択UI
 ```
 
@@ -807,6 +812,7 @@ export type ChartType =
   | "scatterDensity"
   | "treemap"
   | "hierarchyList"
+  | "opposition"
   | (string & {});
 ```
 
@@ -826,14 +832,15 @@ export function loadBuiltinChartPlugins(): void {
 
 レジストリに登録しただけでは、新しいモードはどのレポートのタブにも表示されません。公開ビューアは、レポートの可視化設定 `enabledCharts` に含まれるモードだけを表示するためです（[レポートごとのチャート設定](#レポートごとのチャート設定)）。
 
-- 可視化設定を保存していないレポートでは、ビューアの既定値（`DEFAULT_ENABLED_CHARTS` の `scatterAll` / `scatterDetail` / `scatterDensity` / `treemap` に `hierarchyList` を加えたもの）が使われます
+- 可視化設定を保存していないレポートでは、ビューアの既定値（`DEFAULT_ENABLED_CHARTS` の `scatterAll` / `scatterDetail` / `scatterDensity` / `treemap` に `hierarchyList` を加えたもの。対立軸データが添付されたレポートでは、さらに `opposition` も加わる）が使われます
 - 管理画面の可視化設定ダイアログは、選べるチャートが固定の一覧（`AVAILABLE_CHARTS`）なので、新しいモードを選べません
 
 表示するレポートごとに、管理用 API（`PATCH /admin/reports/{slug}/visualization-config`）で `enabledCharts`（必要なら `chartOrder`・`defaultChart`）にモード ID を加えます。この API は設定全体を置き換えます（送らなかった項目は既定値に戻ります）。先に `GET /admin/reports/{slug}/visualization-config` で今の設定を取得し、それにモード ID を加えて送ってください。
 
 ```bash
 # 今の設定を取得し、enabledCharts に customView を加えて送り直す
-# （設定が未保存なら、ビューアの既定の 5 種に customView を加えたものを保存する）
+# （設定が未保存なら、ビューアの既定の 5 種に customView を加えたものを保存する。
+#   対立軸データを添付したレポートでは、一覧に "opposition" も加える）
 curl -s "http://localhost:8000/admin/reports/<slug>/visualization-config" \
   -H "x-api-key: <ADMIN_API_KEY>" \
   | jq '(.visualizationConfig // {"version": "1", "enabledCharts": ["scatterAll", "scatterDetail", "scatterDensity", "treemap", "hierarchyList"]})
@@ -851,7 +858,7 @@ API で加えたモード ID は、その後に管理画面のダイアログで
 | 場所 | 使われる場面 |
 |------|------------|
 | `apps/public-viewer/components/charts/SelectChartButton.tsx` の `DEFAULT_ENABLED_CHARTS` | 可視化設定が無いときの既定（下の `DEFAULT_READING_CHARTS` の元） |
-| `apps/public-viewer/components/report/ClientContainer.tsx` の `DEFAULT_READING_CHARTS` | 可視化設定を保存していないレポートを表示するとき |
+| `apps/public-viewer/components/report/ClientContainer.tsx` の `DEFAULT_READING_CHARTS` | 可視化設定を保存していないレポートを表示するとき。対立軸データがあるレポートでは、`opposition` を加えた `READING_CHARTS_WITH_OPPOSITION` を使う |
 | `apps/api/src/schemas/visualization_config.py` の `DEFAULT_REPORT_DISPLAY_CONFIG` | 保存された可視化設定を読めなかったとき |
 | `apps/admin/app/_components/ReportCard/VisualizationConfigDialog/VisualizationConfigDialog.tsx` の `DEFAULT_CONFIG` と `AVAILABLE_CHARTS` | 管理画面のダイアログの初期値と選択肢 |
 
@@ -901,6 +908,8 @@ interface ChartMode {
   label: string;
   /** アイコンコンポーネント */
   icon: ComponentType;
+  /** "flow" を指定すると、固定の高さではなく内容に合わせてページと一緒に伸びる（リスト向け） */
+  layout?: "flow";
   /** データに基づいて無効化できるか */
   canBeDisabled?: boolean;
   /** 無効化判定関数 */
@@ -916,18 +925,40 @@ interface ChartMode {
 interface ChartRenderContext {
   /** 分析結果データ */
   result: Result;
+  /** 濃い意見の抽出など、表示側の絞り込みをする前の結果 */
+  modeResult?: Result;
   /** 選択中のチャートモード */
   selectedChart: string;
   /** フルスクリーンモードか */
   isFullscreen: boolean;
   /** フィルター適用時の引数ID */
   filteredArgumentIds?: string[];
+  /** テキスト検索の文字列（空なら検索なし） */
+  textSearch?: string;
   /** クラスターラベル表示 */
   showClusterLabels?: boolean;
+  /** グループの輪郭の表示（散布図） */
+  showConvexHull?: boolean;
   /** ツリーマップのズームレベル */
   treemapLevel?: string;
   /** ツリーマップナビゲーション */
   onTreeZoom?: (level: string) => void;
+  /** 散布図でクラスタを選んだとき */
+  onSelectCluster?: (clusterId: string) => void;
+  /** 対立軸ビューを開けるクラスタ */
+  oppositionClusterIds?: ReadonlySet<string>;
+  /** 対立軸ビューを開いた元のクラスタ */
+  oppositionClusterId?: string;
+  /** 対立軸ビューで選択中の話題と軸 */
+  oppositionSelection?: OppositionSelection;
+  onOppositionSelectionChange?: (selection: OppositionSelection) => void;
+  /** 対立軸ビューを開く・元の表示に戻る */
+  onOpenOpposition?: (clusterId: string) => void;
+  onBackFromOpposition?: () => void;
+  /** 対立軸ビューから戻ったとき、階層リストで開き直すクラスタ */
+  reopenClusterId?: string;
+  /** 散布図から階層リストへ移ったとき、最初から開いておくクラスタ */
+  openClusterId?: string;
   /** ホバーイベント */
   onHover?: () => void;
 }
@@ -960,6 +991,14 @@ interface ChartRenderContext {
 | モード | 説明 |
 |--------|------|
 | `hierarchyList` | 階層リスト表示（詳細モード） |
+
+### 4. Opposition Plugin (`opposition`)
+
+事前計算した対立軸ごとに、同じ話題の意見を左右に分けて表示する。軸の発見と採点は本体では行わず、レポート作成者が公開結果の `opposition_axes` に添付する（[データの形式と添付手順](public-result.md#対立軸ビューの入力)）。有効な軸がないレポートでは切り替えに表示されない。追加データを必要とするプラグインの実装例としても読める。閲覧者向けの説明は[使い方](../user-guide/how-to-use.md#opposition-view)を参照。
+
+| モード | 説明 |
+|--------|------|
+| `opposition` | 対立軸ビュー表示（`opposition_axes` が必要） |
 
 ## レポートごとのチャート設定
 
@@ -1194,7 +1233,7 @@ if (!configResult.valid) {
 }
 // Output:
 // ✗ 1 error(s):
-//   [CONFIG_UNKNOWN_CHART_TYPE] visualizationConfig.enabledCharts contains unknown chart type 'unknownChart'. Available: scatterAll, scatterDensity, treemap, hierarchyList
+//   [CONFIG_UNKNOWN_CHART_TYPE] visualizationConfig.enabledCharts contains unknown chart type 'unknownChart'. Available: scatterAll, scatterDetail, scatterDensity, treemap, hierarchyList, opposition
 ```
 
 ### 自動バリデーション

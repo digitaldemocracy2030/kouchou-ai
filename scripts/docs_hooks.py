@@ -33,6 +33,9 @@ FILE_MAPPINGS = {
 LINK_TRANSFORMS = {
     "development/contributing.md": [
         (r"\(\./docs/development/ai-assistants\.md\)", "(ai-assistants.md)"),
+        (r"\(\./docs/development/static-preview\.md\)", "(static-preview.md)"),
+        (r"\(\./docs/development/related-research\.md\)", "(related-research.md)"),
+        (r"\(\./docs/user-guide/view-gallery\.md\)", "(../user-guide/view-gallery.md)"),
         (r"\[こちら\]\(\./PROJECTS\.md\)", "[こちら](../misc/projects.md)"),
         (r"\[こちら\]\(\./CODE_REVIEW_GUIDELINES\.md\)", "[こちら](code-review-guidelines.md)"),
         (r"\[lefthook-local\.sample\.yml\]\(\./lefthook-local\.sample\.yml\)", "`lefthook-local.sample.yml`"),
