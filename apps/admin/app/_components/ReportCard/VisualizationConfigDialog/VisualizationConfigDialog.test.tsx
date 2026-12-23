@@ -89,3 +89,34 @@ test("取得失敗時にデフォルト値で既存設定を上書きしない",
   expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
   expect(updateVisualizationConfig).not.toHaveBeenCalled();
 });
+
+test("未保存のレポートで密度だけ変えて保存しても、表示の一覧と初期表示の自動選択を変えない", async () => {
+  jest.mocked(fetchVisualizationConfig).mockResolvedValue({ success: true, config: null });
+  mount();
+  fireEvent.change(await screen.findByLabelText("表示する密度の上位割合（%）"), { target: { value: "35" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(updateVisualizationConfig).toHaveBeenCalledWith("test", {
+      version: "1",
+      enabledCharts: ["scatterAll", "scatterDetail", "scatterDensity", "treemap", "hierarchyList", "opposition"],
+      defaultChart: null,
+      params: { scatterDensity: { maxDensity: 0.35, minValue: 5 } },
+    }),
+  );
+});
+
+test("詳細クラスタと対立軸ビューを後から加えられる", async () => {
+  mount();
+  for (const label of ["散布図（詳細クラスタ）", /^対立軸ビュー/]) {
+    const checkbox = await screen.findByRole("checkbox", { name: label });
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(checkbox).toBeChecked());
+  }
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(updateVisualizationConfig).toHaveBeenCalled());
+  expect(jest.mocked(updateVisualizationConfig).mock.calls[0][1].enabledCharts).toEqual([
+    ...initial.enabledCharts,
+    "scatterDetail",
+    "opposition",
+  ]);
+});

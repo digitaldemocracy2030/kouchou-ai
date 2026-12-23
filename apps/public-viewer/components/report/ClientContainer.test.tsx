@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom";
+import { chartRegistry } from "@/components/charts/plugins";
 import { Provider } from "@/components/ui/provider";
 import type { Result } from "@/type";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { REPORT_CHART_IDS } from "../../../shared/reportCharts";
 import fixture from "../dev/viewer-fixture.json";
 import { ClientContainer } from "./ClientContainer";
 
@@ -513,5 +515,47 @@ describe("階層図の密度フィルター", () => {
     expect(screen.getByRole("heading", { name: "表示中: 全意見のグループ" })).toBeInTheDocument();
     expect(screen.getByText("意見 0件（フィルター後の全意見に対する割合: —）")).toBeInTheDocument();
     await flush();
+  });
+});
+
+describe("管理画面と共有する表示の一覧（#1312）", () => {
+  it("組み込みプラグインのモードと一致する", () => {
+    expect(chartRegistry.getAllModes().map(({ id }) => id)).toEqual([...REPORT_CHART_IDS]);
+  });
+
+  it("管理画面の初期値を保存しても、未保存のときと同じ表示を選べる", () => {
+    const base = fixture as unknown as Result;
+    const modesOf = (visualizationConfig: Result["visualizationConfig"]) => {
+      const view = render(
+        <Provider>
+          <ClientContainer result={{ ...base, visualizationConfig }} />
+        </Provider>,
+      );
+      const values = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
+      view.unmount();
+      return values;
+    };
+    const unsaved = modesOf(undefined);
+    expect(unsaved).toEqual(["scatterAll", "scatterDetail", "scatterDensity", "treemap", "hierarchyList"]);
+    expect(modesOf({ version: "1", enabledCharts: [...REPORT_CHART_IDS], defaultChart: null })).toEqual(unsaved);
+  });
+
+  it("管理画面の初期値を保存しても、狭い画面ではリストから開く", async () => {
+    const matchMedia = window.matchMedia;
+    const spy = jest
+      .spyOn(window, "matchMedia")
+      .mockImplementation((query) => ({ ...matchMedia(query), matches: true }));
+    render(
+      <Provider>
+        <ClientContainer
+          result={{
+            ...(fixture as unknown as Result),
+            visualizationConfig: { version: "1", enabledCharts: [...REPORT_CHART_IDS], defaultChart: null },
+          }}
+        />
+      </Provider>,
+    );
+    expect(await screen.findByTestId("hierarchy-list")).toBeInTheDocument();
+    spy.mockRestore();
   });
 });

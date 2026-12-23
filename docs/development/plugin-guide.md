@@ -832,8 +832,8 @@ export function loadBuiltinChartPlugins(): void {
 
 レジストリに登録しただけでは、新しいモードはどのレポートのタブにも表示されません。公開ビューアは、レポートの可視化設定 `enabledCharts` に含まれるモードだけを表示するためです（[レポートごとのチャート設定](#レポートごとのチャート設定)）。
 
-- 可視化設定を保存していないレポートでは、ビューアの既定値（`DEFAULT_ENABLED_CHARTS` の `scatterAll` / `scatterDetail` / `scatterDensity` / `treemap` に `hierarchyList` を加えたもの。対立軸データが添付されたレポートでは、さらに `opposition` も加わる）が使われます
-- 管理画面の可視化設定ダイアログは、選べるチャートが固定の一覧（`AVAILABLE_CHARTS`）なので、新しいモードを選べません
+- 可視化設定を保存していないレポートでは、ビューアの既定値（`REPORT_CHART_IDS` の `scatterAll` / `scatterDetail` / `scatterDensity` / `treemap` / `hierarchyList`。対立軸データが添付されたレポートでは、さらに `opposition`）が使われます
+- 管理画面の可視化設定ダイアログは、`apps/shared/reportCharts.ts` の `REPORT_CHART_IDS` にあるモードだけを選べます。組み込みのモードを増やすときは、この一覧と、ダイアログの `CHART_LABELS` に加えます
 
 表示するレポートごとに、管理用 API（`PATCH /admin/reports/{slug}/visualization-config`）で `enabledCharts`（必要なら `chartOrder`・`defaultChart`）にモード ID を加えます。この API は設定全体を置き換えます（送らなかった項目は既定値に戻ります）。先に `GET /admin/reports/{slug}/visualization-config` で今の設定を取得し、それにモード ID を加えて送ってください。
 
@@ -857,10 +857,10 @@ API で加えたモード ID は、その後に管理画面のダイアログで
 
 | 場所 | 使われる場面 |
 |------|------------|
-| `apps/public-viewer/components/charts/SelectChartButton.tsx` の `DEFAULT_ENABLED_CHARTS` | 可視化設定が無いときの既定（下の `DEFAULT_READING_CHARTS` の元） |
+| `apps/public-viewer/components/charts/SelectChartButton.tsx` の `DEFAULT_ENABLED_CHARTS` | `resolveChartModes` に `enabledCharts` を渡さなかったときの既定 |
 | `apps/public-viewer/components/report/ClientContainer.tsx` の `DEFAULT_READING_CHARTS` | 可視化設定を保存していないレポートを表示するとき。対立軸データがあるレポートでは、`opposition` を加えた `READING_CHARTS_WITH_OPPOSITION` を使う |
 | `apps/api/src/schemas/visualization_config.py` の `DEFAULT_REPORT_DISPLAY_CONFIG` | 保存された可視化設定を読めなかったとき |
-| `apps/admin/app/_components/ReportCard/VisualizationConfigDialog/VisualizationConfigDialog.tsx` の `DEFAULT_CONFIG` と `AVAILABLE_CHARTS` | 管理画面のダイアログの初期値と選択肢 |
+| `apps/shared/reportCharts.ts` の `REPORT_CHART_IDS` | 管理画面のダイアログの選択肢と初期値。公開ビューアの `DEFAULT_READING_CHARTS` もここから作る |
 
 ## プラグインインターフェース
 
