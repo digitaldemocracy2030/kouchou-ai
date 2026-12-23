@@ -22,9 +22,9 @@
 | 名前 | 一文説明 | 所在 | 状態 | 担当 | 最終確認日 |
 |---|---|---|---|---|---|
 | [センチメント次元の付与](#sentiment-dimension) | 意見ごとの賛否スコアを埋め込みに重み付きで連結し、同じトピック内で賛成と反対を散布図上で分離する | デモとコード（netlify 配布、下記） | 実験。前段の賛否スコアは本体の任意ステップ `opinion_stance` に入った。埋め込みへの重み付けは本体外 | tokoroten | 2026-10-29 |
-| [DivCon](#divcon) | 埋め込みを使わず、LLM の long context でトピックと対立軸を見つけ、各意見を対立軸上の位置で採点する | [tokoroten/divcon](https://github.com/tokoroten/divcon)（MIT） | 実験。エネルギー政策パブコメと自治体データで試行 | tokoroten | 2026-10-29 |
+| [DivCon](#divcon) | 埋め込みを使わず、LLM の long context でトピックと対立軸を見つけ、各意見を対立軸上の位置で採点する | [tokoroten/divcon](https://github.com/tokoroten/divcon)（MIT） | 実験。エネルギー政策パブコメと自治体データで試行。計算済みの結果を表示する対立軸ビューは本体の公開ビューアに入った。軸の発見と採点は本体外 | tokoroten | 2026-12-24 |
 | [farbrain](#farbrain) | 広聴AI と同じ部品（埋め込み → UMAP → k-means → LLM 表札）をリアルタイム多人数で回すブレストツール | [tokoroten/farbrain](https://github.com/tokoroten/farbrain) | 別製品として稼働。新規性スコアの考え方は本体の任意ステップ `opinion_novelty` に入った | tokoroten | 2026-10-29 |
-| [広聴AI 可視化カタログ](#visualization-catalog) | 広聴AI の `public_result.json` を入力に、散布図以外で描く試作集（マンダラート、付箋ズーム、対立軸ビュー、賛否スライダー、話題の流れなど） | [nishio/broadlistening-visualizations](https://github.com/nishio/broadlistening-visualizations)（MIT）・[カタログ](https://nishio.github.io/broadlistening-visualizations/) | 試作・実験。階層リストは本体の公開ビューアに入った | nishio | 2026-11-11 |
+| [広聴AI 可視化カタログ](#visualization-catalog) | 広聴AI の `public_result.json` を入力に、散布図以外で描く試作集（マンダラート、付箋ズーム、対立軸ビュー、賛否スライダー、話題の流れなど） | [nishio/broadlistening-visualizations](https://github.com/nishio/broadlistening-visualizations)（MIT）・[カタログ](https://nishio.github.io/broadlistening-visualizations/) | 試作・実験。階層リストと対立軸ビュー（表示のみ）は本体の公開ビューアに入った | nishio | 2026-12-24 |
 
 「最終確認日」は、その日に所在 URL へ到達できたこと（repo は最終 push 日も）を確認した日です。更新する人は、確認した日に差し替えてください。到達できなくなっていたら日付を更新せず「到達不能（YYYY-MM-DD）」と書き、消さないでください。
 
@@ -85,9 +85,12 @@
 
 ### 本体との関係
 
-本体の `analysis_mode=llm_grouping`（LLM 直接グルーピング。意見のサンプルから LLM がグループを見つけ、全件を割り当てる方式）と同じ「group-first」の分析ですが、対立軸の発見・アンカー生成・スコアリングに当たる処理は本体にありません。
+本体の `analysis_mode=llm_grouping`（LLM 直接グルーピング。意見のサンプルから LLM がグループを見つけ、全件を割り当てる方式）と同じ「group-first」の分析です。
 
-本体に入れるなら、tokoroten の repo を移植するのではなく、`llm_grouping` と同じステップ構造で書き直し、結果 JSON に「対立軸」「アンカー」「各意見のスコア」をどう持たせるかの契約を先に決めます。散布図を出さない分析なので、対立ビューはその契約を要求する可視化として後から足します。評価には、賛否が実際に混ざっているパブリックコメントのデータが要ります。
+- **表示**は本体に入りました（[#1249](https://github.com/digitaldemocracy2030/kouchou-ai/pull/1249)、v4.2.0 より後の `main`）。計算済みの対立軸と採点を公開結果の `opposition_axes` に添付すると、公開ビューアの[対立軸ビュー](../user-guide/how-to-use.md#opposition-view)で読めます。形式と手順は[対立軸ビューの入力](public-result.md#対立軸ビューの入力)を参照してください
+- **分析**（対立軸の発見・アンカー生成・スコアリング）に当たる処理は本体にありません。添付するデータは、可視化カタログのスクリプトなど本体の外で作ります
+
+分析も本体に入れるなら、tokoroten の repo を移植するのではなく、`llm_grouping` と同じステップ構造で書き直し、`opposition_axes` を出力する形にします。評価には、賛否が実際に混ざっているパブリックコメントのデータが要ります。
 
 ## farbrain {#farbrain}
 
@@ -113,12 +116,12 @@
 
 広聴AI の公開用の結果 `public_result.json` を入力に、散布図以外の形で描く試作集です。本体の契約を変えずに描けるものを、本体の外で作って公開し、使われたものから本体に入れるかを判断する、という置き場として作られました。項目によっては `public_result.json` のほかに、カタログの repo のスクリプトで作る追加の入力が要ります（表の「入力」）。
 
-| 名前 | 何を見せるか | 入力 | 状態（2026-11-11） |
+| 名前 | 何を見せるか | 入力 | 状態（2026-12-24） |
 |---|---|---|---|
 | 意見マンダラート | 意見を 8 つずつに割った木を、中心＋周り 8 マスで降りていく | `public_result.json` から作る木 | 試作 |
 | 付箋ズーム | 2 次元配置の上に表札と意見を付箋で置き、寄るほど付箋が増える | `public_result.json` から作る付箋の配置 | 試作 |
 | 階層リスト（ツリー表示） | 上位・下位のクラスタを展開して個々の意見と出典まで辿る | `public_result.json` のみ | 本体の公開ビューアの「詳細モード」に入った（[ビューの選び方](../user-guide/view-gallery.md#hierarchy-list)） |
-| 対立軸ビュー（DivCon） | [DivCon](#divcon) を広聴AI のまとまりに当て、対立軸ごとに左右の意見を並べる | `public_result.json` ＋ LLM で作る対立軸と採点 | 実験 |
+| 対立軸ビュー（DivCon） | [DivCon](#divcon) を広聴AI のまとまりに当て、対立軸ごとに左右の意見を並べる | `public_result.json` ＋ LLM で作る対立軸と採点 | 表示は本体の公開ビューアに入った（[使い方](../user-guide/how-to-use.md#opposition-view)）。軸と採点の計算は実験 |
 | 賛否スライダー | [センチメント次元の付与](#sentiment-dimension)を広聴AI の出力に当て、重みのスライダーで賛成と反対が離れていく様子を見る | 賛否スコア（`stance_score`）つきの `public_result.json` ＋埋め込み | 実験 |
 | 自分の声を探す | 自分の書いたことに近い意見と、それが多いまとまりを探す（参加者向け） | `public_result.json` のみ | 試作 |
 | 要約から落ちた声 | 似た意見がほとんど無い声を、まとまりごとに孤立度の順に並べる | `public_result.json` から作る孤立度（埋め込みも使う） | 試作 |
@@ -130,11 +133,11 @@
 ### 所在
 
 - カタログ: <https://nishio.github.io/broadlistening-visualizations/>
-- repo: <https://github.com/nishio/broadlistening-visualizations>（MIT License、最終 push 2026-11-11）
+- repo: <https://github.com/nishio/broadlistening-visualizations>（MIT License、最終 push 2026-12-05）
 
 ### 本体との関係
 
-階層リストは本体の公開ビューアに入りました。ほかは本体に入れるかを判断していません。別のレポートに当てるには、表の「入力」にある追加の入力を、カタログの repo の README の「作り方」の手順でそのレポートから作り直します。対立軸ビューは軸と採点、話題の流れは日時の属性が要り、どちらも今の `public_result.json` の契約には含まれません。自分の可視化を試すときの出発点としても使えます。
+階層リストと対立軸ビューは本体の公開ビューアに入りました。ほかは本体に入れるかを判断していません。別のレポートに当てるには、表の「入力」にある追加の入力を、カタログの repo の README の「作り方」の手順でそのレポートから作り直します。対立軸ビューの軸と採点は、省略可能な [`opposition_axes`](public-result.md#対立軸ビューの入力) として添付できます。話題の流れには日時の属性が要り、どの属性が日時かを示す項目は今の `public_result.json` の契約にありません。自分の可視化を試すときの出発点としても使えます。
 
 ## 本体に入れるとき
 
@@ -144,4 +147,4 @@
 
 - エントリを足すときは、一覧の表に「所在 / 状態 / 担当 / 最終確認日」を必ず書き、本文に「要点 / 所在 / 本体との関係」を同じ見出しで書いてください。自分の試みを自分で足して構いません
 - 本体に取り込まれた手法は、このページから消さずに「本体に収録（バージョンと docs へのリンク）」と状態を書き換えてください
-- 出典: 書籍『ブロードリスニング』13.4.3、2025-11〜12 のデジタル民主主義 2030 定例、各 repo の README（tokoroten の 3 件は 2026-10-29 確認、可視化カタログは 2026-11-11 確認）
+- 出典: 書籍『ブロードリスニング』13.4.3、2025-11〜12 のデジタル民主主義 2030 定例、各 repo の README（センチメント次元の付与と farbrain は 2026-10-29 確認、DivCon と可視化カタログは 2026-12-24 確認）
