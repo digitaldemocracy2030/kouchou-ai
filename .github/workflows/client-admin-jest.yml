@@ -15,6 +15,9 @@ on:
       - 'apps/admin/**/*.jsx'
       - 'apps/admin/package.json'
       - 'apps/admin/jest.config.js'
+      # apps/admin/app/utils/__tests__ の Azure 経路のテストが読む
+      - 'Makefile'
+      - '.env.example'
   pull_request:
     branches: [ main ]
     paths:
@@ -29,6 +32,9 @@ on:
       - 'apps/admin/**/*.jsx'
       - 'apps/admin/package.json'
       - 'apps/admin/jest.config.js'
+      # apps/admin/app/utils/__tests__ の Azure 経路のテストが読む
+      - 'Makefile'
+      - '.env.example'
 
 jobs:
   test:
