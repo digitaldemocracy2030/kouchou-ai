@@ -10,7 +10,7 @@ import { toaster } from "@/components/ui/toaster";
 import { Box, Button, Field, HStack, Heading, Presence, Tabs, Text, VStack, useDisclosure } from "@chakra-ui/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { createReport } from "./api/createReport";
 import { AISettingsSection } from "./components/AISettingsSection";
 import { BasicInfoSection } from "./components/BasicInfoSection";
@@ -18,6 +18,7 @@ import { ClusterSettingsSection } from "./components/ClusterSettingsSection";
 import { CreateReportConfirmation, type PreparedReport } from "./components/CreateReportConfirmation";
 import { CsvFileTab } from "./components/CsvFileTab";
 import { PluginTab } from "./components/PluginTab";
+import { PolisFileTab } from "./components/PolisFileTab";
 import { PromptSourceLoader } from "./components/PromptSourceLoader";
 import { SpreadsheetTab } from "./components/SpreadsheetTab";
 import { WarningSection } from "./components/WarningSection";
@@ -28,6 +29,7 @@ import { useInputData } from "./hooks/useInputData";
 import { usePluginData } from "./hooks/usePluginData";
 import { usePromptSettings } from "./hooks/usePromptSettings";
 import { type CsvData, parseCsv } from "./parseCsv";
+import type { PolisImport } from "./polisImport";
 import type { InputType } from "./types";
 import { DEFAULT_LLM_GROUPING, isValidLLMGrouping, toLLMGroupingOptions } from "./types/llmGrouping";
 import { toAttributeKey } from "./utils/attributeKey";
@@ -43,6 +45,8 @@ export default function Page() {
   const [prepared, setPrepared] = useState<PreparedReport | null>(null);
   // 既存のレポートからプロンプトを読み込んでいる途中（取得中・上書きの確認待ち）か
   const [promptLoaderBusy, setPromptLoaderBusy] = useState(false);
+  const [polisData, setPolisData] = useState<PolisImport | null>(null);
+  const [polisAttributes, setPolisAttributes] = useState<string[]>([]);
   const submitting = useRef(false);
 
   // カスタムフックの使用
@@ -53,7 +57,17 @@ export default function Page() {
   const [llmGrouping, setLLMGrouping] = useState(DEFAULT_LLM_GROUPING);
   const isGroupingValid = aiSettings.analysisMode !== "llm_grouping" || isValidLLMGrouping(llmGrouping);
   const inputData = useInputData(clusterSettings.setRecommended);
-  const pluginData = usePluginData(clusterSettings.setRecommended);
+  const { getInputType } = inputData;
+  const { setRecommended } = clusterSettings;
+  // 取り込み中に別の入力（Polis など）へ切り替えていたら、クラスタ数をそちらの値のまま残す。
+  // プラグインのタブに戻った時に handleTabValueChange が取り込んだ件数から決め直す
+  const handlePluginDataLoaded = useCallback(
+    (commentCount: number) => {
+      if (getInputType().startsWith("plugin:")) setRecommended(commentCount);
+    },
+    [getInputType, setRecommended],
+  );
+  const pluginData = usePluginData(handlePluginDataLoaded);
   const activePluginId = inputData.inputType.startsWith("plugin:") ? inputData.inputType.replace("plugin:", "") : null;
   const activePluginState = activePluginId ? pluginData.getPluginState(activePluginId) : undefined;
 
@@ -62,6 +76,24 @@ export default function Page() {
    */
   const handleTabValueChange = (details: { value: string }) => {
     inputData.setInputType(details.value as InputType);
+    if (details.value === "polis" && polisData?.comments.length) {
+      clusterSettings.setRecommended(polisData.comments.length);
+    }
+    if (details.value.startsWith("plugin:")) {
+      const state = pluginData.getPluginState(details.value.replace("plugin:", ""));
+      if (state?.imported) clusterSettings.setRecommended(state.commentCount);
+    }
+  };
+
+  const handlePolisDataChange = (data: PolisImport | null) => {
+    setPolisData(data);
+    setPolisAttributes([]);
+    if (inputData.getInputType() !== "polis") return;
+    if (data?.comments.length) {
+      clusterSettings.setRecommended(data.comments.length);
+    } else {
+      clusterSettings.resetClusterSettings();
+    }
   };
 
   /**
@@ -73,6 +105,17 @@ export default function Page() {
 
     // プラグインの場合、インポート状態を取得
     const isPluginInput = inputData.inputType.startsWith("plugin:");
+    const isPolisInput = inputData.inputType === "polis";
+    const commentColumn = isPolisInput
+      ? "comment-body"
+      : isPluginInput
+        ? pluginData.pluginSelectedCommentColumn
+        : inputData.selectedCommentColumn;
+    const attributeColumns = isPolisInput
+      ? polisAttributes
+      : isPluginInput
+        ? pluginData.pluginSelectedAttributeColumns
+        : inputData.selectedAttributeColumns;
     let pluginImported = false;
     if (isPluginInput) {
       const pluginId = inputData.inputType.replace("plugin:", "");
@@ -102,10 +145,11 @@ export default function Page() {
       extractionPrompt: promptSettings.extraction,
       inputType: inputData.inputType,
       csv: inputData.csv,
+      polisImported: Boolean(polisData?.comments.length),
       spreadsheetImported: inputData.spreadsheetImported,
-      selectedCommentColumn: inputData.selectedCommentColumn,
+      selectedCommentColumn: commentColumn,
       csvColumns: inputData.csvColumns,
-      selectedAttributeColumns: inputData.selectedAttributeColumns,
+      selectedAttributeColumns: attributeColumns,
       provider: aiSettings.provider,
       modelOptions: aiSettings.getCurrentModels(),
       modelError: aiSettings.modelError,
@@ -126,7 +170,16 @@ export default function Page() {
 
     let comments: CsvData[] = [];
     try {
-      if (inputData.inputType === "file" && inputData.csv) {
+      if (isPolisInput && polisData) {
+        comments = polisData.comments.map((row) => {
+          const comment: CsvData = { id: row.id, comment: row.comment };
+          for (const column of attributeColumns) {
+            const value = row[column];
+            if (value != null) comment[toAttributeKey(column)] = value;
+          }
+          return comment;
+        });
+      } else if (inputData.inputType === "file" && inputData.csv) {
         const parsed = await parseCsv(inputData.csv);
         comments = parsed.map((row, index) => {
           const rowData = row as unknown as Record<string, unknown>;
@@ -244,7 +297,7 @@ export default function Page() {
       analysis_mode: aiSettings.analysisMode,
       llm_grouping: aiSettings.analysisMode === "llm_grouping" ? toLLMGroupingOptions(llmGrouping) : undefined,
       is_pubcom: aiSettings.isPubcomMode,
-      inputType: inputData.inputType,
+      inputType: isPolisInput ? "file" : inputData.inputType,
       is_embedded_at_local: aiSettings.isEmbeddedAtLocal,
       enable_source_link: aiSettings.enableSourceLink,
       enable_original_comments: aiSettings.enableOriginalComments,
@@ -267,10 +320,9 @@ export default function Page() {
 
     setPrepared({
       request,
-      commentColumn: isPluginInput ? pluginData.pluginSelectedCommentColumn : inputData.selectedCommentColumn,
-      attributeColumns: [
-        ...(isPluginInput ? pluginData.pluginSelectedAttributeColumns : inputData.selectedAttributeColumns),
-      ],
+      inputLabel: isPolisInput ? "Polis" : undefined,
+      commentColumn,
+      attributeColumns: [...attributeColumns],
       pricing: aiSettings.selectedPrices,
     });
     setLoading(false);
@@ -353,16 +405,16 @@ export default function Page() {
               variant="enclosed"
               width="100%"
             >
-              <Tabs.List>
+              <Tabs.List flexWrap="wrap">
                 <Tabs.Trigger value="file">CSVファイル</Tabs.Trigger>
                 <Tabs.Trigger value="spreadsheet">Googleスプレッドシート</Tabs.Trigger>
+                <Tabs.Trigger value="polis">Polis</Tabs.Trigger>
                 {/* プラグインタブを動的に追加 */}
                 {pluginData.plugins.map((plugin) => (
                   <Tabs.Trigger key={plugin.id} value={`plugin:${plugin.id}`}>
                     {plugin.name}
                   </Tabs.Trigger>
                 ))}
-                <Tabs.Indicator />
               </Tabs.List>
 
               <Box p={4}>
@@ -400,6 +452,15 @@ export default function Page() {
                   clusterSettings={clusterSettings}
                   onImport={() => inputData.importSpreadsheet(basicInfo.input)}
                   onClearData={inputData.clearSpreadsheetData}
+                />
+
+                {/* Polisタブ */}
+                <PolisFileTab
+                  data={polisData}
+                  onDataChange={handlePolisDataChange}
+                  selectedAttributes={polisAttributes}
+                  onAttributesChange={setPolisAttributes}
+                  clusterSettings={clusterSettings}
                 />
 
                 {/* プラグインタブの内容 */}

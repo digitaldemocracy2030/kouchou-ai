@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { CreateReportPage } from "../../pages/admin/create-report";
 
 /**
  * 広聴AI 管理画面テストスイート
@@ -57,7 +58,7 @@ test.describe("管理画面 - レポート作成フロー", () => {
     test(`CSVを確認して戻れる（${width}px）。API確認は明示操作で実行する`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 });
       await page.getByLabel("タイトル（省略可）", { exact: true }).fill("確認テスト");
-      await page.locator('input[type="file"]').setInputFiles(path.resolve(__dirname, "../../fixtures/sample.csv"));
+      await new CreateReportPage(page).uploadCsvFile(path.resolve(__dirname, "../../fixtures/sample.csv"));
       await expect(page.getByRole("combobox", { name: "コメントカラム選択" })).toHaveValue("comment");
       await page.getByRole("button", { name: "作成前の確認へ" }).click();
       const dialog = page.getByRole("dialog");
@@ -81,6 +82,29 @@ test.describe("管理画面 - レポート作成フロー", () => {
       await expect(page.getByLabel("タイトル（省略可）", { exact: true })).toHaveValue("確認テスト");
       await page.getByRole("button", { name: "作成前の確認へ" }).click();
       await expect(dialog.getByText("未確認", { exact: true })).toBeVisible();
+    });
+  }
+
+  for (const width of [1280, 375]) {
+    test(`Polisのcomments.csvを読み込み、除外済みを外して確認画面へ進める（${width}px）`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await page.getByRole("tab", { name: "Polis" }).click();
+      await page
+        .getByLabel("コメント（comments.csv）")
+        .setInputFiles(path.resolve(__dirname, "../../fixtures/polis-comments.csv"));
+      await expect(page.getByText("分析対象 2 件／Polisで除外済み 1 件／本文が空欄 0 件")).toBeVisible();
+      await expect(page.getByRole("checkbox", { name: "Polis 賛成票" })).not.toBeChecked();
+      await page.getByRole("checkbox", { name: "Polis 賛成票" }).check();
+      await test
+        .info()
+        .attach("Polisの読み込み", {
+          body: await page.screenshot({ animations: "disabled" }),
+          contentType: "image/png",
+        });
+      await page.getByRole("button", { name: "作成前の確認へ" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText("入力元：Polis")).toBeVisible();
+      await expect(dialog.getByText("コメント件数：2件（非空：2件）")).toBeVisible();
     });
   }
 
