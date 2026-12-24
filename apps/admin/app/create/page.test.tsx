@@ -310,3 +310,39 @@ describe("既存のレポートからプロンプトを読み込んでいる間�
     expect(await createAndGetExtraction(user)).toBe(loadedPrompt);
   });
 });
+
+it("Polisの除外済みコメントを外し、選んだ票数だけを付けて送る", async () => {
+  jest.mocked(useInputData).mockImplementation(jest.requireActual("./hooks/useInputData").useInputData);
+  jest.mocked(createReport).mockResolvedValue({ success: true });
+  const parseCsv = jest.requireMock("./parseCsv") as typeof import("./parseCsv");
+  const originalParseCsv = parseCsv.parseCsv;
+  parseCsv.parseCsv = jest.requireActual("./parseCsv").parseCsv;
+  try {
+    render(
+      <ChakraProvider value={system}>
+        <Page />
+      </ChakraProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: "Polis" }));
+    const input = screen.getByLabelText("コメント（comments.csv）");
+    await user.upload(input, new File(["id,comment\n1,意見"], "other.csv", { type: "text/csv" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("comments.csv を選んでください");
+
+    const csv =
+      "comment-id,author-id,agrees,disagrees,moderated,comment-body\n1,9,3,2,1,分析対象\n2,9,1,0,-1,除外する行";
+    await user.upload(input, new File([csv], "comments.csv", { type: "text/csv" }));
+    expect(await screen.findByText(/分析対象 1 件／Polisで除外済み 1 件/)).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Polis 賛成票" }));
+    await user.click(screen.getByRole("button", { name: "作成前の確認へ" }));
+    expect(await screen.findByText("入力元：Polis")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "未確認のまま作成を開始" }));
+    await waitFor(() => expect(createReport).toHaveBeenCalledTimes(1));
+    const [request] = jest.mocked(createReport).mock.calls[0];
+    expect(request.inputType).toBe("file");
+    expect(request.comments).toEqual([{ id: "1", comment: "分析対象", "attribute_Polis 賛成票": "3" }]);
+  } finally {
+    parseCsv.parseCsv = originalParseCsv;
+  }
+});
