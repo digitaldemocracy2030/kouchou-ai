@@ -71,7 +71,8 @@ export type DisplayParams = {
 export type ReportDisplayConfig = {
   version: string;
   enabledCharts: ChartType[];
-  defaultChart?: ChartType;
+  /** null は指定なし。公開ビューアが画面の幅などから選ぶ */
+  defaultChart?: ChartType | null;
   chartOrder?: ChartType[];
   params?: DisplayParams;
   updatedAt?: string;
