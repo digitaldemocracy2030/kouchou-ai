@@ -10,7 +10,7 @@ import { toaster } from "@/components/ui/toaster";
 import { Box, Button, Field, HStack, Heading, Presence, Tabs, Text, VStack, useDisclosure } from "@chakra-ui/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { createReport } from "./api/createReport";
 import { AISettingsSection } from "./components/AISettingsSection";
 import { BasicInfoSection } from "./components/BasicInfoSection";
@@ -57,7 +57,17 @@ export default function Page() {
   const [llmGrouping, setLLMGrouping] = useState(DEFAULT_LLM_GROUPING);
   const isGroupingValid = aiSettings.analysisMode !== "llm_grouping" || isValidLLMGrouping(llmGrouping);
   const inputData = useInputData(clusterSettings.setRecommended);
-  const pluginData = usePluginData(clusterSettings.setRecommended);
+  const { getInputType } = inputData;
+  const { setRecommended } = clusterSettings;
+  // 取り込み中に別の入力（Polis など）へ切り替えていたら、クラスタ数をそちらの値のまま残す。
+  // プラグインのタブに戻った時に handleTabValueChange が取り込んだ件数から決め直す
+  const handlePluginDataLoaded = useCallback(
+    (commentCount: number) => {
+      if (getInputType().startsWith("plugin:")) setRecommended(commentCount);
+    },
+    [getInputType, setRecommended],
+  );
+  const pluginData = usePluginData(handlePluginDataLoaded);
   const activePluginId = inputData.inputType.startsWith("plugin:") ? inputData.inputType.replace("plugin:", "") : null;
   const activePluginState = activePluginId ? pluginData.getPluginState(activePluginId) : undefined;
 
@@ -68,6 +78,10 @@ export default function Page() {
     inputData.setInputType(details.value as InputType);
     if (details.value === "polis" && polisData?.comments.length) {
       clusterSettings.setRecommended(polisData.comments.length);
+    }
+    if (details.value.startsWith("plugin:")) {
+      const state = pluginData.getPluginState(details.value.replace("plugin:", ""));
+      if (state?.imported) clusterSettings.setRecommended(state.commentCount);
     }
   };
 

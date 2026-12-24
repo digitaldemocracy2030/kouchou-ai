@@ -1,7 +1,7 @@
 import { system } from "@/components/theme/system";
 import { toaster } from "@/components/ui/toaster";
 import { ChakraProvider } from "@chakra-ui/react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createReport } from "./api/createReport";
 import { listPromptSourceReports } from "./api/promptSources";
@@ -342,6 +342,49 @@ it("Polisの除外済みコメントを外し、選んだ票数だけを付け�
     const [request] = jest.mocked(createReport).mock.calls[0];
     expect(request.inputType).toBe("file");
     expect(request.comments).toEqual([{ id: "1", comment: "分析対象", "attribute_Polis 賛成票": "3" }]);
+  } finally {
+    parseCsv.parseCsv = originalParseCsv;
+  }
+});
+
+it("プラグインの取り込み中にPolisへ移っても、Polisのクラスタ数を上書きしない", async () => {
+  jest.mocked(useInputData).mockImplementation(jest.requireActual("./hooks/useInputData").useInputData);
+  jest.mocked(usePluginData).mockReturnValue({
+    plugins: [{ id: "source", name: "プラグイン" }],
+    pluginSelectedCommentColumn: "answer",
+    pluginSelectedAttributeColumns: [],
+    getPluginState: () => ({ imported: true, commentCount: 1000, data: [{ id: "1", answer: "意見" }] }),
+  } as unknown as ReturnType<typeof usePluginData>);
+  const parseCsv = jest.requireMock("./parseCsv") as typeof import("./parseCsv");
+  const originalParseCsv = parseCsv.parseCsv;
+  parseCsv.parseCsv = jest.requireActual("./parseCsv").parseCsv;
+  try {
+    render(
+      <ChakraProvider value={system}>
+        <Page />
+      </ChakraProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: "プラグイン" }));
+    await user.click(screen.getByRole("tab", { name: "Polis" }));
+    const csv = "comment-id,agrees,disagrees,moderated,comment-body\n1,3,2,1,分析対象";
+    await user.upload(
+      screen.getByLabelText("コメント（comments.csv）"),
+      new File([csv], "comments.csv", { type: "text/csv" }),
+    );
+    expect(await screen.findByText(/分析対象 1 件/)).toBeVisible();
+
+    // プラグインの取り込みが、Polis に移った後で終わる
+    const onPluginDataLoaded = jest.mocked(usePluginData).mock.calls[0][0];
+    act(() => onPluginDataLoaded(1000));
+    await user.click(screen.getByRole("button", { name: "作成前の確認へ" }));
+    expect(await screen.findByText("クラスタ数：第1階層 2 / 第2階層 4")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "設定に戻る" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "プラグイン" }));
+    await user.click(screen.getByRole("button", { name: "作成前の確認へ" }));
+    expect(await screen.findByText("クラスタ数：第1階層 10 / 第2階層 100")).toBeVisible();
   } finally {
     parseCsv.parseCsv = originalParseCsv;
   }
