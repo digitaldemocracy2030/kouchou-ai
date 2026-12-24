@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_ENABLED_CHARTS, SelectChartButton, resolveChartModes } from "@/components/charts/SelectChartButton";
+import { SelectChartButton, resolveChartModes } from "@/components/charts/SelectChartButton";
 import {
   chartRegistry,
   ensurePluginsLoaded,
@@ -18,6 +18,7 @@ import { DisplaySettingDialog } from "@/components/report/DisplaySettingDialog";
 import { useMessages } from "@/lib/i18n/LanguageContext";
 import type { Cluster, Result } from "@/type";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { REPORT_CHART_IDS } from "../../../shared/reportCharts";
 import { OpinionSearch } from "./OpinionSearch";
 import { TreemapDetails } from "./TreemapDetails";
 import {
@@ -34,9 +35,9 @@ import { applyTreemapDensityFilter, resolveFilteredTreemapLevel } from "./treema
 // Ensure plugins are loaded for validation
 ensurePluginsLoaded();
 
-const DEFAULT_READING_CHARTS = [...DEFAULT_ENABLED_CHARTS, "hierarchyList"];
+const READING_CHARTS_WITH_OPPOSITION: string[] = [...REPORT_CHART_IDS];
+const DEFAULT_READING_CHARTS = READING_CHARTS_WITH_OPPOSITION.filter((chart) => chart !== OPPOSITION_CHART);
 const NARROW_SCREEN_QUERY = "(max-width: 600px)";
-const READING_CHARTS_WITH_OPPOSITION = [...DEFAULT_READING_CHARTS, OPPOSITION_CHART];
 
 type Props = {
   result: Result;
