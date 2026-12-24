@@ -97,7 +97,10 @@ test.describe("管理画面 - レポート作成フロー", () => {
       await page.getByRole("checkbox", { name: "Polis 賛成票" }).check();
       await test
         .info()
-        .attach("Polisの読み込み", { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+        .attach("Polisの読み込み", {
+          body: await page.screenshot({ animations: "disabled" }),
+          contentType: "image/png",
+        });
       await page.getByRole("button", { name: "作成前の確認へ" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByText("入力元：Polis")).toBeVisible();
