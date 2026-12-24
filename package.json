@@ -14,11 +14,11 @@
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.66.1",
     "lefthook": "^1.11.8"
   },
   "dependencies": {
-    "@next/third-parties": "^16.3.8"
+    "@next/third-parties": "^16.5.3"
   },
   "pnpm": {
     "overrides": {

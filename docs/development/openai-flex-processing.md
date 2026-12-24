@@ -27,7 +27,6 @@ OPENAI_FLEX_TIMEOUT_SECONDS=900
 
 - OpenAIはFlexに15分程度のタイムアウトを推奨しているため、Flex利用時は `OPENAI_FLEX_TIMEOUT_SECONDS` まで待ちます。
 - `OPENAI_FLEX_TIMEOUT_SECONDS` が正の整数（秒）でない場合（例: `15m`）、provider が `openai` の実行は起動時に変数名を示すエラーで止まります。
-- Flexのリソース不足時、OpenAIは 429（エラーコード `resource_unavailable`）を返し課金しません。この場合のみ同じリクエストを `service_tier=default`（標準処理を明示。`auto` は自動選択で再び Flex になり得る）に切り替えて再送します。
-  切り替え後は標準処理のみを最大3回リトライし、Flexを叩き直しません（1回の呼び出しで最大4リクエスト）。
-- `resource_unavailable` 以外の 429（通常のrate limit・quota超過）は標準処理へ切り替えず、従来どおり同じtierで最大3回リトライします。
+- Flexのリソース不足時、OpenAIは 429（エラーコード `flex_unavailable`。以前の名前 `resource_unavailable` も同じに扱う）を返し課金しません（[公式ガイド](https://developers.openai.com/api/docs/guides/flex-processing#resource-unavailable-errors)）。この場合のみ同じリクエストを `service_tier=default`（標準処理を明示。`auto` は自動選択で再び Flex になり得る）に切り替えてすぐ再送します。
+- それ以外の 429（通常のrate limit）は標準処理へ切り替えません。送り直しは `services/rate_limit.py` の `call_with_rate_limit` だけが行い、待ち時間を伸ばしながら 1 リクエストあたり最長 `RATE_LIMIT_MAX_WAIT_SECONDS`（900 秒）まで送り直します。送り直しは Flex から試し直します。`insufficient_quota`（課金枠の不足）は送り直しません。
 - GPT-5/6系および o 系モデルは `temperature` の指定を受け付けないため、これらのモデルでは `temperature` を送信しません（`seed` は送信します）。

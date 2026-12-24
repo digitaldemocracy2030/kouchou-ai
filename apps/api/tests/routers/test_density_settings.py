@@ -55,6 +55,17 @@ def test_save_reload_and_public_read_preserve_density_and_other_settings(density
             assert saved[key] == value
 
 
+def test_null_default_chart_is_not_replaced_by_scatter_all(density_api):
+    """初期表示を指定しない保存（null）を scatterAll に置き換えず、公開APIでも null のまま返す。"""
+    url = "/admin/reports/density-test/visualization-config"
+    config = {"version": "1", "enabledCharts": ["scatterAll", "scatterDetail", "hierarchyList"], "defaultChart": None}
+    assert density_api.patch(url, json=config).status_code == 200
+    for endpoint in [url, "/reports/density-test"]:
+        saved = density_api.get(endpoint).json()["visualizationConfig"]
+        assert saved["defaultChart"] is None
+        assert saved["enabledCharts"] == config["enabledCharts"]
+
+
 @pytest.mark.parametrize("density,minimum", [(-0.1, 5), (1.1, 5), (0.2, -1), (0.2, 1.5), (0.2, True)])
 def test_invalid_threshold_does_not_overwrite_saved_config(density_api, density, minimum):
     """新しい不正な値の保存を拒否し、既存ファイルを保持する。"""
