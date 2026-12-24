@@ -138,6 +138,8 @@ v1 の公開JSONおよび版番号のない旧レポートでは、`comment_id` 
 - **省略可能なキーを足す**のは互換な変更で、`schema_version` は上げません。読む側は知らないキーを無視してください
 - **キーを消す・意味や型を変える**ときは `schema_version` を上げ、読む側（公開 API、ビューア、静的書き出し）を同時に更新します
 - `arguments[].attributes` の中身はこの契約の対象外です。属性を足すステップは自由に増やせます
+- 一番上の `experimental` は、[ブラウザ版](https://github.com/digitaldemocracy2030/kouchou-ai-serverless)などが試している項目の置き場です。この契約の対象外で、`build_public_result()` は写しません。このキーを別の用途に使わないでください
+- 既存の項目の意味や構造を変える実験には `experimental` を使わず、`arguments` と `clusters` を一番上に持たない別の形式にしてください。`"experimental": true` のような旗だけでは、旗を知らない読み手が意味の変わった値を普通のレポートとして読みます。書き方の例は[ブラウザ版の README](https://github.com/digitaldemocracy2030/kouchou-ai-serverless#開発) にあります
 - 公開 API は配信時に `visibility`（公開範囲）を付けます。可視化設定（`visualization_config.json`）は別ファイルで、この artifact には含みません
 
 ## 検査
