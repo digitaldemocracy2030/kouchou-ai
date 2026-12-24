@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import express from "express";
 import rateLimit from "express-rate-limit";
 
@@ -49,7 +49,7 @@ app.post("/build", buildRateLimiter, async (req, res) => {
     console.log("Build stdout:", stdout);
     if (stderr) console.warn("Build stderr:", stderr);
 
-    const archive = archiver("zip", { zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 9 } });
     const zipStream = new PassThrough();
 
     res.setHeader("Content-Type", "application/zip");
