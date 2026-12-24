@@ -24,7 +24,7 @@
 
 3) APIキーを揃える
    - `utils/dummy-server/.env` を作成（`utils/dummy-server/.env-sample` をコピー。`make client-setup` が行う）
-   - `ADMIN_API_KEY` を `apps/admin/.env` の `NEXT_PUBLIC_ADMIN_API_KEY` と同じ値にする（管理画面の `/admin/reports` など）
+   - `ADMIN_API_KEY` を `apps/admin/.env` の `ADMIN_API_KEY` と同じ値にする（管理画面の `/admin/reports` など）
    - `PUBLIC_API_KEY` を `apps/public-viewer/.env` の `NEXT_PUBLIC_PUBLIC_API_KEY` と同じ値にする（public-viewer の `/reports`）
    - `.env-sample` の既定値どうしは揃っている（admin は `yyyyyyyyyy`、public-viewer は `xxxxxxxxxx`）
 

@@ -2,6 +2,8 @@
 
 `apps/admin` / `apps/public-viewer` / `apps/static-site-builder` を読み、**Node.js runtime（Next.js のサーバ実行層 / Express）に依存している箇所**を網羅しました。各行は実コード根拠です。初版は `d5c9ece` 時点。2026-10-26 に全体を `b70125d` 時点の `main`（#1132・#1136 の merge 後）と照合し、行番号と本数を更新しました。
 
+> **2026-12 の変更（#547）**: 管理画面の管理キーはサーバー側だけで読むようにした。読む場所は `app/utils/adminApiKey.ts` の `getAdminApiKey()`（`ADMIN_API_KEY` を正とし、旧名の `NEXT_PUBLIC_ADMIN_API_KEY` は移行期間の予備）に集めた。ブラウザでキーを読んでいた 3 か所は、Route Handler（`/api/admin/reports/[slug]/status/step-json`、`/api/admin/models`）と、スプレッドシート取り込みの Server Action（`create/api/spreadsheetActions.ts`）を経由する。以下の本数と「client 露出可」の記述は `b70125d` 時点のもの。Web の管理画面は Next.js のサーバー層を保つ方針になった（#1197）。
+
 ## 結論（先に）
 
 - **`apps/admin`**: Node runtime 依存はほぼ「FastAPI への薄い proxy」と「static export を阻害する設定」だけ。**ファイル生成 / zip / build を行う箇所は 0**。Node 固有の API を使うのは、`/api/download` が static-site-builder を `node:http(s)` で呼んで ZIP をストリーム中継する箇所（#1125）、CSV / JSON ダウンロードの Server Action が応答を `Buffer` で base64 化する箇所、middleware が Basic 認証のヘッダーを `Buffer` でデコードする箇所、instrumentation が起動時に `node:fs` で `.env` を診断する箇所の 4 つ。→ client fetch + `output:"export"` 化で runtime Node をほぼ外せる（残課題は API key の threat model と、`/api/download` の中継先）。

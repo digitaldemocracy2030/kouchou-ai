@@ -1,6 +1,7 @@
 "use server";
 
 import type { LLMGroupingOptions } from "@/app/create/types/llmGrouping";
+import { getAdminApiKey } from "@/app/utils/adminApiKey";
 import { ADMIN_API_KEY_MISSING_MESSAGE, getApiBaseUrl } from "@/app/utils/api";
 
 type DuplicateParams = {
@@ -27,7 +28,7 @@ type DuplicateParams = {
 type DuplicateResult = { success: true; slug: string } | { success: false; error: string };
 
 export async function duplicateReport(sourceSlug: string, params: DuplicateParams): Promise<DuplicateResult> {
-  const adminApiKey = process.env.ADMIN_API_KEY;
+  const adminApiKey = getAdminApiKey();
   if (!adminApiKey) {
     throw new Error(ADMIN_API_KEY_MISSING_MESSAGE);
   }

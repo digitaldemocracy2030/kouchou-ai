@@ -1,5 +1,6 @@
 "use server";
 
+import { getAdminApiKey } from "@/app/utils/adminApiKey";
 import { getApiBaseUrl } from "@/app/utils/api";
 
 type ErrorType = "authentication_error" | "insufficient_quota" | "rate_limit_error" | "unknown_error";
@@ -19,7 +20,7 @@ export const verifyApiKey = async (provider: string, userApiKey?: string, model?
     if (model?.trim()) params.set("model", model.trim());
     if (provider === "local" && localLLMAddress?.trim()) params.set("local_llm_address", localLLMAddress.trim());
     const headers: Record<string, string> = {
-      "x-api-key": process.env.NEXT_PUBLIC_ADMIN_API_KEY || "",
+      "x-api-key": getAdminApiKey(),
       "Content-Type": "application/json",
     };
 

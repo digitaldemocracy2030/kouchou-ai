@@ -1,5 +1,6 @@
 "use server";
 
+import { getAdminApiKey } from "@/app/utils/adminApiKey";
 import { ADMIN_API_KEY_MISSING_MESSAGE, getApiBaseUrl } from "@/app/utils/api";
 import type { Report } from "@/type.d";
 import type { PromptSourceReport } from "../utils/promptsFromReport";
@@ -11,7 +12,7 @@ type ListResult = { success: true; reports: PromptSourceReport[] } | { success: 
  * 選択肢に必要な ID・タイトル・作成日時だけを返す。
  */
 export async function listPromptSourceReports(): Promise<ListResult> {
-  const adminApiKey = process.env.ADMIN_API_KEY;
+  const adminApiKey = getAdminApiKey();
   if (!adminApiKey) {
     return { success: false, error: ADMIN_API_KEY_MISSING_MESSAGE };
   }

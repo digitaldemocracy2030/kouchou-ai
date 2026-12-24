@@ -1,5 +1,6 @@
 "use server";
 
+import { getAdminApiKey } from "@/app/utils/adminApiKey";
 import { getApiBaseUrl } from "../../../utils/api";
 
 type CsvDownloadOptions = {
@@ -27,7 +28,7 @@ export async function csvDownloadCommon(slug: string, options: CsvDownloadOption
   try {
     const response = await fetch(`${getApiBaseUrl()}/admin/comments/${encodedSlug}/csv`, {
       headers: {
-        "x-api-key": process.env.NEXT_PUBLIC_ADMIN_API_KEY || "",
+        "x-api-key": getAdminApiKey(),
         "Content-Type": "application/json",
       },
     });
