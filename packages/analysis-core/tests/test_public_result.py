@@ -37,6 +37,9 @@ def test_opposition_axes_only_publish_display_fields_for_matching_opinions():
             {"arg_id": "A2", "cluster_ids": ["0", "1_0"]},
             {"arg_id": "A3", "cluster_ids": ["0", "1_0"]},
             {"arg_id": "A4", "cluster_ids": ["0", "1_1"]},
+            {"arg_id": "A5", "cluster_ids": ["0", "1_0"]},
+            {"arg_id": "A6", "cluster_ids": ["0", "1_0"]},
+            {"arg_id": "A7", "cluster_ids": ["0", "1_0"]},
         ]
     )
     axis = {
@@ -45,11 +48,16 @@ def test_opposition_axes_only_publish_display_fields_for_matching_opinions():
         "name": "対立軸",
         "left_pole": "左",
         "right_pole": "右",
-        "scores": {"A1_0": 6, "A2": None, "A3": True, "A4": 1, "absent": 1},
+        "scores": {"A1_0": 6, "A2": None, "A3": True, "A4": 1, "A5": 1, "A6": 0, "A7": 7, "absent": 1},
         "agreements": ["共通点", {"debug": SECRET}],
+        "conflicts": ["対立点", {"debug": SECRET}],
         "reasoning": SECRET,
     }
     result["opposition_axes"] = [
+        # 使えない軸があっても、後ろの正しい軸は残す
+        {**axis, "id": "blank", "name": " "},
+        {key: value for key, value in axis.items() if key != "left_pole"},
+        {**axis, "id": "root", "cluster_id": "0"},
         {**axis, "id": "stale", "cluster_id": "missing"},
         axis,
         {**axis, "cluster_id": "1_1"},
@@ -64,8 +72,9 @@ def test_opposition_axes_only_publish_display_fields_for_matching_opinions():
             "name": "対立軸",
             "left_pole": "左",
             "right_pole": "右",
-            "scores": {"A1_0": 6, "A2": None},
+            "scores": {"A1_0": 6, "A2": None, "A5": 1},
             "agreements": ["共通点"],
+            "conflicts": ["対立点"],
         }
     ]
     assert "opposition_axes" not in build_public_result(_full_result())
