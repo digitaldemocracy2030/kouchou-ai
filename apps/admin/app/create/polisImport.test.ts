@@ -128,6 +128,20 @@ it("照合できない投票CSVをそのまま取り込まない", async () => {
   await expect(readPolisExport(comments, votes)).rejects.toThrow("共通のIDがありません");
 });
 
+it("除外済みのコメントにしか票が無い投票CSVは取り込まない", async () => {
+  const votes = voteCsv("participants-votes.csv", "participant,group-id,2\n100,0,1");
+  const history = voteCsv("votes.csv", "timestamp,comment-id,voter-id,vote\n20,2,100,1");
+  await expect(readPolisExport(comments, votes)).rejects.toThrow("共通のIDがありません");
+  await expect(readPolisExport(comments, null, history)).rejects.toThrow("共通のIDがありません");
+  await expect(readPolisExport(comments, matrix, history)).rejects.toThrow("共通のIDがありません");
+});
+
+it("分析対象のコメントが無い時は、投票CSVのせいにせず空の結果を返す", async () => {
+  const excluded = csv(`${header}1,100,1,0,-1,除外済み`);
+  const votes = voteCsv("participants-votes.csv", "participant,group-id,1\n100,0,1");
+  expect(await readPolisExport(excluded, votes)).toMatchObject({ comments: [], excluded: 1, attributeColumns: [] });
+});
+
 it("最新のタイムスタンプが同じで投票が異なるときはエラーにする", async () => {
   const votes = voteCsv("votes.csv", "timestamp,comment-id,voter-id,vote\n20,001,12,-1\n20,001,12,1");
   await expect(readPolisExport(comments, null, votes)).rejects.toThrow("同じ参加者・コメント・時刻で異なる投票");

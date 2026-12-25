@@ -230,13 +230,17 @@ export async function readPolisExport(
   }
 
   const source = matrix ?? history;
-  if (!source?.totals.size || (history && history.totals.size === 0)) {
-    throw new Error("コメントと投票に共通のIDがありません。同じ会話のCSVを選んでください。");
+  // 除外済みのコメントにしか票が無いCSVも、分析対象の票が無いので使えない。
+  // 分析対象が 0 件の時は投票の側の問題ではないので、そのまま返して画面の「分析できるコメントがありません」に任せる
+  const activeIds = new Set(imported.comments.map((comment) => comment.id));
+  const coversActive = (votes: CommentVotes) =>
+    activeIds.size === 0 || [...votes.keys()].some((id) => activeIds.has(id));
+  if (!source || !coversActive(source.totals) || (history && !coversActive(history.totals))) {
+    throw new Error("分析対象のコメントと投票に共通のIDがありません。同じ会話のCSVを選んでください。");
   }
   if (matrix && history && ![...history.ballots.keys()].some((voter) => matrix.ballots.has(voter))) {
     throw new Error("参加者別投票と履歴を照合できません。同じ会話のCSVを選んでください。");
   }
-  const activeIds = new Set(imported.comments.map((comment) => comment.id));
   const historyMismatch = Boolean(
     matrix &&
       history &&

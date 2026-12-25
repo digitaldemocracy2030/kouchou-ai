@@ -56,7 +56,9 @@ export function PolisParticipantPlot({ votes, comments }: { votes: ParticipantVo
     [points, ballots, selected],
   );
   // 全員分の近さを調べるので、日付を動かしている間は散布図の描画を優先する
-  const summaryInput = useDeferredValue(useMemo(() => ({ points, ballots }), [points, ballots]));
+  const currentInput = useMemo(() => ({ points, ballots }), [points, ballots]);
+  const summaryInput = useDeferredValue(currentInput);
+  const summaryPending = summaryInput !== currentInput;
   const summary = useMemo(() => summarizeSharedAnswers(summaryInput.points, summaryInput.ballots), [summaryInput]);
 
   useEffect(() => {
@@ -193,11 +195,15 @@ export function PolisParticipantPlot({ votes, comments }: { votes: ParticipantVo
         }}
       />
       {summary.few > 0 && (
-        <Alert.Root status="warning" alignItems="flex-start">
+        <Alert.Root status="warning" alignItems="flex-start" aria-busy={summaryPending}>
           <Alert.Indicator />
           <Alert.Content>
-            <Alert.Title>点が近くても、投票が似ているとは限りません</Alert.Title>
-            <Alert.Description>
+            <Alert.Title>
+              {summaryPending
+                ? "数え直しています（下の割合は変更前の日付）"
+                : "点が近くても、投票が似ているとは限りません"}
+            </Alert.Title>
+            <Alert.Description opacity={summaryPending ? 0.6 : 1}>
               各参加者と近い{NEIGHBOR_COUNT}人までの組（延べ {summary.pairs.toLocaleString()} 組）のうち、
               {percent(summary.none, summary.pairs)}は同じコメントへの回答が1件もなく、
               {percent(summary.few, summary.pairs)}は{FEW_SHARED}
