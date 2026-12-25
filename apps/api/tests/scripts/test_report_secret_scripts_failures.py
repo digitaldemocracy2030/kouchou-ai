@@ -269,6 +269,37 @@ def test_scrub_reports_upload_failures_and_continues(reports, services, capsys):
     assert services.posts == []  # --revalidate は指定していない
 
 
+def test_scrub_rerun_uploads_files_that_failed_before(reports, services, capsys):
+    """ローカルは修正済みでも、上げ直すまでは成功にしない。上げられたら成功にする"""
+    remote = "outputs/a/hierarchical_result.json"
+    services.failing = {remote}
+    assert _scrub(reports, "--sync-storage") == 1
+    assert _leaked_slugs(reports) == []
+
+    assert _scrub(reports, "--sync-storage") == 1
+    assert "[ERROR] a: " in capsys.readouterr().out
+
+    services.failing = set()
+    assert _scrub(reports, "--sync-storage") == 0
+    assert SECRET not in services.uploads[remote]
+
+
+def test_scrub_uploads_files_cleaned_without_sync_storage(reports, services):
+    """--sync-storage を付け忘れて直した後でも、付けて再実行すればストレージが直る"""
+    assert _scrub(reports) == 0
+    assert services.uploads == {}
+
+    assert _scrub(reports, "--sync-storage") == 0
+    assert sorted(services.uploads) == [f"outputs/{slug}/hierarchical_result.json" for slug in "abc"]
+
+
+def test_scrub_purges_the_viewer_cache_even_if_upload_fails(reports, services):
+    """ローカルは直っているので、公開ページに残ったキャッシュは破棄する"""
+    services.failing = {"outputs/a/hierarchical_result.json"}
+    assert _scrub(reports, "--slug", "a", "--sync-storage", "--revalidate") == 1
+    assert [body["tag"] for _, body, _ in services.posts] == ["report-a"]
+
+
 def test_scrub_revalidate_failures_do_not_stop_the_rest(reports, services, capsys):
     services.viewer_status = 401
 
