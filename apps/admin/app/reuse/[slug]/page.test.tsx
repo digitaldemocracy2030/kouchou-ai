@@ -173,7 +173,6 @@ describe("再利用元の設定の引き継ぎと変更", () => {
     expect(screen.getByLabelText("タイトル（省略可）")).toHaveValue("元の問い");
     expect(screen.getByLabelText("調査概要（省略可）")).toHaveValue("元の概要");
     expect(screen.getByLabelText("分析方式")).toHaveValue("hierarchical");
-    expect(screen.getByLabelText("AIプロバイダー")).toHaveValue("openai");
     await waitFor(() => expect(screen.getByLabelText("AIモデル")).toHaveValue("gpt-a"));
     expect(screen.getByLabelText("並列実行数")).toHaveValue(7);
     expect(screen.getByLabelText("csv出力モード")).not.toBeChecked();
@@ -365,6 +364,19 @@ describe("再利用元の設定の引き継ぎと変更", () => {
     const [, params] = await submit();
     expect(params.overrides).toBeUndefined();
   });
+
+  // v2.1.0 より前のレポートの設定には provider が無く、API は openai とみなす
+  it.each(["local", "gemini", "azure"])(
+    "プロバイダーの記録が無いレポートでは、ブラウザに残っている %s でなく OpenAI として再利用する",
+    async (remembered) => {
+      window.localStorage.setItem("kouchou_ai_provider", JSON.stringify(remembered));
+      window.localStorage.setItem("kouchou_ai_local_llm_address", JSON.stringify("my-llm:9999"));
+      const { provider: _, ...oldConfig } = fullConfig;
+      await openPage({ ...oldConfig, local_llm_address: null });
+      const [, params] = await submit();
+      expect(params.overrides).toBeUndefined();
+    },
+  );
 
   it("LocalLLM から他のプロバイダーに変えたら、接続先を送らない", async () => {
     await openPage({ ...fullConfig, provider: "local", local_llm_address: "llm:1234" });

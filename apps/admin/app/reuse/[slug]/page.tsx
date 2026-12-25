@@ -139,9 +139,8 @@ export default function Page({ params }: PageProps) {
     setQuestion(nextConfig.question || "");
     setIntro(nextConfig.intro || "");
 
-    if (nextConfig.provider) {
-      aiSettings.handleProviderChange(toSelectEvent(nextConfig.provider));
-    }
+    // 記録が無い古いレポートは openai とみなす（API の duplicate_report と同じ）。ブラウザに残っている値は使わない
+    aiSettings.handleProviderChange(toSelectEvent(nextConfig.provider || "openai"));
     if (nextConfig.model) {
       aiSettings.handleModelChange(toSelectEvent(nextConfig.model));
     }
