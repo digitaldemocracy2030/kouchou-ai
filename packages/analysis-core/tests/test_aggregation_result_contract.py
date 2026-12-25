@@ -145,6 +145,51 @@ def test_arguments_carry_cluster_path_text_and_source(tmp_path):
     ]
 
 
+def _aggregate(report, config):
+    assert aggregation.hierarchical_aggregation(config) is True
+    return json.loads((report / "hierarchical_result.json").read_text(encoding="utf-8"))
+
+
+def test_first_relation_stays_the_representative_source(tmp_path):
+    """複数の出典を持つ意見では、relations.csv の最初の出典の URL と属性を代表として出す。"""
+    report, config = _write_report(tmp_path)
+    sources = ["001", *(f"S{i:02}" for i in reversed(range(30))), "003"]
+    rows = [f"A001_0,{source}" for source in sources]
+    # 完全に同じ行の重複は落とす
+    (report / "relations.csv").write_text("\n".join(["arg-id,comment-id", *rows, rows[0]]), encoding="utf-8")
+
+    argument = _aggregate(report, config)["arguments"][0]
+    assert argument["comment_ids"] == sources
+    assert argument["comment_id"] == "001"
+    assert argument["url"] == "https://example.invalid/1"
+    assert argument["attributes"] == {"age": "20s", "area": "東京"}
+
+
+def test_source_url_is_not_published_unless_enabled(tmp_path):
+    """enable_source_link の無い設定では、入力に url 列があっても出典 URL を出さない。"""
+    report, config = _write_report(tmp_path)
+    del config["enable_source_link"]
+    assert [argument["url"] for argument in _aggregate(report, config)["arguments"]] == [None] * 4
+
+
+def test_opinion_without_classification_does_not_stop_the_rest(tmp_path):
+    report, config = _write_report(tmp_path)
+    config["opinion_classification"] = {"enabled": True}
+    (report / "opinion_classifications.csv").write_text(
+        "arg-id,policy_proposal\nA001_1,yes\nA002_0,no\nA003_0,yes\n", encoding="utf-8"
+    )
+    arguments = _aggregate(report, config)["arguments"]
+    assert [a["attributes"].get("policy_proposal") for a in arguments] == [None, "yes", "no", "yes"]
+
+
+def test_numeric_looking_labels_are_kept_as_written(tmp_path):
+    path = tmp_path / "labels.csv"
+    path.write_text(
+        "level,id,label,description,value,parent,density_rank_percentile\n1,1_0,007,1.50,2,0,0.5\n", encoding="utf-8"
+    )
+    assert aggregation.read_merge_labels(path).select("label", "description").rows() == [("007", "1.50")]
+
+
 def test_clusters_include_root_and_keep_value_parent_density(tmp_path):
     _, result = _run(tmp_path)
     assert result["clusters"] == [
