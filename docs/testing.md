@@ -82,7 +82,7 @@ node scripts/smoke-server-action-body-limit.mjs 15 40   # 送る本文のサイ�
 - 実際のOpenAI APIを呼び出す
 - パイプライン全体（extraction → embedding → clustering → labelling → overview → aggregation）を実行
 - 出力データの構造をPydanticスキーマで検証
-- コスト: 約$0.01/回（gpt-4o-mini使用、5コメント）
+- コスト: 既定のモデル（gpt-5.6-luna）で 5 コメントを分析する分の OpenAI API 料金がかかります
 
 ##### 実行方法
 

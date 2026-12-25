@@ -32,7 +32,7 @@ config = {
     "name": "市民意見分析",
     "question": "市民からどのような意見が寄せられていますか？",
     "input": "my-comments",  # inputs/my-comments.csv
-    "model": "gpt-4o-mini",
+    "model": "gpt-5.6-luna",
     "provider": "openai",
     "is_embedded_at_local": False,
     "extraction": {
@@ -87,7 +87,7 @@ result = orchestrator.run_default()
   "name": "市民意見分析",
   "question": "市民からどのような意見が寄せられていますか？",
   "input": "my-comments",
-  "model": "gpt-4o-mini",
+  "model": "gpt-5.6-luna",
   "provider": "openai",
   "is_embedded_at_local": false,
   "extraction": {
@@ -359,7 +359,7 @@ config = {
     "name": "Notebook分析",
     "question": "どのような意見がありますか？",
     "input": "comments",
-    "model": "gpt-4o-mini",
+    "model": "gpt-5.6-luna",
     "provider": "openai",
     "is_embedded_at_local": False,
     "extraction": {"workers": 2, "limit": 50},

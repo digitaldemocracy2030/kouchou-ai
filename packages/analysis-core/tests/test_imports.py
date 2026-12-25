@@ -203,5 +203,5 @@ class TestConfigModule:
         assert config.input_path == Path("test.csv")
         assert config.output_dir == Path("output")
         assert config.question == "Test question"
-        assert config.model == "gpt-4o-mini"  # default
+        assert config.model == "gpt-5.6-luna"  # default
         assert config.provider == "openai"  # default

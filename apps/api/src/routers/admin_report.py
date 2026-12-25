@@ -640,6 +640,7 @@ async def verify_api_key(
 ) -> dict:
     """Verify the API key for the specified provider by making a simple chat request."""
 
+    from analysis_core.config import DEFAULT_CHAT_MODEL
     from analysis_core.services.llm import request_to_chat_ai
 
     if provider not in {"openai", "azure", "openrouter", "gemini", "local"}:
@@ -657,12 +658,12 @@ async def verify_api_key(
         ]
 
         model_map = {
-            "openai": "gpt-4o-mini",
+            "openai": DEFAULT_CHAT_MODEL,
             "azure": "gpt-4o-mini",
             "openrouter": "openai/gpt-4o-mini-2024-07-18",
             "gemini": "gemini-2.5-flash",
         }
-        model = model or model_map.get(provider, "gpt-4o-mini")
+        model = model or model_map.get(provider, DEFAULT_CHAT_MODEL)
 
         # request_to_chat_ai は同期 I/O（timeout + リトライ）なので、イベントループを塞がないよう threadpool で実行する
         response = await run_in_threadpool(
@@ -673,6 +674,8 @@ async def verify_api_key(
             user_api_key=user_api_key or None,
             local_llm_address=local_llm_address if provider == "local" else None,
             timeout_seconds=30,
+            # Flex は最長 900 秒待つので、接続確認では使わない
+            allow_flex=False,
         )
 
         if not isinstance(response[0], str) or not response[0].strip():

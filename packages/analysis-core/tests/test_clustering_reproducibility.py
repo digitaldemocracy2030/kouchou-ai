@@ -37,7 +37,7 @@ def saved_inputs(tmp_path):
                 "completed_jobs": [
                     {
                         "step": "extraction",
-                        "params": {"model": "gpt-4o-mini", "prompt": get_default_prompt("extraction")},
+                        "params": {"model": "gpt-5.6-luna", "prompt": get_default_prompt("extraction")},
                         "global_params": {"input": "source"},
                     },
                     {"step": "embedding", "params": {"model": "text-embedding-3-small"}},

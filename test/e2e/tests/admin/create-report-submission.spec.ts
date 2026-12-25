@@ -41,7 +41,7 @@ test("スプレッドシートで選んだ列と変更したAI設定が作成API
   await sheetPanel.getByRole("checkbox", { name: "attribute_area" }).check();
   await sheetPanel.getByRole("checkbox", { name: "attribute_zip" }).check();
 
-  const model = "gpt-4o";
+  const model = "gpt-5.6-terra";
   const workers = 7;
   const prompt = {
     extraction: "要望を抽出してください。",
@@ -66,7 +66,7 @@ test("スプレッドシートで選んだ列と変更したAI設定が作成API
   await expect(dialog.getByText("コメント列：attribute_opinion")).toBeVisible();
   await expect(dialog.getByText("コメント件数：3件（非空：3件）")).toBeVisible();
   await expect(dialog.getByText("属性列：attribute_area、attribute_zip")).toBeVisible();
-  await expect(dialog.getByText("AI：openai / gpt-4o")).toBeVisible();
+  await expect(dialog.getByText("AI：openai / gpt-5.6-terra")).toBeVisible();
   await expect(dialog.getByText("並列数：7")).toBeVisible();
   await dialog.getByRole("button", { name: "未確認のまま作成を開始" }).click();
   await expect(page).toHaveURL("/");
