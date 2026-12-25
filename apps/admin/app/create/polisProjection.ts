@@ -165,6 +165,23 @@ export function projectParticipants(data: ParticipantVotes, commentIds: string[]
       }
       return points;
     },
+    /** その時点までの最新票。散布図に使うコメントへの票だけを返す */
+    ballotsAt(timestamp?: number): ParticipantVotes["ballots"] {
+      const ballots: ParticipantVotes["ballots"] = new Map();
+      if (timestamp === undefined || !data.events.length) {
+        for (const [voter, ballot] of data.ballots) {
+          ballots.set(voter, new Map([...ballot].filter(([comment]) => columns.has(comment))));
+        }
+        return ballots;
+      }
+      for (const event of data.events) {
+        if (event.timestamp > timestamp) break;
+        if (!columns.has(event.comment)) continue;
+        const ballot = ballots.get(event.voter) ?? new Map<string, Vote>();
+        ballots.set(event.voter, ballot.set(event.comment, event.vote));
+      }
+      return ballots;
+    },
     trailFor(voter: string, timestamp?: number): Coordinate[] {
       const history = trajectories.get(voter) ?? [];
       return timestamp === undefined ? history : history.slice(0, lastAt(history, timestamp) + 1);

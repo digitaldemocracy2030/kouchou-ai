@@ -1,7 +1,9 @@
-import { Box, Field, HStack, Heading, NativeSelect, Text, VStack, chakra } from "@chakra-ui/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Box, Field, HStack, Heading, NativeSelect, Text, VStack, chakra } from "@chakra-ui/react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { ParticipantVotes } from "../polisImport";
+import { FEW_SHARED, NEIGHBOR_COUNT, neighborsWithSharedAnswers, summarizeSharedAnswers } from "../polisOverlap";
 import { type ParticipantPoint, projectParticipants } from "../polisProjection";
+import { PolisSharedAnswers } from "./PolisSharedAnswers";
 
 const DAY = 86_400_000;
 const groupColors = [
@@ -16,6 +18,12 @@ const groupColors = [
 ];
 const ungrouped = "gray.500";
 const dateLabel = (timestamp: number) => new Date(timestamp).toISOString().slice(0, 10);
+
+/** 0 組でないのに「0%」、全部でないのに「100%」と出さない */
+function percent(count: number, total: number): string {
+  if (count === 0 || count === total) return count === 0 ? "0%" : "100%";
+  return `${Math.min(99.9, Math.max(0.1, (count / total) * 100)).toFixed(1)}%`;
+}
 
 export function PolisParticipantPlot({ votes, comments }: { votes: ParticipantVotes; comments: { id: string }[] }) {
   const projection = useMemo(
@@ -41,6 +49,15 @@ export function PolisParticipantPlot({ votes, comments }: { votes: ParticipantVo
     return new Map(IDs.map((group, index) => [group, groupColors[index % groupColors.length]]));
   }, [projection]);
   const selected = points.find((point) => point.voter === selectedVoter);
+
+  const ballots = useMemo(() => projection.ballotsAt(timestamp), [projection, timestamp]);
+  const nearby = useMemo(
+    () => (selected ? neighborsWithSharedAnswers(points, ballots, selected) : undefined),
+    [points, ballots, selected],
+  );
+  // 全員分の近さを調べるので、日付を動かしている間は散布図の描画を優先する
+  const summaryInput = useDeferredValue(useMemo(() => ({ points, ballots }), [points, ballots]));
+  const summary = useMemo(() => summarizeSharedAnswers(summaryInput.points, summaryInput.ballots), [summaryInput]);
 
   useEffect(() => {
     const element = canvas.current;
@@ -84,13 +101,21 @@ export function PolisParticipantPlot({ votes, comments }: { votes: ParticipantVo
 
       const palette = new Map([...groups].map(([group, token]) => [group, color(token, "#2b6cb0")]));
       const neutral = color(ungrouped, "#718096");
+      const shared = new Map(nearby?.neighbors.map(({ point, shared }) => [point.voter, shared]));
       markers.current = points.map((point) => {
         const [x, y] = plot(point.x, point.y);
+        const sharedAnswers = shared.get(point.voter);
         context.fillStyle = palette.get(point.group ?? "") ?? neutral;
-        context.globalAlpha = selected && point !== selected ? 0.37 : 0.82;
+        context.globalAlpha = selected && point !== selected && sharedAnswers === undefined ? 0.25 : 0.82;
         context.beginPath();
-        context.arc(x, y, 3.2, 0, Math.PI * 2);
-        context.fill();
+        context.arc(x, y, sharedAnswers === undefined ? 3.2 : 4.5, 0, Math.PI * 2);
+        if (sharedAnswers !== undefined && sharedAnswers < FEW_SHARED) {
+          context.strokeStyle = context.fillStyle;
+          context.lineWidth = 1.5;
+          context.stroke();
+        } else {
+          context.fill();
+        }
         return { x, y, point };
       });
       context.globalAlpha = 1;
@@ -108,7 +133,7 @@ export function PolisParticipantPlot({ votes, comments }: { votes: ParticipantVo
     const observer = new ResizeObserver(draw);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [groups, points, projection, selected, selectedVoter, timestamp]);
+  }, [groups, nearby, points, projection, selected, selectedVoter, timestamp]);
 
   if (projection.final.length === 0) return <Text>散布図に使える参加者の投票がありません。</Text>;
 
@@ -167,6 +192,20 @@ export function PolisParticipantPlot({ votes, comments }: { votes: ParticipantVo
           if (nearest) setSelectedVoter(nearest.voter);
         }}
       />
+      {summary.few > 0 && (
+        <Alert.Root status="warning" alignItems="flex-start">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>点が近くても、投票が似ているとは限りません</Alert.Title>
+            <Alert.Description>
+              各参加者と近い{NEIGHBOR_COUNT}人までの組（延べ {summary.pairs.toLocaleString()} 組）のうち、
+              {percent(summary.none, summary.pairs)}は同じコメントへの回答が1件もなく、
+              {percent(summary.few, summary.pairs)}は{FEW_SHARED}
+              件未満です（0件を含む）。未投票をコメントごとの平均で補うため、回答の少ない人どうしは近くに集まります。2軸に縮めているので、共通回答が多くても賛否が逆のことがあります。
+            </Alert.Description>
+          </Alert.Content>
+        </Alert.Root>
+      )}
       {groups.size > 0 && (
         <Box>
           <Text fontSize="xs" color="fg.muted">
@@ -208,6 +247,7 @@ export function PolisParticipantPlot({ votes, comments }: { votes: ParticipantVo
         )}
         {selectedVoter && !selected && <Field.HelperText>この日までの投票はありません。</Field.HelperText>}
       </Field.Root>
+      {selected && nearby && nearby.neighbors.length > 0 && <PolisSharedAnswers nearby={nearby} />}
     </VStack>
   );
 }

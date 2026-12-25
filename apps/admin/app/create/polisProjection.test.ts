@@ -72,4 +72,17 @@ it("投票し直すと票数と位置を更新し、投票が変わらない参�
   expect(projection.final).toHaveLength(2);
   expect(projection.trailFor("1", 10)).toHaveLength(1);
   expect(projection.trailFor("1", 20)).toHaveLength(2);
+  // 散布図に使わないコメント b への票は入らない
+  expect(projection.ballotsAt(10)).toEqual(
+    new Map([
+      ["1", new Map([["a", "agree"]])],
+      ["2", new Map([["a", "pass"]])],
+    ]),
+  );
+  expect(projection.ballotsAt(20).get("1")).toEqual(new Map([["a", "disagree"]]));
+  expect(
+    projectParticipants({ ...data, events: [] }, ["a"])
+      .ballotsAt()
+      .get("1"),
+  ).toEqual(new Map([["a", "disagree"]]));
 });
