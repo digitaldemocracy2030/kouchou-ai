@@ -122,6 +122,17 @@ describe("ScatterChart の点", () => {
     }
   });
 
+  it("フィルタなしでは、1 つの意見を 1 回だけ描き、ホバーに元コメントと出典の案内も出す", () => {
+    show({
+      config: { enable_source_link: true, enable_original_comments: true } as Config,
+      comments: { "0": { comment: "公開した本文" } },
+    });
+    const points = drawnPoints();
+    expect(points.map((point) => point.id).sort()).toEqual(["a1", "a2", "b1", "b2", "b3"]);
+    for (const point of points) expect(point.hover).toContain("公開した本文");
+    expect(points.find((point) => point.id === "a1")?.hover).toContain("クリックしてソースを見る");
+  });
+
   it("フィルタ中は、一致した点だけをグループの色とホバーつきで描き、ほかは灰色でホバーを出さない", () => {
     show({ filteredArgumentIds: ["a1", "b2"] });
     const points = drawnPoints();

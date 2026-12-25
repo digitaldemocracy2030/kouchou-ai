@@ -663,62 +663,14 @@ export function ScatterChart({
           result.push(dataSet.notMatchingData);
         }
 
-        // フィルター対象のデータ（前面に描画）
+        // フィルター対象のデータ（前面に描画。フィルターが無いときは全意見）
         if (dataSet.matchingData) {
           result.push(dataSet.matchingData);
         }
 
-        // フィルターがない場合の通常表示
-        if (!filteredArgumentIds) {
-          const clusterArguments = dataSet.allClusterArguments;
-          if (clusterArguments.length > 0) {
-            result.push({
-              x: clusterArguments.map((arg) => arg.x),
-              y: clusterArguments.map((arg) => arg.y),
-              mode: "markers",
-              marker: {
-                size: 7,
-                color: clusterColorMap[dataSet.cluster.id],
-              },
-              text: clusterArguments.map((arg) => {
-                const parentText = parentAttribution
-                  ? `<br>${messages.parentCluster(parentAttribution.labelByClusterId.get(dataSet.cluster.id) ?? messages.unknownParentCluster)}`
-                  : "";
-                return `<b>${dataSet.cluster.label}</b>${parentText}<br>${wrapArgumentText(arg)}`;
-              }),
-              type: "scattergl",
-              hoverinfo: "text",
-              hoverlabel: {
-                align: "left" as const,
-                bgcolor: "white",
-                bordercolor: clusterColorMap[dataSet.cluster.id],
-                font: {
-                  size: 12,
-                  color: "#333",
-                },
-              },
-              showlegend: false,
-              // argumentのメタデータを埋め込み
-              customdata: clusterArguments.map((arg) => ({
-                arg_id: arg.arg_id,
-                url: arg.url,
-                cluster_id: dataSet.cluster.id,
-              })),
-            });
-          }
-        }
-
         return result;
       }),
-    [
-      clusterDataSets,
-      filteredArgumentIds,
-      clusterColorMap,
-      parentAttribution,
-      wrapArgumentText,
-      messages,
-      focusedClusters,
-    ],
+    [clusterDataSets, focusedClusters],
   );
 
   // 輪郭の計算はフィルターやズームの描き直しでは再実行しない。
