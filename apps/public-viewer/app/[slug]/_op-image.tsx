@@ -1,5 +1,6 @@
 import { getApiBaseUrl } from "@/app/utils/api";
 import { getClusterNum } from "@/app/utils/cluster-num";
+import { getCommentNum } from "@/app/utils/comment-num";
 import { getMessages } from "@/lib/i18n/messages";
 import type { Result } from "@/type";
 import { ImageResponse } from "next/og";
@@ -193,6 +194,8 @@ function Stats({
   result: Result;
   clusterNum: Record<number, number>;
 }) {
+  // 旧形式のレポートには入力コメント数が無い（#1275）。無いときは欄ごと出さない
+  const commentNum = getCommentNum(result);
   const level1ClusterNum = clusterNum[1] ?? 0;
   const level2ClusterNum = clusterNum[2];
   const groupCounts = [
@@ -209,31 +212,33 @@ function Stats({
         fontWeight: "400",
       }}
     >
-      <div style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          {/* https://lucide.dev/icons/message-circle-warning */}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            role="img"
-            aria-label="コメント数"
-            width="30"
-            height="30"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            className="lucide lucide-message-circle-warning"
-          >
-            <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-            <path d="M12 8v4" />
-            <path d="M12 16h.01" />
-          </svg>
-          <div style={{ fontWeight: "400" }}>{result.comment_num.toLocaleString()}</div>
+      {commentNum !== undefined && (
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            {/* https://lucide.dev/icons/message-circle-warning */}
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              role="img"
+              aria-label="コメント数"
+              width="30"
+              height="30"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              className="lucide lucide-message-circle-warning"
+            >
+              <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+              <path d="M12 8v4" />
+              <path d="M12 16h.01" />
+            </svg>
+            <div style={{ fontWeight: "400" }}>{commentNum.toLocaleString()}</div>
+          </div>
+          <div style={{ fontSize: 18, marginLeft: "36px" }}>コメント数</div>
         </div>
-        <div style={{ fontSize: 18, marginLeft: "36px" }}>コメント数</div>
-      </div>
+      )}
       <div style={{ display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
           {/* https://lucide.dev/icons/messages-square */}

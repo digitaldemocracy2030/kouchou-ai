@@ -8,7 +8,8 @@ export async function POST(request: NextRequest) {
     // Ondemand ISR用の秘密キーの検証
     const validSecret = process.env.REVALIDATE_SECRET;
 
-    if (secret !== validSecret) {
+    // REVALIDATE_SECRET が未設定・空なら、どの要求も受け付けない
+    if (!validSecret || secret !== validSecret) {
       console.error("Invalid revalidation secret");
       return NextResponse.json({ message: "Invalid secret" }, { status: 401 });
     }

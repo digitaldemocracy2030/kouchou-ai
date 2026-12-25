@@ -1,5 +1,6 @@
 "use server";
 
+import { getAdminApiKey } from "@/app/utils/adminApiKey";
 import { getApiBaseUrl } from "@/app/utils/api";
 import { headers } from "next/headers";
 import { type CoverImage, createPowerPoint, makeReportUrl } from "./createPowerPoint";
@@ -22,7 +23,7 @@ function isValidCover(cover: CoverImage): boolean {
 
 export async function downloadPowerPoint(slug: string, includeReportLink: boolean, cover?: CoverImage) {
   const baseUrl = getApiBaseUrl();
-  const key = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
+  const key = getAdminApiKey();
   if (!baseUrl || !key) return { ok: false, error: "管理 API が設定されていません。" } as const;
   if (cover && !isValidCover(cover)) return { ok: false, error: "表紙画像を読み込めませんでした。" } as const;
   try {

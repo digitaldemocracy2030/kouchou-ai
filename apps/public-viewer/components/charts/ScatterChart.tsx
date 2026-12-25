@@ -19,6 +19,36 @@ const NO_ARGUMENTS: Argument[] = [];
 // ホバーに添える元コメント本文の最大文字数。長文の全文は階層リストなどで読めるので、ホバーは先頭だけにする
 const ORIGINAL_COMMENT_HOVER_LIMIT = 200;
 
+// report.html の _safe_source_url（Python の urlparse）と同じく、「http(s)://」の直後のホスト名が空でないかを、
+// ブラウザの URL 解析が補う前の文字列で確かめる。new URL は "https:///x" や "https:x" もホスト名 x として読むため
+function hasHostAfterScheme(url: string): boolean {
+  const authority = /^https?:\/\/([^/?#]*)/i.exec(url.replace(/[\t\n\r]/g, ""))?.[1];
+  if (authority === undefined) return false;
+  const hostAndPort = authority.slice(authority.lastIndexOf("@") + 1);
+  const host = hostAndPort.startsWith("[") ? hostAndPort.slice(1).split("]")[0] : hostAndPort.split(":")[0];
+  return host !== "";
+}
+
+// 点クリックで開く出典 URL は、ホスト名のある http(s) の絶対 URL だけにする（report.html の _safe_source_url と同じ判定）。
+// 公開 API の側でも同じく絞っているが、API を通らずに作られた結果 JSON を表示する場合もあるため、ここでも確かめる。
+function openSourceUrl(url: string) {
+  const trimmed = url.trim();
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.hostname &&
+      hasHostAfterScheme(trimmed)
+    ) {
+      window.open(trimmed, "_blank", "noopener,noreferrer");
+      return;
+    }
+  } catch {
+    // 相対 URL や不正な文字列は開かない
+  }
+  console.log("Skipped non-http(s) source URL");
+}
+
 export function truncateText(text: string, limit: number): string {
   const chars = Array.from(text);
   return chars.length > limit ? `${chars.slice(0, limit).join("")}…` : text;
@@ -108,13 +138,15 @@ type Props = {
 
 /**
  * 散布図の見方と操作方法を示すヒントの中身。見方（点・軸・距離・件数、#1212）を先に置き、
- * 輪郭の説明は輪郭を描いているときだけ出す。クリックでソースを開く挙動はソースリンク有効時のみ案内する。
+ * 輪郭の説明は輪郭を描いているときだけ出す。クリックでソースを開く挙動はソースリンク有効時のみ、
+ * 点のクリックでグループの説明を出す挙動は全画面以外でグループを選べるときのみ案内する。
  */
 export function ScatterHint({
   showConvexHull,
   showOriginalComments,
   showSourceLink,
-}: { showConvexHull: boolean; showOriginalComments: boolean; showSourceLink: boolean }) {
+  showSelectGroup = false,
+}: { showConvexHull: boolean; showOriginalComments: boolean; showSourceLink: boolean; showSelectGroup?: boolean }) {
   const { messages } = useLanguage();
   return (
     <Box fontSize="xs" lineHeight="1.6">
@@ -132,7 +164,11 @@ export function ScatterHint({
         <Text key={item}>{item}</Text>
       ))}
       {showOriginalComments && <Text>{messages.scatterHelpOriginalComment}</Text>}
-      {showSourceLink && <Text>{messages.scatterHelpSourceLink}</Text>}
+      {showSelectGroup ? (
+        <Text>{showSourceLink ? messages.scatterHelpSelectGroupAndSourceLink : messages.scatterHelpSelectGroup}</Text>
+      ) : (
+        showSourceLink && <Text>{messages.scatterHelpSourceLink}</Text>
+      )}
     </Box>
   );
 }
@@ -827,12 +863,12 @@ export function ScatterChart({
       // customdataから直接argumentの情報を取得
       if (customData) {
         if (customData.url) {
-          window.open(customData.url, "_blank", "noopener,noreferrer");
+          openSourceUrl(customData.url);
         } else {
           // customdataにURLがない場合、argumentListから検索
           const matchedArgument = latest.argumentList.find((arg) => arg.arg_id === customData.arg_id);
           if (matchedArgument?.url) {
-            window.open(matchedArgument.url, "_blank", "noopener,noreferrer");
+            openSourceUrl(matchedArgument.url);
           } else {
             console.log("No URL found for argument:", customData.arg_id);
           }
@@ -850,6 +886,8 @@ export function ScatterChart({
       showConvexHull={Boolean(showConvexHull)}
       showOriginalComments={Boolean(showOriginalComments)}
       showSourceLink={Boolean(config?.enable_source_link)}
+      // 全画面では図の下の説明が見えないので、グループの選択は案内しない（#1207）
+      showSelectGroup={Boolean(onSelectCluster) && !isFullscreen}
     />
   );
 

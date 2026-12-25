@@ -6,15 +6,17 @@ import { AttributeColumnsSelector } from "./AttributeColumnsSelector";
 import { ClusterSettingsSection } from "./ClusterSettingsSection";
 import { PolisParticipantPlot } from "./PolisParticipantPlot";
 
+type PolisFiles = Record<"comments" | "votes" | "history", File | null>;
+
 function PolisCsvInput({
   label,
+  help,
   file,
-  disabled,
   onChange,
 }: {
   label: string;
+  help: string;
   file: File | null;
-  disabled: boolean;
   onChange: (file: File | null) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -25,15 +27,14 @@ function PolisCsvInput({
         ref={input}
         type="file"
         accept=".csv,text/csv"
-        disabled={disabled}
         onChange={(event) => onChange(event.target.files?.[0] ?? null)}
       />
+      <Field.HelperText>{help}</Field.HelperText>
       {file && (
         <Button
           size="xs"
           variant="outline"
           mt={2}
-          disabled={disabled}
           onClick={() => {
             if (input.current) input.current.value = "";
             onChange(null);
@@ -59,29 +60,31 @@ export function PolisFileTab({
   onAttributesChange: (attributes: string[]) => void;
   clusterSettings: ReturnType<typeof useClusterSettings>;
 }) {
-  const [comments, setComments] = useState<File | null>(null);
-  const [votes, setVotes] = useState<File | null>(null);
-  const [history, setHistory] = useState<File | null>(null);
+  const [files, setFiles] = useState<PolisFiles>({ comments: null, votes: null, history: null });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPlot, setShowPlot] = useState(false);
+  // ファイルを続けて選び直した時に、先に選んだファイルの解析結果を捨てる
+  const loadVersion = useRef(0);
 
-  const clearResult = () => {
+  const selectFile = async (name: keyof PolisFiles, file: File | null) => {
+    const version = ++loadVersion.current;
+    const selected = { ...files, [name]: file };
+    setFiles(selected);
     onDataChange(null);
     setError(null);
-    setShowPlot(false);
-  };
-
-  const load = async () => {
-    if (!comments || loading) return;
-    clearResult();
+    setLoading(false);
+    if (!selected.comments) return;
     setLoading(true);
     try {
-      onDataChange(await readPolisExport(comments, votes, history));
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "PolisのCSVを読み込めませんでした。");
+      const imported = await readPolisExport(selected.comments, selected.votes, selected.history);
+      if (version === loadVersion.current) onDataChange(imported);
+    } catch (e) {
+      if (version === loadVersion.current) {
+        setError(e instanceof Error ? e.message : "PolisのCSVを読み込めませんでした。");
+      }
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   };
 
@@ -90,37 +93,26 @@ export function PolisFileTab({
       <VStack align="stretch" gap={4}>
         <PolisCsvInput
           label="コメント（comments.csv）"
-          file={comments}
-          disabled={loading}
-          onChange={(file) => {
-            setComments(file);
-            clearResult();
-          }}
+          help="Polisのエクスポートに含まれる comments.csv を選んでください。Polisで除外済みのコメントは分析対象から外れます。"
+          file={files.comments}
+          onChange={(file) => selectFile("comments", file)}
         />
         <PolisCsvInput
-          label="参加者別投票（任意）"
-          file={votes}
-          disabled={loading}
-          onChange={(file) => {
-            setVotes(file);
-            clearResult();
-          }}
+          label="参加者別投票（任意、participants-votes.csv）"
+          help="参加者の散布図を、Polisのグループで色分けして表示できます。"
+          file={files.votes}
+          onChange={(file) => selectFile("votes", file)}
         />
         <PolisCsvInput
-          label="投票履歴（任意）"
-          file={history}
-          disabled={loading}
-          onChange={(file) => {
-            setHistory(file);
-            clearResult();
-          }}
+          label="投票履歴（任意、votes.csv）"
+          help="参加者の散布図で、日付をさかのぼれます。3つのCSVは、同じ会話を同じ時点で出力したものを選んでください。"
+          file={files.history}
+          onChange={(file) => selectFile("history", file)}
         />
-        <Text fontSize="sm" color="fg.muted">
-          同じ会話・同じ時点の participants-votes.csv でPolisグループを、votes.csv で投票の推移を表示できます。
-        </Text>
-        <Button alignSelf="start" variant="outline" disabled={!comments} loading={loading} onClick={load}>
-          Polisデータを読み込む
-        </Button>
+        {!files.comments && (files.votes || files.history) && (
+          <Text aria-live="polite">comments.csv を選ぶと、投票のCSVと合わせて読み込みます。</Text>
+        )}
+        {loading && <Text aria-live="polite">読み込んでいます…</Text>}
         {error && (
           <Text color="red.600" role="alert">
             {error}
@@ -132,21 +124,21 @@ export function PolisFileTab({
               <Text>
                 分析対象 {data.comments.length} 件／Polisで除外済み {data.excluded} 件／本文が空欄 {data.blank} 件
               </Text>
-              {data.voteSource !== "comments" && <Text>投票CSVと照合できた分析対象 {data.matchedComments} 件</Text>}
-              {data.voteSource === "matrix" && <Text>Polisの参加者グループ {data.groups} 個</Text>}
+              {data.votes && <Text>投票CSVと照合できた分析対象 {data.votes.matchedComments} 件</Text>}
+              {data.votes?.source === "matrix" && <Text>Polisの参加者グループ {data.votes.groups} 個</Text>}
               {data.comments.length === 0 && <Text>分析できるコメントがありません。</Text>}
             </Box>
-            {data.historyMismatch && (
+            {data.votes?.historyMismatch && (
               <Box as="output" display="block" mt={2}>
                 投票履歴の最新票が参加者別投票と一致しないため、参加者別投票で散布図を表示します。日付と軌跡を表示するには、同じ会話を同じ時点で出力したCSVを選び直してください。
               </Box>
             )}
-            {data.participantVotes && data.comments.length > 0 && (
+            {data.votes && data.comments.length > 0 && (
               <Box mt={4}>
                 <Button variant="outline" aria-expanded={showPlot} onClick={() => setShowPlot(!showPlot)}>
                   {showPlot ? "参加者の散布図を閉じる" : "参加者の散布図を開く"}
                 </Button>
-                {showPlot && <PolisParticipantPlot votes={data.participantVotes} comments={data.comments} />}
+                {showPlot && <PolisParticipantPlot votes={data.votes.participants} comments={data.comments} />}
               </Box>
             )}
             {data.attributeColumns.length > 0 && (

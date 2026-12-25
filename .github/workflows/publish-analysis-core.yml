@@ -11,10 +11,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: "pip"
@@ -25,7 +25,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.lock
-          pip install build
+          pip install build==1.6.1
 
       - name: Run Ruff
         working-directory: ./packages/analysis-core
@@ -43,7 +43,7 @@ jobs:
 
       - name: Publish to PyPI
         if: github.repository == 'digitaldemocracy2030/kouchou-ai'
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: packages/analysis-core/dist/
           password: ${{ secrets.PYPI_API_TOKEN }}

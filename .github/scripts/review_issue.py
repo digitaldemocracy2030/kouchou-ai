@@ -7,7 +7,7 @@ if not os.getenv('GITHUB_ACTIONS'):
     from dotenv import load_dotenv
     load_dotenv()
 
-GPT_MODEL = "gpt-4.1-nano"
+GPT_MODEL = "gpt-5.6-luna"
 
 class Config:
     def __init__(self):
@@ -146,7 +146,8 @@ Issueの内容に合わないラベルは選ばないでください。適切な
                 model=GPT_MODEL,
                 messages=[{"role": "system", "content": prompt}],
                 response_format={"type": "json_object"},
-                max_tokens=1024
+                # 推論モデルは max_tokens を受け付けない。思考の分も数えるので多めにする
+                max_completion_tokens=4096
             )
             
             result = response.choices[0].message.content

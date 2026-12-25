@@ -59,7 +59,7 @@ comment-id,comment-body,source
   "name": "市民意見分析",
   "question": "市民からどのような意見が寄せられていますか？",
   "input": "my-comments",
-  "model": "gpt-4o-mini",
+  "model": "gpt-5.6-luna",
   "provider": "openai",
   "is_embedded_at_local": false,
   "extraction": {
@@ -78,7 +78,7 @@ comment-id,comment-body,source
 | `name` | レポートの名前 |
 | `question` | 分析の問い（概要生成に使用） |
 | `input` | CSVファイル名（拡張子なし、`inputs/` からの相対パス） |
-| `model` | 使用するLLMモデル（`gpt-4o-mini`, `gpt-4o` など） |
+| `model` | 使用するLLMモデル（`gpt-5.6-luna`, `gpt-5.6-terra` など。省略すると `gpt-5.6-luna`） |
 | `provider` | LLMプロバイダー（`openai`, `azure`, `gemini`, `openrouter`, `local`） |
 | `is_embedded_at_local` | ローカルでエンベディングを行うか |
 | `embedding.model` | 埋め込みモデル。チャット用の `model` とは独立に指定でき、省略時は `text-embedding-3-small`。`provider` が `openai` の場合は `text-embedding-3-small` / `text-embedding-3-large` が選択可能（`gemini` は自動的に `gemini-embedding-001` に解決、`is_embedded_at_local: true` ではローカル埋め込みを使用） |
@@ -102,7 +102,7 @@ export OPENAI_API_KEY="sk-your-api-key-here"
 OPENAI_API_KEY=sk-your-api-key-here
 ```
 
-`provider` を `openrouter` にする場合は、`OPENAI_API_KEY` の代わりに `OPENROUTER_API_KEY` を設定します。OpenRouter には埋め込みの API がないので、`config.json` で `"is_embedded_at_local": true` も指定します（指定しないと開始時にエラーになります）。`model` は OpenRouter のモデル ID（`author/slug` の形。例: `"model": "openai/gpt-4o-mini"`）で書きます。上の例の `gpt-4o-mini` のままでは、名前を変換せずに送るので OpenRouter に受け付けられません。
+`provider` を `openrouter` にする場合は、`OPENAI_API_KEY` の代わりに `OPENROUTER_API_KEY` を設定します。OpenRouter には埋め込みの API がないので、`config.json` で `"is_embedded_at_local": true` も指定します（指定しないと開始時にエラーになります）。`model` は OpenRouter のモデル ID（`author/slug` の形。例: `"model": "openai/gpt-4o-mini"`）で書きます。上の例の `gpt-5.6-luna` のままでは、名前を変換せずに送るので OpenRouter に受け付けられません。
 
 ```
 OPENROUTER_API_KEY=sk-or-your-api-key-here
@@ -535,7 +535,7 @@ export AZURE_EMBEDDING_API_KEY="your-key"
 ```json
 {
   "provider": "azure",
-  "model": "gpt-4o-mini"
+  "model": "gpt-5.6-luna"
 }
 ```
 

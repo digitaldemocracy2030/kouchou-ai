@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom";
+import { chartRegistry } from "@/components/charts/plugins";
 import { Provider } from "@/components/ui/provider";
 import type { Result } from "@/type";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { REPORT_CHART_IDS } from "../../../shared/reportCharts";
 import fixture from "../dev/viewer-fixture.json";
 import { ClientContainer } from "./ClientContainer";
 
@@ -11,9 +13,11 @@ globalThis.structuredClone ??= <T,>(value: T): T => (value === undefined ? value
 // lucide-react は ESM のみ配布で Jest が変換しないため、全アイコンを空コンポーネントにする
 jest.mock("lucide-react", () => new Proxy({}, { get: (_, name) => (name === "__esModule" ? true : () => null) }));
 
-// Plotly を読み込まず、散布図に渡された階層だけを記録する
+// Plotly を読み込まず、散布図に渡された階層とラベル設定を記録する
 jest.mock("@/components/charts/ScatterChart", () => ({
-  ScatterChart: (props: { targetLevel: number }) => <div data-testid="scatter" data-level={props.targetLevel} />,
+  ScatterChart: ({ targetLevel, showClusterLabels }: { targetLevel: number; showClusterLabels: boolean }) => (
+    <div data-testid="scatter" data-level={targetLevel} data-show-labels={String(showClusterLabels)} />
+  ),
 }));
 jest.mock("@/components/charts/TreemapChart", () => ({
   TreemapChart: (props: {
@@ -93,6 +97,33 @@ async function renderViewer(overrides: Partial<Result> = {}) {
   await flush();
   return utils;
 }
+
+describe("散布図の意見グループ名の初期表示", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    { narrow: true, configured: undefined, expected: false },
+    { narrow: false, configured: undefined, expected: true },
+    { narrow: true, configured: true, expected: true },
+    { narrow: false, configured: false, expected: false },
+  ])("画面幅とレポート設定を反映する ($narrow, $configured)", async ({ narrow, configured, expected }) => {
+    const matchMedia = window.matchMedia;
+    jest.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...matchMedia(query),
+      matches: query === "(max-width: 600px)" && narrow,
+    }));
+    await renderViewer({
+      visualizationConfig: {
+        version: "1",
+        enabledCharts: ["scatterAll"],
+        defaultChart: "scatterAll",
+        params: { showClusterLabels: configured },
+      },
+    });
+
+    expect(screen.getByTestId("scatter")).toHaveAttribute("data-show-labels", String(expected));
+  });
+});
 
 describe("全画面表示でのクラスタ粒度の切替", () => {
   it("全画面のまま大きいクラスタと細かいクラスタを行き来し、全画面終了も使える", async () => {
@@ -484,5 +515,59 @@ describe("階層図の密度フィルター", () => {
     expect(screen.getByRole("heading", { name: "表示中: 全意見のグループ" })).toBeInTheDocument();
     expect(screen.getByText("意見 0件（フィルター後の全意見に対する割合: —）")).toBeInTheDocument();
     await flush();
+  });
+});
+
+describe("管理画面と共有する表示の一覧（#1312）", () => {
+  it("組み込みプラグインのモードと一致する", () => {
+    expect(chartRegistry.getAllModes().map(({ id }) => id)).toEqual([...REPORT_CHART_IDS]);
+  });
+
+  const base = fixture as unknown as Result;
+  const readingCharts = ["scatterAll", "scatterDetail", "scatterDensity", "treemap", "hierarchyList"];
+  const axis = {
+    id: "test-axis",
+    cluster_id: base.clusters.find(({ level }) => level === 1)?.id ?? "",
+    name: "論点",
+    left_pole: "左",
+    right_pole: "右",
+    scores: {},
+  };
+
+  it.each([
+    { name: "対立軸データなし", axes: undefined, expected: readingCharts },
+    { name: "対立軸データあり", axes: [axis], expected: [...readingCharts, "opposition"] },
+  ])("管理画面の初期値を保存しても、未保存のときと同じ表示を選べる（$name）", ({ axes, expected }) => {
+    const modesOf = (visualizationConfig: Result["visualizationConfig"]) => {
+      const view = render(
+        <Provider>
+          <ClientContainer result={{ ...base, opposition_axes: axes, visualizationConfig }} />
+        </Provider>,
+      );
+      const values = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
+      view.unmount();
+      return values;
+    };
+    expect(modesOf(undefined)).toEqual(expected);
+    expect(modesOf({ version: "1", enabledCharts: [...REPORT_CHART_IDS], defaultChart: null })).toEqual(expected);
+  });
+
+  it("管理画面の初期値を保存しても、狭い画面ではリストから開く", async () => {
+    const matchMedia = window.matchMedia;
+    const spy = jest
+      .spyOn(window, "matchMedia")
+      .mockImplementation((query) => ({ ...matchMedia(query), matches: true }));
+    render(
+      <Provider>
+        <ClientContainer
+          result={{
+            ...(fixture as unknown as Result),
+            visualizationConfig: { version: "1", enabledCharts: [...REPORT_CHART_IDS], defaultChart: null },
+          }}
+        />
+      </Provider>,
+    );
+    expect(await screen.findByTestId("hierarchy-list")).toBeInTheDocument();
+    spy.mockRestore();
   });
 });

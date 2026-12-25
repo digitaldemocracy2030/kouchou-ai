@@ -34,17 +34,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9.15.4
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '26'
           cache: 'pnpm'
           cache-dependency-path: './pnpm-lock.yaml'
 
@@ -158,7 +158,7 @@ jobs:
           git rev-parse HEAD > apps/public-viewer/out/BUILD_COMMIT.txt
 
       - name: Upload static viewer preview
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: static-viewer-${{ github.sha }}
           path: apps/public-viewer/out/
@@ -175,7 +175,7 @@ jobs:
             if [ "$attempt" -gt 1 ]; then
               registry="public.ecr.aws/docker/library/"
             fi
-            if docker pull --platform linux/amd64 "${registry}node:22-alpine"; then
+            if docker pull --platform linux/amd64 "${registry}node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3"; then
               printf 'registry=%s\n' "$registry" >> "$GITHUB_OUTPUT"
               exit 0
             fi

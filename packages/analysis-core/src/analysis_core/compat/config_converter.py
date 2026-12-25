@@ -8,7 +8,7 @@ to the new workflow-based format while maintaining backwards compatibility.
 import inspect
 from typing import Any
 
-from analysis_core.config import validate_clustering_seed
+from analysis_core.config import DEFAULT_CHAT_MODEL, validate_clustering_seed
 from analysis_core.prompts import get_default_prompt
 from analysis_core.workflow import WorkflowDefinition
 from analysis_core.workflows import get_workflow_for_mode
@@ -79,7 +79,7 @@ def normalize_config(config: dict[str, Any], include_source_code: bool = True) -
     source_codes = _get_step_source_codes() if include_source_code else {}
 
     # Top-level defaults
-    result.setdefault("model", "gpt-4o-mini")
+    result.setdefault("model", DEFAULT_CHAT_MODEL)
     # キーがあって値が null の config（古い config・埋め込み config 由来）も openai として扱う
     if not result.get("provider"):
         result["provider"] = "openai"
@@ -258,7 +258,7 @@ def create_step_context_from_config(
         input_dir=Path(input_dir),
         dataset=dataset,
         provider=config.get("provider") or "openai",
-        model=config.get("model", "gpt-4o-mini"),
+        model=config.get("model", DEFAULT_CHAT_MODEL),
         local_llm_address=config.get("local_llm_address"),
         user_api_key=resolve_user_api_key(config),
     )

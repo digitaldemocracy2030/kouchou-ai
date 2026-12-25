@@ -56,6 +56,7 @@
   "translations": { "en": { "overview": "…", "question": "…", "intro": "…", "clusters": { "1_0": { "label": "…", "takeaway": "…" } } } },
   "overview": "…",
   "comment_num": 1234,
+  "generator": { "name": "kouchou-ai-analysis-core", "version": "0.3.0", "generated_at": "2026-12-19T03:04:05+00:00" },
   "config": { "...": "下の表" },
   "layouts": { "embedding_umap": { "kind": "point_layout", "points": { "A1_0": { "x": 0.1, "y": 0.2 } }, "meta": {} } },
   "default_layout_id": "embedding_umap"
@@ -65,13 +66,14 @@
 | キー | 型 | 説明 |
 |---|---|---|
 | `schema_version` | int | この契約の版。互換性を壊す変更のときだけ上がる |
-| `arguments[]` | object | 意見。`arg_id` / `argument` / `comment_id` / `comment_ids` / `x` / `y` / `p` / `cluster_ids` / `attributes` / `url` のみ。`attributes` は自由形式（元データの `attribute_*` 列と、意見ごとの分類・スコア） |
+| `arguments[]` | object | 意見。`arg_id` / `argument` / `comment_id` / `comment_ids` / `x` / `y` / `p` / `cluster_ids` / `attributes` / `url` のみ。`attributes` は自由形式（元データの `attribute_*` 列と、意見ごとの分類・スコア）。`url` はホスト名のある http / https の URL だけを入れ、それ以外は `null` にする（`report.html` の出典リンクと同じ判定） |
 | `clusters[]` | object | クラスタ。`level` / `id` / `label` / `takeaway` / `value` / `parent` / `density_rank_percentile` のみ |
 | `comments` | object | 出典ID → `{ "comment": 本文 }`。元コメントの公開設定（`config.enable_original_comments`）が `true` のとき、公開意見から参照される本文を入れる。それ以外は `{}` |
 | `propertyMap` | object | 属性名 → （`arg_id` → 値）。`hierarchical_aggregation.hidden_properties` に指定した属性は列ごと含めない |
 | `translations` | object | 言語コード → 訳。各言語の `overview` / `question` / `intro` / `clusters` / `arguments` は省略可能。生成に使ったモデル等の `meta` は含めない |
 | `overview` | string | 全体概要 |
-| `comment_num` | int | 入力コメント数 |
+| `comment_num` | int | 入力コメント数。正本に整数で入っているときだけ含める。旧形式のレポートには無く、公開ビューアはその場合コメント数を表示しない |
+| `generator` | object | 省略可能。結果を書いたプログラムの `name` / `version` と、集計が結果を書いた時刻 `generated_at`（UTC・タイムゾーン付き）。文字列の値だけを写す。この記録より前に作ったレポートには無い |
 | `config` | object | 表示に使う設定だけ（下の表） |
 | `layouts` | object | 省略可能。レイアウト名 → `{ kind, points, meta }`。レイアウト生成ステップを実行したときだけ |
 | `default_layout_id` | string | 省略可能。`layouts` の既定 |
@@ -91,7 +93,7 @@
 
 2. 軸名・両極・合意可能性の見出しが公開できる内容か確認します。Web レポートでは元の正本を保管したうえで、出力を同じレポートの `hierarchical_result.json` として配置します。公開 API は正本から応答を生成します。公開用 JSON を直接読むビューアでは、出力を公開用の入力に指定します。
    異なる未記録状態を混同しないため、カタログに「該当なし」の意見IDがなく、同じ軸に「未採点」も含まれる場合は添付を中止します。
-3. レポートに可視化設定（`visualization_config.json`）を保存済みの場合は、既存の `enabled_charts`（または `enabledCharts`）に `opposition` を追加します。レポートを開き、「対立」か「この話題の対立を見る」から、想定したクラスタと軸が表示されることを確認します。
+3. レポートに可視化設定（`visualization_config.json`）を保存済みの場合は、既存の `enabled_charts`（または `enabledCharts`）に `opposition` を追加します。管理画面の「可視化設定」で「対立軸ビュー」にチェックを入れて保存しても追加できます。レポートを開き、「対立」か「この話題の対立を見る」から、想定したクラスタと軸が表示されることを確認します。
 
 動作確認には、可視化カタログの[チームみらい 2025 の公開用レポート](https://github.com/nishio/broadlistening-visualizations/blob/6da2edc5f74ba4a8c8fb6f873b9b9d9e2800b7f8/docs/data/team-mirai-2025/public_result.json)と[同じレポートの計算済み 4 クラスタ・12 軸](https://github.com/nishio/broadlistening-visualizations/blob/6da2edc5f74ba4a8c8fb6f873b9b9d9e2800b7f8/docs/divcon/team-mirai-2025.json)を使えます。再クラスタリングなどで所属が変わった場合は、新しいレポートから軸を計算し直して添付します。
 
@@ -136,6 +138,8 @@ v1 の公開JSONおよび版番号のない旧レポートでは、`comment_id` 
 - **省略可能なキーを足す**のは互換な変更で、`schema_version` は上げません。読む側は知らないキーを無視してください
 - **キーを消す・意味や型を変える**ときは `schema_version` を上げ、読む側（公開 API、ビューア、静的書き出し）を同時に更新します
 - `arguments[].attributes` の中身はこの契約の対象外です。属性を足すステップは自由に増やせます
+- 一番上の `experimental` は、[ブラウザ版](https://github.com/digitaldemocracy2030/kouchou-ai-serverless)などが試している項目の置き場です。この契約の対象外で、`build_public_result()` は写しません。このキーを別の用途に使わないでください
+- 既存の項目の意味や構造を変える実験には `experimental` を使わず、`arguments` と `clusters` を一番上に持たない別の形式にしてください。`"experimental": true` のような旗だけでは、旗を知らない読み手が意味の変わった値を普通のレポートとして読みます。書き方の例は[ブラウザ版の README](https://github.com/digitaldemocracy2030/kouchou-ai-serverless#開発) にあります
 - 公開 API は配信時に `visibility`（公開範囲）を付けます。可視化設定（`visualization_config.json`）は別ファイルで、この artifact には含みません
 
 ## 検査

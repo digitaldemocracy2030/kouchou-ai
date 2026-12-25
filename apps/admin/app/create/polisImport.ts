@@ -14,18 +14,83 @@ export type ParticipantVotes = {
 
 export type PolisImport = {
   comments: CsvData[];
+  /** Polis のモデレーションで除外済みだった件数 */
   excluded: number;
+  /** 本文が空欄だった件数 */
   blank: number;
   attributeColumns: string[];
-  voteSource: "comments" | "matrix" | "history";
-  matchedComments: number;
-  groups: number;
-  historyMismatch?: boolean;
-  participantVotes?: ParticipantVotes;
+  /** 参加者別投票か投票履歴を一緒に読んだ時だけ付く */
+  votes?: {
+    source: "matrix" | "history";
+    participants: ParticipantVotes;
+    matchedComments: number;
+    groups: number;
+    /** 投票履歴の最新票が参加者別投票と一致せず、履歴を使わなかった */
+    historyMismatch: boolean;
+  };
 };
+
+const REQUIRED_COLUMNS = ["comment-id", "comment-body", "moderated", "agrees", "disagrees"];
+const VOTE_COLUMNS = [
+  ["agrees", voteColumn("agree")],
+  ["disagrees", voteColumn("disagree")],
+] as const;
 
 function hasColumns(rows: CsvData[], columns: string[]): boolean {
   return columns.every((column) => Object.hasOwn(rows[0], column));
+}
+
+async function parseComments(file: File): Promise<{ imported: PolisImport; ids: Set<string> }> {
+  const rows = await parseCsv(file);
+  if (!hasColumns(rows, REQUIRED_COLUMNS)) {
+    throw new Error("Polisの comments.csv を選んでください。");
+  }
+
+  const comments: CsvData[] = [];
+  const ids = new Set<string>();
+  let excluded = 0;
+  let blank = 0;
+  for (const row of rows) {
+    const id = row["comment-id"]?.trim();
+    if (!id || !/^\d+$/.test(id) || ids.has(id)) {
+      throw new Error("comments.csv のコメントIDは重複のない整数である必要があります。");
+    }
+    ids.add(id);
+
+    const moderation = row.moderated?.trim();
+    if (moderation === "-1") {
+      excluded++;
+      continue;
+    }
+    if (moderation !== "0" && moderation !== "1") {
+      throw new Error("comments.csv の moderated に -1、0、1 以外の値があります。");
+    }
+
+    const body = row["comment-body"] ?? "";
+    if (!body.trim()) {
+      blank++;
+      continue;
+    }
+
+    const comment: CsvData = { id, comment: body };
+    for (const [column, label] of VOTE_COLUMNS) {
+      const count = row[column]?.trim();
+      if (!count) continue;
+      if (!/^\d+$/.test(count)) throw new Error("comments.csv に不正な投票数があります。");
+      comment[label] = count;
+    }
+    comments.push(comment);
+  }
+
+  const attributeColumns = VOTE_COLUMNS.map(([, label]) => label).filter((label) =>
+    comments.some((comment) => comment[label] !== undefined),
+  );
+  return { imported: { comments, excluded, blank, attributeColumns }, ids };
+}
+
+/** Polis の comments.csv から、除外済みと本文が空欄の行を外す */
+export async function readPolisComments(file: File): Promise<PolisImport> {
+  return (await parseComments(file)).imported;
 }
 
 function voteFromExport(value: string | null | undefined): Vote {
@@ -139,90 +204,34 @@ function coversBallots(
 }
 
 function voteColumn(vote: Vote, group?: string): string {
-  return `Polis ${voteLabels[vote]}票（${group === undefined ? "全体" : `グループ ${group}`}）`;
+  return `Polis ${voteLabels[vote]}票${group === undefined ? "" : `（グループ ${group}）`}`;
 }
 
+/** comments.csv に参加者別投票・投票履歴を合わせる。票数の属性は、個別の票から数え直した値に置き換える */
 export async function readPolisExport(
   commentsFile: File,
   matrixFile: File | null,
   historyFile: File | null = null,
 ): Promise<PolisImport> {
-  const rows = await parseCsv(commentsFile);
-  if (!hasColumns(rows, ["comment-id", "comment-body", "moderated", "agrees", "disagrees"])) {
-    throw new Error("Polisの comments.csv を選んでください。");
-  }
-
-  const comments: CsvData[] = [];
-  const ids = new Set<string>();
-  let excluded = 0;
-  let blank = 0;
-  for (const row of rows) {
-    const id = row["comment-id"]?.trim();
-    const moderation = row.moderated?.trim();
-    if (!id || !/^\d+$/.test(id) || ids.has(id)) {
-      throw new Error("comments.csv のコメントIDは重複のない整数である必要があります。");
-    }
-    ids.add(id);
-    if (moderation === "-1") {
-      excluded++;
-      continue;
-    }
-    if (moderation !== "0" && moderation !== "1") {
-      throw new Error("comments.csv の moderated に -1、0、1 以外の値があります。");
-    }
-    const body = row["comment-body"] ?? "";
-    if (!body.trim()) {
-      blank++;
-      continue;
-    }
-    comments.push({ id, comment: body });
-  }
-
-  const result: PolisImport = {
-    comments,
-    excluded,
-    blank,
-    attributeColumns: [],
-    voteSource: "comments",
-    matchedComments: 0,
-    groups: 0,
-  };
-  if (!matrixFile && !historyFile) {
-    const activeComments = new Map(comments.map((comment) => [comment.id, comment]));
-    for (const row of rows) {
-      const comment = activeComments.get(row["comment-id"]?.trim() ?? "");
-      if (!comment) continue;
-      for (const [vote, column] of [
-        ["agree", "agrees"],
-        ["disagree", "disagrees"],
-      ] as const) {
-        const count = row[column]?.trim() ?? "";
-        if (count && !/^\d+$/.test(count)) throw new Error("comments.csv に不正な投票数があります。");
-        if (count) comment[voteColumn(vote)] = count;
-      }
-    }
-    result.attributeColumns = [voteColumn("agree"), voteColumn("disagree")].filter((column) =>
-      comments.some((comment) => comment[column] !== undefined),
-    );
-    return result;
-  }
+  const { imported, ids } = await parseComments(commentsFile);
+  if (!matrixFile && !historyFile) return imported;
 
   let matrix: ReturnType<typeof matrixVotes> | undefined;
   if (matrixFile) {
-    const votes = await parseCsv(matrixFile);
-    if (!hasColumns(votes, ["participant", "group-id"])) {
+    const rows = await parseCsv(matrixFile);
+    if (!hasColumns(rows, ["participant", "group-id"])) {
       throw new Error("参加者別投票には Polis の participants-votes.csv を選んでください。");
     }
-    matrix = matrixVotes(votes, ids);
+    matrix = matrixVotes(rows, ids);
   }
 
   let history: ReturnType<typeof historyVotes> | undefined;
   if (historyFile) {
-    const votes = await parseCsv(historyFile);
-    if (!hasColumns(votes, ["voter-id", "comment-id", "timestamp", "vote"])) {
+    const rows = await parseCsv(historyFile);
+    if (!hasColumns(rows, ["voter-id", "comment-id", "timestamp", "vote"])) {
       throw new Error("投票履歴には Polis の votes.csv を選んでください。");
     }
-    history = historyVotes(votes, ids);
+    history = historyVotes(rows, ids);
   }
 
   const source = matrix ?? history;
@@ -232,36 +241,45 @@ export async function readPolisExport(
   if (matrix && history && ![...history.ballots.keys()].some((voter) => matrix.ballots.has(voter))) {
     throw new Error("参加者別投票と履歴を照合できません。同じ会話のCSVを選んでください。");
   }
-  if (matrix && history) {
-    const activeIds = new Set(comments.map((comment) => comment.id));
-    if (
-      !coversBallots(matrix.ballots, history.ballots, activeIds) ||
-      !coversBallots(history.ballots, matrix.ballots, activeIds)
-    ) {
-      result.historyMismatch = true;
-    }
-  }
-  result.voteSource = matrix ? "matrix" : "history";
-  result.participantVotes = {
-    ballots: source.ballots,
-    groups: matrix?.groups ?? new Map(),
-    events: result.historyMismatch ? [] : (history?.events ?? []),
-  };
-  const totals = source.totals;
-  const byGroup = matrix?.byGroup ?? new Map();
+  const activeIds = new Set(imported.comments.map((comment) => comment.id));
+  const historyMismatch = Boolean(
+    matrix &&
+      history &&
+      (!coversBallots(matrix.ballots, history.ballots, activeIds) ||
+        !coversBallots(history.ballots, matrix.ballots, activeIds)),
+  );
 
-  const scopes = [[undefined, totals] as const, ...byGroup];
+  const { totals } = source;
+  const byGroup = matrix?.byGroup ?? new Map<string, CommentVotes>();
+  const matchedComments = imported.comments.filter((comment) => totals.has(comment.id)).length;
   const choices = ["agree", "disagree", "pass"] as const;
-  result.matchedComments = comments.filter((comment) => totals.has(comment.id)).length;
-  result.groups = byGroup.size;
-  if (result.matchedComments === 0) return result;
-  for (const [group, groupTotals] of scopes) {
-    result.attributeColumns.push(...choices.map((vote) => voteColumn(vote, group)));
-    for (const comment of comments) {
-      if (!totals.has(comment.id)) continue;
-      const tally = groupTotals.get(comment.id);
-      for (const vote of choices) comment[voteColumn(vote, group)] = String(tally?.[vote] ?? 0);
+  const scopes: Array<readonly [string | undefined, CommentVotes]> = [[undefined, totals], ...byGroup];
+  // 照合できないコメントに comments.csv の票数が残ると、数え方の違う値が同じ属性に混ざる
+  const comments = imported.comments.map(({ id, comment: body }) => {
+    const comment: CsvData = { id, comment: body };
+    if (!id || !totals.has(id)) return comment;
+    for (const [group, tallies] of scopes) {
+      for (const vote of choices) comment[voteColumn(vote, group)] = String(tallies.get(id)?.[vote] ?? 0);
     }
-  }
-  return result;
+    return comment;
+  });
+
+  return {
+    ...imported,
+    comments,
+    attributeColumns: matchedComments
+      ? scopes.flatMap(([group]) => choices.map((vote) => voteColumn(vote, group)))
+      : [],
+    votes: {
+      source: matrix ? "matrix" : "history",
+      participants: {
+        ballots: source.ballots,
+        groups: matrix?.groups ?? new Map(),
+        events: historyMismatch ? [] : (history?.events ?? []),
+      },
+      matchedComments,
+      groups: byGroup.size,
+      historyMismatch,
+    },
+  };
 }

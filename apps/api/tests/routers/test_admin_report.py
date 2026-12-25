@@ -168,7 +168,9 @@ class TestVerifyApiKey:
             mock_request.assert_called_once()
             _, kwargs = mock_request.call_args
             assert kwargs["provider"] == "openai"
-            assert kwargs["model"] == "gpt-4o-mini"
+            assert kwargs["model"] == "gpt-5.6-luna"
+            # Flex は最長 900 秒待つので、接続確認は標準処理で送る
+            assert kwargs["allow_flex"] is False
 
     @pytest.mark.parametrize("provider", ["azure", "openrouter", "local"])
     def test_verify_selected_provider_settings(self, client, provider):
@@ -795,6 +797,55 @@ class TestDuplicateReport:
         assert not (new_output / "hierarchical_overview.txt").exists()
         assert not (new_output / "hierarchical_result.json").exists()
         assert (new_output / "args.csv").exists()
+
+    # 複製の入口は、複製元の状態が ready と error のどちらでも受け付ける（duplicate_report_endpoint）
+    @pytest.mark.parametrize("source_status", [ReportStatus.READY, ReportStatus.ERROR])
+    @pytest.mark.parametrize(
+        ("source_visibility", "expected"),
+        [
+            (ReportVisibility.PRIVATE, ReportVisibility.PRIVATE),
+            (ReportVisibility.UNLISTED, ReportVisibility.UNLISTED),
+            (ReportVisibility.PUBLIC, ReportVisibility.UNLISTED),
+        ],
+    )
+    def test_duplicated_report_visibility_does_not_exceed_source(
+        self, client, tmp_path, source_status, source_visibility, expected
+    ):
+        """再利用で作った複製は限定公開（unlisted）で作るが、複製元が非公開（private）なら非公開で作る。
+
+        複製の公開範囲を複製元より広くしない。複製元の状態（ready・error）によらない。
+        """
+        source_slug = "source-slug"
+        env = self._setup_duplicate_env(tmp_path, source_slug)
+        env["status_file"].write_text(
+            json.dumps(
+                {
+                    source_slug: {
+                        "slug": source_slug,
+                        "status": source_status.value,
+                        "title": "t",
+                        "description": "d",
+                        "visibility": source_visibility.value,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        with ExitStack() as stack:
+            for cm in self._patch_settings(env):
+                stack.enter_context(cm)
+            stack.enter_context(patch("src.services.report_duplicate.launch_report_generation_from_config"))
+            response = client.post(
+                f"/admin/reports/{source_slug}/duplicate",
+                json={"reuse": {"enabled": True}},
+                headers={"x-api-key": "test-api-key"},
+            )
+            assert response.status_code == 200
+            new_slug = response.json()["report"]["slug"]
+            copied = next(r for r in report_status.load_status_as_reports() if r.slug == new_slug)
+
+        assert copied.visibility == expected
 
 
 @pytest.mark.parametrize("error_kind", ["bad_request", "not_found", "connection", "runtime"])

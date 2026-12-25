@@ -1,0 +1,12 @@
+# Gitleaks（.github/workflows/secret-scan.yml）で、秘密の値ではないと確かめた検出を除く一覧。
+# 1 行に 1 件、Gitleaks のレポートの Fingerprint（<コミット>:<ファイル>:<ルール>:<行>）を書く。
+# 本物のキーを見つけたときは、ここに足さず、先に発行元でキーを無効にして作り直すこと。
+#
+# テストで、キーが書き出されないことを確かめるための目印の値
+d5398f04bddcf1585ac5c01d36cbc565d005f82e:packages/analysis-core/tests/test_llm_failure_reporting.py:gcp-api-key:40
+d5398f04bddcf1585ac5c01d36cbc565d005f82e:packages/analysis-core/tests/test_llm_failure_reporting.py:generic-api-key:329
+d5398f04bddcf1585ac5c01d36cbc565d005f82e:packages/analysis-core/tests/test_llm_failure_reporting.py:generic-api-key:330
+edadfbaf3404b3bc75eda64f08a4b7724cdd6485:apps/api/tests/plugins/test_youtube.py:generic-api-key:269
+# E2E テストと、テスト計画の文書に書いたダミーのキー
+36d97a0de919515817754c9781ef5cd386f283a6:test/e2e/tests/admin/connection-errors.spec.ts:generic-api-key:28
+cf7dd466fe6e380fab59b4e0b39592ad5ad7c1ef:test-plan-admin-interface.md:generic-api-key:578

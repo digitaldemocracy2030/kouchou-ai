@@ -25,18 +25,28 @@ def test_verified_openai_models_are_selectable_with_evidence(client):
         response = client.get("/admin/models?provider=openai")
         assert response.status_code == 200
         rows = {row["value"]: row for row in response.json()}
-        for model in ("gpt-4o-mini", "gpt-4o", "gpt-5.6-terra", "gpt-5.6-luna"):
+        for model in ("gpt-5.6-terra", "gpt-5.6-luna"):
             assert rows[model]["verified"] is True
             assert rows[model]["available"] is True
             assert rows[model]["deprecated"] is False
             assert rows[model]["verification_source"] == (
                 "https://github.com/digitaldemocracy2030/kouchou-ai/issues/912#issuecomment-6381103311"
             )
-        assert rows["o3-mini"]["available"] is False
-        assert rows["o3-mini"]["deprecated"] is True
+        # 提供終了のモデルは、保存済みの設定で再選択を案内できるように行を残す
+        for model in ("gpt-4o-mini", "gpt-4o", "o3-mini"):
+            assert rows[model]["available"] is False
+            assert rows[model]["deprecated"] is True
         assert rows["o3-mini"]["verified"] is False
     finally:
         client.app.dependency_overrides.pop(verify_admin_api_key, None)
+
+
+def test_first_selectable_openai_model_is_the_default():
+    """管理画面は先頭の選択可能なモデルを初期値にするので、既定のモデルと揃える。"""
+    from analysis_core.config import DEFAULT_CHAT_MODEL
+
+    first = next(row for row in models_for_provider("openai", "chat") if row["available"])
+    assert first["value"] == DEFAULT_CHAT_MODEL
 
 
 def test_requested_gemini_models_are_selectable_but_unverified(monkeypatch):
@@ -293,3 +303,86 @@ async def test_openrouter_labels_use_model_name(monkeypatch):
         {"value": "anthropic/claude-3.5-haiku", "label": "Anthropic: Claude 3.5 Haiku"},
         {"value": "example/no-name", "label": "example/no-name"},
     ]
+
+
+def test_gemini_model_discovery_keeps_server_key_out_of_url_and_logs(client, monkeypatch, caplog):
+    """モデル一覧の取得で、GEMINI_API_KEY をヘッダー（x-goog-api-key）で送り、URL とログに載せない。"""
+    import logging
+
+    import httpx
+
+    from src.routers.admin_report import verify_admin_api_key
+
+    # 本物の鍵と同じ形（AIzaSy で始まる 39 文字）の作り物。鍵の検出に引っかからないよう分けて書く
+    key = "AIza" + "Sy" + "Fake_Test_Key_Not_Real_0123456789"
+    monkeypatch.setenv("GEMINI_API_KEY", key)
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {"name": "models/gemini-x", "displayName": "X", "supportedGenerationMethods": ["generateContent"]}
+                ]
+            },
+        )
+
+    real_async_client = httpx.AsyncClient
+
+    def mocked_async_client(*args, **kwargs):
+        return real_async_client(*args, transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr("src.services.llm_models.httpx.AsyncClient", mocked_async_client)
+    client.app.dependency_overrides[verify_admin_api_key] = lambda: "test"
+    try:
+        # DEBUG を有効にした運用も含め、どのレベルのログにも鍵を出さない
+        with caplog.at_level(logging.DEBUG):
+            response = client.get("/admin/models?provider=gemini")
+    finally:
+        client.app.dependency_overrides.pop(verify_admin_api_key, None)
+
+    assert response.status_code == 200
+    assert any(row["value"] == "gemini-x" for row in response.json())
+    assert len(sent) == 1
+    assert key not in str(sent[0].url)
+    assert sent[0].headers.get("x-goog-api-key") == key
+    assert all(key not in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.parametrize("suffix", [" ", "\n", "\r\n", "\t"])
+def test_gemini_model_discovery_does_not_send_or_log_malformed_key(client, monkeypatch, caplog, suffix):
+    """前後に空白や改行が付いた GEMINI_API_KEY は送らず、ログにも出さない（httpx の例外の文面に値が入るため）。"""
+    import logging
+
+    import httpx
+
+    from src.routers.admin_report import verify_admin_api_key
+
+    key = "AIza" + "Sy" + "Fake_Test_Key_Not_Real_0123456789"
+    monkeypatch.setenv("GEMINI_API_KEY", key + suffix)
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json={"models": []})
+
+    real_async_client = httpx.AsyncClient
+
+    def mocked_async_client(*args, **kwargs):
+        return real_async_client(*args, transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr("src.services.llm_models.httpx.AsyncClient", mocked_async_client)
+    client.app.dependency_overrides[verify_admin_api_key] = lambda: "test"
+    try:
+        with caplog.at_level(logging.DEBUG):
+            response = client.get("/admin/models?provider=gemini")
+    finally:
+        client.app.dependency_overrides.pop(verify_admin_api_key, None)
+
+    # 取得できなくても、サーバーの一覧に戻ってモデルは選べる
+    assert response.status_code == 200
+    assert response.json()
+    assert sent == []
+    assert all(key not in record.getMessage() for record in caplog.records)

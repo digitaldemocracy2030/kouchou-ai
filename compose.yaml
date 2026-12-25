@@ -88,7 +88,7 @@ services:
       - API_BASEPATH=http://api:8000
 
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.23@sha256:fd07cd63f1f4bd2243d7d85d1b1b0ab89404ce29f21ad87128bf5e75426c93d8
     ports:
       # ホスト側のポート。ホストで別の Ollama が 11434 を使っている場合は .env の OLLAMA_HOST_PORT で変える
       # （アプリはコンテナ間通信の ollama:11434 で接続するため、この値を変えてもアプリ側の設定は不要）

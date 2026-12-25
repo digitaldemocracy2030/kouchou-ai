@@ -9,8 +9,8 @@
     "report": "playwright show-report"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
-    "@types/node": "^20.11.30",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12",
     "typescript": "^5.4.2"
   }
 }

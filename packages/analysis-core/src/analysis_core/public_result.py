@@ -20,6 +20,7 @@ from typing import Any
 
 from analysis_core.core import utils as _utils
 from analysis_core.opinion_sources import comment_source_fields, read_comment_ids
+from analysis_core.source_url import safe_source_url
 
 PUBLIC_RESULT_FILENAME = "public_result.json"
 RESULT_FILENAME = "hierarchical_result.json"
@@ -73,6 +74,9 @@ CONFIG_STEP_KEYS: dict[str, tuple[str, ...]] = {
 # 翻訳のうち表示に使わない生成メタ情報（モデル名など）は入れない
 TRANSLATION_DROP_KEYS = ("meta",)
 
+# 結果を書いたプログラムの名前・版と、書いた時刻（集計の generator_info が書く）
+GENERATOR_KEYS = ("name", "version", "generated_at")
+
 
 def _pick(obj: Any, keys: tuple[str, ...]) -> dict[str, Any]:
     """dict から keys にあるものだけを（順序を保って）写す。dict でなければ空。"""
@@ -92,6 +96,12 @@ def _public_config_view(config: Any) -> dict[str, Any]:
         if isinstance(config.get(step), dict):
             view[step] = _pick(config[step], keys)
     return view
+
+
+def _public_generator(generator: Any) -> dict[str, str]:
+    if not isinstance(generator, dict):
+        return {}
+    return {key: generator[key] for key in GENERATOR_KEYS if isinstance(generator.get(key), str)}
 
 
 def _public_comments(comments: Any, linked_ids: set[str]) -> dict[str, dict[str, str]]:
@@ -194,7 +204,11 @@ def build_public_result(result: dict[str, Any]) -> dict[str, Any]:
     for arg in result.get("arguments") or []:
         if isinstance(arg, dict):
             ids = read_comment_ids(arg)
-            arguments.append({**_pick(arg, ARGUMENT_KEYS), **comment_source_fields(ids)})
+            public_arg = _pick(arg, ARGUMENT_KEYS)
+            if "url" in public_arg:
+                # 公開する出典 URL は、report.html の出典リンクと同じく、ホスト名のある http(s) だけにする
+                public_arg["url"] = safe_source_url(public_arg["url"])
+            arguments.append({**public_arg, **comment_source_fields(ids)})
             linked_ids.update(ids)
     config = _public_config_view(result.get("config"))
     allow_bodies = config.get("enable_original_comments") is True
@@ -212,6 +226,9 @@ def build_public_result(result: dict[str, Any]) -> dict[str, Any]:
     }
     if isinstance(result.get("comment_num"), int):
         public["comment_num"] = result["comment_num"]
+    generator = _public_generator(result.get("generator"))
+    if generator:
+        public["generator"] = generator
     opposition_axes = _public_opposition_axes(result.get("opposition_axes"), public["clusters"], public["arguments"])
     if opposition_axes:
         public["opposition_axes"] = opposition_axes

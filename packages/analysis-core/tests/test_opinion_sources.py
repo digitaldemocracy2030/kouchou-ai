@@ -38,6 +38,8 @@ def test_aggregation_and_public_writer_keep_every_source(publish):
         ({"comment_id": 7}, {"comment_id": "7"}),
         ({"comment_id": 185001345000000001}, {"comment_id": "185001345000000001"}),
         ({"comment_id": 7.0}, {"comment_id": "7"}),
+        # 倍精度で正確に表せる最大の整数までは受け付ける
+        ({"comment_id": 9007199254740991.0}, {"comment_id": "9007199254740991"}),
         ({"comment_id": "001"}, {"comment_id": "001"}),
         (
             {"comment_id": "unused", "comment_ids": ["001", "1", "001"]},
@@ -52,7 +54,9 @@ def test_public_writer_accepts_legacy_references_without_bodies(source, expected
     assert public["comments"] == {}
 
 
-@pytest.mark.parametrize("source", [{"comment_id": 2.5}, {"comment_id": True}, {"comment_ids": [123]}])
+@pytest.mark.parametrize(
+    "source", [{"comment_id": 2.5}, {"comment_id": 9007199254740992.0}, {"comment_id": True}, {"comment_ids": [123]}]
+)
 def test_public_writer_rejects_ambiguous_ids(source):
     with pytest.raises(ValueError, match="comment_id"):
         build_public_result({"arguments": [{"arg_id": "X", **source}]})

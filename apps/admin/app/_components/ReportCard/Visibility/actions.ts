@@ -1,5 +1,6 @@
 "use server";
 
+import { getAdminApiKey } from "@/app/utils/adminApiKey";
 import type { ReportVisibility } from "@/type";
 import { getApiBaseUrl } from "../../../utils/api";
 
@@ -19,7 +20,7 @@ export async function updateReportVisibility(slug: string, visibility: ReportVis
     const response = await fetch(`${getApiBaseUrl()}/admin/reports/${encodedSlug}/visibility`, {
       method: "PATCH",
       headers: {
-        "x-api-key": process.env.NEXT_PUBLIC_ADMIN_API_KEY || "",
+        "x-api-key": getAdminApiKey(),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ visibility }),

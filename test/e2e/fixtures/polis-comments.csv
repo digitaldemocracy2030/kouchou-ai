@@ -1,0 +1,5 @@
+timestamp,datetime,comment-id,author-id,agrees,disagrees,moderated,comment-body
+1503491937484,Wed Aug 23 05:38:57 PDT 2017,1,10,37,6,1,"公園にベンチを増やしてほしい。
+日陰も必要です。"
+1503491937485,Wed Aug 23 05:39:57 PDT 2017,2,11,3,8,0,夜間のバスを増やしてほしい
+1503491937486,Wed Aug 23 05:40:57 PDT 2017,3,12,0,2,-1,除外済みのコメント

@@ -69,7 +69,7 @@ test.describe("管理画面 - レポート作成フロー", () => {
       // 費用の目安（#79）: ダミーサーバーはカタログの単価を返すので、3 件なら 100 円未満の帯と内訳が出る
       await expect(dialog.getByText("費用：100円未満の見込み")).toBeVisible();
       await expect(
-        dialog.getByText("内訳 チャット：$0.01未満（gpt-4o-mini）／埋め込み：$0.01未満（text-embedding-3-small）"),
+        dialog.getByText("内訳 チャット：$0.01未満（gpt-5.6-luna）／埋め込み：$0.01未満（text-embedding-3-small）"),
       ).toBeVisible();
       await expect(dialog.getByText(/実際の料金を保証するものではありません/)).toBeVisible();
       await test
@@ -82,6 +82,29 @@ test.describe("管理画面 - レポート作成フロー", () => {
       await expect(page.getByLabel("タイトル（省略可）", { exact: true })).toHaveValue("確認テスト");
       await page.getByRole("button", { name: "作成前の確認へ" }).click();
       await expect(dialog.getByText("未確認", { exact: true })).toBeVisible();
+    });
+  }
+
+  for (const width of [1280, 375]) {
+    test(`Polisのcomments.csvを読み込み、除外済みを外して確認画面へ進める（${width}px）`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await page.getByRole("tab", { name: "Polis" }).click();
+      await page
+        .getByLabel("コメント（comments.csv）")
+        .setInputFiles(path.resolve(__dirname, "../../fixtures/polis-comments.csv"));
+      await expect(page.getByText("分析対象 2 件／Polisで除外済み 1 件／本文が空欄 0 件")).toBeVisible();
+      await expect(page.getByRole("checkbox", { name: "Polis 賛成票" })).not.toBeChecked();
+      await page.getByRole("checkbox", { name: "Polis 賛成票" }).check();
+      await test
+        .info()
+        .attach("Polisの読み込み", {
+          body: await page.screenshot({ animations: "disabled" }),
+          contentType: "image/png",
+        });
+      await page.getByRole("button", { name: "作成前の確認へ" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText("入力元：Polis")).toBeVisible();
+      await expect(dialog.getByText("コメント件数：2件（非空：2件）")).toBeVisible();
     });
   }
 

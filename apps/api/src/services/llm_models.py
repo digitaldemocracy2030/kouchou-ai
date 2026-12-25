@@ -3,6 +3,7 @@ LLMモデルリスト取得サービス
 """
 
 import os
+import re
 
 import httpx
 from openai import OpenAI
@@ -11,6 +12,9 @@ from src.services.model_catalog import enrich_models, models_for_provider
 from src.utils.logger import setup_logger
 
 slogger = setup_logger()
+
+# API キーとしてヘッダーに載せてよい値（空白を含まない、表示できる ASCII 文字だけ）
+_HEADER_SAFE_API_KEY = re.compile(r"[\x21-\x7e]+")
 
 
 async def get_openai_models() -> list[dict]:
@@ -26,12 +30,18 @@ async def get_gemini_models() -> list[dict]:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         return models_for_provider("gemini")
+    # 前後の空白や改行が付いた鍵は送らない。httpx（h11）はヘッダーに載せられない値を拒む例外の文面に
+    # 値そのものを含めるので、送ろうとすると下の except でログに鍵が出てしまう。文面には値を含めない
+    if not _HEADER_SAFE_API_KEY.fullmatch(api_key):
+        slogger.error("GEMINI_API_KEY contains whitespace or control characters; not sending it")
+        raise ValueError("GEMINI_API_KEY is not a valid header value")
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
+            # API キーは URL に載せずヘッダーで送る（URL は HTTP クライアントやプロキシのログに残りやすい）
             response = await client.get(
                 "https://generativelanguage.googleapis.com/v1/models",
-                params={"key": api_key},
+                headers={"x-goog-api-key": api_key},
             )
 
             if response.status_code != 200:

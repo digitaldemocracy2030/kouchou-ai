@@ -61,9 +61,9 @@ export function useModelCatalog(provider: string, address?: string, enabled = tr
         try {
           const params = new URLSearchParams({ provider });
           if (provider === "local" && address) params.set("address", address.trim());
-          const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASEPATH}/admin/models?${params}`, {
+          // 管理キーをブラウザに渡さないよう、admin の Route Handler を経由する（#547）
+          const response = await fetch(`/api/admin/models?${params}`, {
             method: "GET",
-            headers: { "x-api-key": process.env.NEXT_PUBLIC_ADMIN_API_KEY || "", "Content-Type": "application/json" },
             signal: controller.signal,
           });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);

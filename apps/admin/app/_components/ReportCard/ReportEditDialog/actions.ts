@@ -1,5 +1,6 @@
 "use server";
 
+import { getAdminApiKey } from "@/app/utils/adminApiKey";
 import { getApiBaseUrl } from "@/app/utils/api";
 
 export async function updateReportConfig(reportSlug: string, formData: FormData) {
@@ -11,7 +12,7 @@ export async function updateReportConfig(reportSlug: string, formData: FormData)
     const response = await fetch(`${getApiBaseUrl()}/admin/reports/${encodedReportSlug}/config`, {
       method: "PATCH",
       headers: {
-        "x-api-key": process.env.NEXT_PUBLIC_ADMIN_API_KEY || "",
+        "x-api-key": getAdminApiKey(),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({

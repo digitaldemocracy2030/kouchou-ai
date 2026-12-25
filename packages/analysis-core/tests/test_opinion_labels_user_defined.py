@@ -62,6 +62,9 @@ class TestResolveLabelSpec:
             ([{"id": "x", "name": "n", "includes": "  "}], "includes"),
             ([{"id": "x", "name": "n", "includes": "i", "description": "d"}], "使えない項目"),
             ([{"id": "x", "name": 1, "includes": "i"}], "文字列"),
+            ([{"id": "x", "name": "n", "includes": "i", "excludes": ["e"]}], "excludes は文字列"),
+            # 何番目の指定が誤りかを伝える
+            (["policy_proposal", {"id": "x", "name": "n"}], r"labels\[1\]"),
             ([3], "オブジェクト"),
             (["安全"], "使えません"),
             (["1st"], "使えません"),
@@ -160,8 +163,11 @@ class TestStepWithUserDefinedLabels:
 
         summary = json.loads((out / "opinion_classification_summary.json").read_text(encoding="utf-8"))
         assert summary["labels"]["safety_concern"] == {"count": 1, "ratio": 0.5}
-        assert [d["id"] for d in summary["label_definitions"]] == ["safety_concern", "problem"]
-        assert summary["label_definitions"][0]["includes"] == SAFETY["includes"]
+        assert summary["label_ids"] == ["safety_concern", "problem"]
+        assert summary["label_definitions"] == [
+            SAFETY,
+            {"id": "problem", "name": "業務の課題", "includes": "困っていること", "excludes": ""},
+        ]
 
     def test_invalid_labels_stop_before_any_request(self, tmp_path, monkeypatch):
         out = tmp_path / "report"

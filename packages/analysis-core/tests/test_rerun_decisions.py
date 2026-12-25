@@ -264,6 +264,22 @@ class TestOptInStepToggles:
 
         assert plan["hierarchical_aggregation"]["run"] is legacy_step_used
 
+    @pytest.mark.parametrize("step", OPT_IN_STEPS)
+    def test_old_record_of_any_opt_in_step_reruns_aggregation(self, tmp_path, step):
+        """有効かどうかを記録していない古い実行記録でも、どの任意工程でも、使っていれば集計をやり直す。"""
+        specs = load_specs(HIERARCHICAL_SPECS)
+        config = _initialized_config(tmp_path)
+        previous = _completed_status(config, specs)
+        aggregation = next(job for job in previous["completed_jobs"] if job["step"] == "hierarchical_aggregation")
+        del aggregation["global_params"]
+        previous["completed_jobs"] = [job for job in previous["completed_jobs"] if job["step"] not in OPT_IN_STEPS]
+        previous["previously_completed_jobs"].append(
+            {"step": step, "params": {"model": "m"}, "completed": aggregation["completed"]}
+        )
+        _touch_artifacts(tmp_path, config, specs)
+
+        assert _plan_with_previous(tmp_path, config, previous, specs)["hierarchical_aggregation"]["run"] is True
+
 
 class TestStaleDownstreamAfterFailure:
     """#7: a downstream step older than its upstream must re-run even if params are unchanged."""
@@ -428,7 +444,7 @@ class TestDryRunWithReuseFrom:
                             "step": "extraction",
                             "params": {
                                 "limit": 1000,
-                                "model": "gpt-4o-mini",
+                                "model": "gpt-5.6-luna",
                                 "prompt": get_default_prompt("extraction"),
                             },
                         }

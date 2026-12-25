@@ -12,12 +12,15 @@ on:
       - 'apps/public-viewer/**/*.js'
       - 'apps/public-viewer/**/*.jsx'
       - 'apps/public-viewer/**/*.mjs'
+      - 'apps/shared/**'
       - 'apps/public-viewer/package.json'
       - 'apps/public-viewer/jest.config.js'
       - 'apps/public-viewer/components/dev/*.json'
       - 'test/e2e/tests/viewer-states/**'
       - 'test/e2e/playwright.viewer-states.config.ts'
       - '.github/workflows/client-jest.yml'
+      # app/api/revalidate/__tests__/deployEnv.test.ts が読む
+      - 'Makefile'
   pull_request:
     branches: [ main ]
     paths:
@@ -29,29 +32,32 @@ on:
       - 'apps/public-viewer/**/*.js'
       - 'apps/public-viewer/**/*.jsx'
       - 'apps/public-viewer/**/*.mjs'
+      - 'apps/shared/**'
       - 'apps/public-viewer/package.json'
       - 'apps/public-viewer/jest.config.js'
       - 'apps/public-viewer/components/dev/*.json'
       - 'test/e2e/tests/viewer-states/**'
       - 'test/e2e/playwright.viewer-states.config.ts'
       - '.github/workflows/client-jest.yml'
+      # app/api/revalidate/__tests__/deployEnv.test.ts が読む
+      - 'Makefile'
 
 jobs:
   test:
     runs-on: ubuntu-26.04
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Set up pnpm
-      uses: pnpm/action-setup@v4
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       with:
         version: 9.15.4
 
     - name: Set up Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: '22'
+        node-version: '26'
         cache: 'pnpm'
         cache-dependency-path: ./pnpm-lock.yaml
 

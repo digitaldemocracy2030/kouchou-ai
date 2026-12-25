@@ -1,7 +1,8 @@
-FROM node:22-alpine AS builder
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS builder
 
 WORKDIR /repo
-RUN corepack enable
+# Node.js 25 以降は corepack を同梱しないので、package.json の packageManager と同じ版の pnpm を npm で入れる
+RUN npm install -g --ignore-scripts pnpm@9.15.4
 
 ARG NEXT_PUBLIC_CLIENT_BASEPATH
 ARG NEXT_PUBLIC_ADMIN_API_KEY
@@ -41,7 +42,7 @@ RUN node_modules/.bin/tsc --project packages/report-schema/tsconfig.json
 RUN pnpm --filter @kouchou-ai/admin build
 
 # 本番環境用イメージ
-FROM node:22-alpine AS runner
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS runner
 
 WORKDIR /repo
 

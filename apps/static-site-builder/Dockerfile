@@ -1,7 +1,8 @@
-FROM node:22-alpine AS builder
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS builder
 
 WORKDIR /repo
-RUN corepack enable
+# Node.js 25 以降は corepack を同梱しないので、package.json の packageManager と同じ版の pnpm を npm で入れる
+RUN npm install -g --ignore-scripts pnpm@9.15.4
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/report-schema/package.json packages/report-schema/
@@ -17,10 +18,11 @@ COPY apps/public-viewer apps/public-viewer
 RUN node_modules/.bin/tsc --project packages/report-schema/tsconfig.json
 RUN node_modules/.bin/tsc --project apps/static-site-builder/tsconfig.json
 
-FROM node:22-alpine AS runner
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS runner
 
 WORKDIR /repo
-RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
+# Node.js 25 以降は corepack を同梱しないので、package.json の packageManager と同じ版の pnpm を npm で入れる
+RUN npm install -g --ignore-scripts pnpm@9.15.4
 ARG NEXT_PUBLIC_API_BASEPATH
 ARG NEXT_PUBLIC_PUBLIC_API_KEY
 ARG NEXT_PUBLIC_SITE_URL

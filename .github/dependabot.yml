@@ -1,0 +1,42 @@
+# Dependabot の版の更新（version updates）の設定。
+#
+# cooldown: 公開から 3 日たった版だけを対象にする。
+#   乗っ取られたアカウントから悪意ある版が公開されても、多くは数時間〜数日で
+#   見つかって取り下げられるため、その間に取り込まないようにする。
+#   脆弱性を直す更新（security updates）には cooldown は効かず、すぐに届く。
+#
+# Python（apps/api・packages/analysis-core）は対象にしていない。
+#   requirements.lock は `uv pip compile` で作っており、Dependabot はこの形式の
+#   lock を更新できないため（pyproject.toml の下限だけが上がり lock とずれる）。
+version: 2
+updates:
+  # pnpm のワークスペース全体（ルートの pnpm-lock.yaml）
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    groups:
+      # minor・patch はまとめて 1 つの PR にする
+      npm-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # 型の定義は、実行環境の Node.js（Dockerfile・CI・engines）より新しくしない。
+      # Node.js を上げるときは、この版も一緒に上げる。
+      - dependency-name: "@types/node"
+        versions: [">=27"]
+
+  # .github/workflows の action
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    groups:
+      github-actions:
+        patterns:
+          - "*"

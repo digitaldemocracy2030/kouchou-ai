@@ -248,6 +248,7 @@ import numpy as np
 - `propertyMap`: 属性マップ（必要な場合のみ）
 - `translations`: 翻訳データ（`kouchou-translate` で後から追加。言語コードごとに `clusters` / `overview` / `question` / `intro` / `arguments` の訳。形は `packages/analysis-core/README.md` を参照）
 - `config`: 実行時設定
+- `generator`: 書いたプログラムと時刻。`name`（`kouchou-ai-analysis-core`）・`version`（analysis-core の版）・`generated_at`（集計が結果を書いた時刻。UTC・タイムゾーン付き）。ラベル編集などで集計をやり直すと更新され、レイアウト生成や翻訳での書き足しでは変わらない。この記録より前に作ったレポートには無い
 
 `arguments` の構造（抜粋）:
 
@@ -291,10 +292,13 @@ import numpy as np
 > 注: **このCSVのみ** `arg_id` / `category_id` のように snake_case に変換されます（他のCSVは基本的に `arg-id` などの kebab-case）。  
 > 元データ（`args.csv`, `hierarchical_clusters.csv`）は kebab-case のままです。
 
+> 注: 表計算ソフトで開いたときに数式として扱われないよう、文字列のカラムで `=` `+` `-` `@` タブ CR 改行と全角の `＝` `＋` `－` `＠` で始まる値は、先頭に `'` を付けて書き出します（OWASP「CSV Injection」の一覧。例: `=HYPERLINK(...)` → `'=HYPERLINK(...)`、`- 駐輪場を増やして` → `'- 駐輪場を増やして`、`@市役所 ご検討を` → `'@市役所 ご検討を`、`-5度の寒さ` → `'-5度の寒さ`、`＝は等号` → `'＝は等号`）。  
+> ただの数（`-1`・`+81`・`-0.5`・`-1.`・`-.5`・`-1e-05`）と、記号だけの値（無回答の `-`・`－`・`+`・`--` など）は式になりえないので、そのまま書き出します（値全体がその形のときだけ。2 行目以降がある値は先頭に `'` を付けます）。
+
 | カラム名 | 説明 |
 |---|---|
 | `comment-id` | 元コメントID |
-| `original-comment` | 元コメント本文 |
+| `original-comment` | 元コメント本文（上の注のとおり、数式の始まりの文字で始まる場合は先頭に `'` が付く） |
 | `arg_id` | 意見ID |
 | `argument` | 意見本文 |
 | `category_id` | level=1クラスタID |

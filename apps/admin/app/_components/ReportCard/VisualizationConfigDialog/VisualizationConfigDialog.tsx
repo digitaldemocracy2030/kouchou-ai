@@ -27,19 +27,29 @@ import {
   createListCollection,
 } from "@chakra-ui/react";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from "react";
+import { REPORT_CHART_IDS, type ReportChartId } from "../../../../../shared/reportCharts";
 import { fetchVisualizationConfig, updateVisualizationConfig } from "./actions";
 
-const AVAILABLE_CHARTS: { id: ChartType; label: string }[] = [
-  { id: "scatterAll", label: "散布図（全体）" },
-  { id: "scatterDensity", label: "散布図（密度）" },
-  { id: "treemap", label: "ツリーマップ" },
-  { id: "hierarchyList", label: "階層リスト" },
-];
+const CHART_LABELS: Record<ReportChartId, string> = {
+  scatterAll: "散布図（全体）",
+  scatterDetail: "散布図（詳細クラスタ）",
+  scatterDensity: "散布図（密度）",
+  treemap: "ツリーマップ",
+  hierarchyList: "階層リスト",
+  opposition: "対立軸ビュー（対立軸データのあるレポートのみ）",
+};
 
+const AVAILABLE_CHARTS: { id: ChartType; label: string }[] = REPORT_CHART_IDS.map((id) => ({
+  id,
+  label: CHART_LABELS[id],
+}));
+
+/** 未保存のレポートの初期値。何も変えずに保存しても、公開ビューアの既定の表示と変わらないようにする。 */
 const DEFAULT_CONFIG: ReportDisplayConfig = {
   version: "1",
-  enabledCharts: ["scatterAll", "scatterDensity", "treemap"],
-  defaultChart: "scatterAll",
+  enabledCharts: [...REPORT_CHART_IDS],
+  // 省くと API が "scatterAll" を補い、狭い画面でリストから開く既定の動作が効かなくなる
+  defaultChart: null,
 };
 
 type VisualizationConfigDialogProps = {
@@ -297,7 +307,7 @@ function Dialog({ config, setConfig, report, isOpen, setIsOpen, isLoading }: Dia
                     <Select.HiddenSelect />
                     <Select.Control>
                       <Select.Trigger>
-                        <Select.ValueText placeholder="デフォルトチャートを選択" />
+                        <Select.ValueText placeholder="指定なし（自動）" />
                       </Select.Trigger>
                       <Select.IndicatorGroup>
                         <Select.Indicator />

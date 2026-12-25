@@ -10,7 +10,7 @@ import { toaster } from "@/components/ui/toaster";
 import { Box, Button, Field, HStack, Heading, Presence, Tabs, Text, VStack, useDisclosure } from "@chakra-ui/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { createReport } from "./api/createReport";
 import { AISettingsSection } from "./components/AISettingsSection";
 import { BasicInfoSection } from "./components/BasicInfoSection";
@@ -19,6 +19,7 @@ import { CreateReportConfirmation, type PreparedReport } from "./components/Crea
 import { CsvFileTab } from "./components/CsvFileTab";
 import { PluginTab } from "./components/PluginTab";
 import { PolisFileTab } from "./components/PolisFileTab";
+import { PromptSourceLoader } from "./components/PromptSourceLoader";
 import { SpreadsheetTab } from "./components/SpreadsheetTab";
 import { WarningSection } from "./components/WarningSection";
 import { useAISettings } from "./hooks/useAISettings";
@@ -42,6 +43,8 @@ export default function Page() {
   const { open, onToggle } = useDisclosure();
   const [loading, setLoading] = useState<boolean>(false);
   const [prepared, setPrepared] = useState<PreparedReport | null>(null);
+  // 既存のレポートからプロンプトを読み込んでいる途中（取得中・上書きの確認待ち）か
+  const [promptLoaderBusy, setPromptLoaderBusy] = useState(false);
   const [polisData, setPolisData] = useState<PolisImport | null>(null);
   const [polisAttributes, setPolisAttributes] = useState<string[]>([]);
   const submitting = useRef(false);
@@ -54,7 +57,17 @@ export default function Page() {
   const [llmGrouping, setLLMGrouping] = useState(DEFAULT_LLM_GROUPING);
   const isGroupingValid = aiSettings.analysisMode !== "llm_grouping" || isValidLLMGrouping(llmGrouping);
   const inputData = useInputData(clusterSettings.setRecommended);
-  const pluginData = usePluginData(clusterSettings.setRecommended);
+  const { getInputType } = inputData;
+  const { setRecommended } = clusterSettings;
+  // 取り込み中に別の入力（Polis など）へ切り替えていたら、クラスタ数をそちらの値のまま残す。
+  // プラグインのタブに戻った時に handleTabValueChange が取り込んだ件数から決め直す
+  const handlePluginDataLoaded = useCallback(
+    (commentCount: number) => {
+      if (getInputType().startsWith("plugin:")) setRecommended(commentCount);
+    },
+    [getInputType, setRecommended],
+  );
+  const pluginData = usePluginData(handlePluginDataLoaded);
   const activePluginId = inputData.inputType.startsWith("plugin:") ? inputData.inputType.replace("plugin:", "") : null;
   const activePluginState = activePluginId ? pluginData.getPluginState(activePluginId) : undefined;
 
@@ -65,6 +78,10 @@ export default function Page() {
     inputData.setInputType(details.value as InputType);
     if (details.value === "polis" && polisData?.comments.length) {
       clusterSettings.setRecommended(polisData.comments.length);
+    }
+    if (details.value.startsWith("plugin:")) {
+      const state = pluginData.getPluginState(details.value.replace("plugin:", ""));
+      if (state?.imported) clusterSettings.setRecommended(state.commentCount);
     }
   };
 
@@ -83,7 +100,7 @@ export default function Page() {
    * レポート作成の送信
    */
   const onSubmit = async () => {
-    if (!isGroupingValid) return;
+    if (!isGroupingValid || promptLoaderBusy) return;
     setLoading(true);
 
     // プラグインの場合、インポート状態を取得
@@ -398,7 +415,6 @@ export default function Page() {
                     {plugin.name}
                   </Tabs.Trigger>
                 ))}
-                <Tabs.Indicator />
               </Tabs.List>
 
               <Box p={4}>
@@ -438,6 +454,7 @@ export default function Page() {
                   onClearData={inputData.clearSpreadsheetData}
                 />
 
+                {/* Polisタブ */}
                 <PolisFileTab
                   data={polisData}
                   onDataChange={handlePolisDataChange}
@@ -537,6 +554,7 @@ export default function Page() {
               requiresConnectionSettings={aiSettings.requiresConnectionSettings}
               isEmbeddedAtLocalDisabled={aiSettings.isEmbeddedAtLocalDisabled}
               promptSettings={promptSettings}
+              promptLoader={<PromptSourceLoader promptSettings={promptSettings} onBusyChange={setPromptLoaderBusy} />}
             />
           </Presence>
 
@@ -555,11 +573,16 @@ export default function Page() {
                 w={{ base: "full", sm: "300px" }}
                 onClick={onSubmit}
                 loading={loading}
-                disabled={!isGroupingValid}
+                disabled={!isGroupingValid || promptLoaderBusy}
               >
                 作成前の確認へ
               </Button>
             </HStack>
+            {promptLoaderBusy && (
+              <Text textStyle="body/sm" color="font.secondary">
+                プロンプトの読み込み（上書きの確認を含む）が終わると、作成前の確認へ進めます。
+              </Text>
+            )}
             <Text textStyle="body/sm" color="font.secondary">
               有料のAIプロバイダーの場合は作成する度にAPI利用料がかかります。
             </Text>

@@ -251,8 +251,10 @@ azure-acr-login-auto:
 	@docker login $(AZURE_ACR_NAME).azurecr.io --username 00000000-0000-0000-0000-000000000000 --password $(ACR_TOKEN)
 
 # Azure用のイメージをビルド
+# 固定の鍵を焼いたイメージを作らないよう、ビルドの前に .env を確かめる（手順を分けて実行する場合も）
 azure-build:
 	$(call read-env)
+	@$(MAKE) azure-check-deploy-env
 	@$(check_env_changes); \
 	if [ "$$changed" = "true" ]; then \
 		echo "envファイルの変更が検出されました。Azure用イメージを再ビルドします...(no-cache)"; \
@@ -314,8 +316,10 @@ azure-push:
 	docker push $(AZURE_ACR_NAME).azurecr.io/static-site-builder:latest
 
 # Container Apps環境の作成とデプロイ
+# 外部公開の Container App を作る前に .env を確かめる（手順を分けて実行する場合も）
 azure-deploy:
 	$(call read-env)
+	@$(MAKE) azure-check-deploy-env
 	@echo ">>> YAMLテンプレートを準備..."
 	@$(MAKE) prepare-yaml
 	docker run -it --rm -v $(shell pwd):/workspace -v $(HOME)/.azure:/root/.azure -w /workspace mcr.microsoft.com/azure-cli /bin/bash -c "\
@@ -423,6 +427,8 @@ azure-assign-storage-access:
 azure-config-update:
 	$(call read-env)
 	@$(MAKE) azure-check-revalidate-secret
+	@$(MAKE) azure-check-fixed-keys
+	@$(MAKE) azure-check-basic-auth
 	docker run -it --rm -v $(shell pwd):/workspace -v $(HOME)/.azure:/root/.azure -w /workspace mcr.microsoft.com/azure-cli /bin/bash -c "\
 	    API_DOMAIN=\$$(az containerapp show --name api --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv) && \
 	    PUBLIC_VIEWER_DOMAIN=\$$(az containerapp show --name public-viewer --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv) && \
@@ -443,7 +449,8 @@ azure-config-update:
 	        --set-env-vars 'NEXT_PUBLIC_PUBLIC_API_KEY=$(PUBLIC_API_KEY)' \"NEXT_PUBLIC_API_BASEPATH=https://\$$API_DOMAIN\" \"API_BASEPATH=https://\$$API_DOMAIN\""
 
 # adminアプリの環境変数を修正してビルド
-azure-fix-admin:
+# 確認は前提ターゲットにする（レシピの $(shell docker ...) は最初の行を実行する前に展開されるため）
+azure-fix-admin: azure-check-deploy-env
 	$(call read-env)
 	@echo ">>> API・公開閲覧用・静的サイトビルダーのドメイン情報を取得しています..."
 	$(eval API_DOMAIN=$(shell docker run --rm -v $(HOME)/.azure:/root/.azure mcr.microsoft.com/azure-cli /bin/bash -c "az containerapp show --name api --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null | tail -n 1"))
@@ -508,6 +515,9 @@ azure-info:
 # 完全セットアップを一括実行
 azure-setup-all:
 	$(call read-env)
+	@echo ">>> 0. .env の値の確認..."
+	@$(MAKE) azure-check-deploy-env
+
 	@echo ">>> 1. リソースグループとACRのセットアップ..."
 	@$(MAKE) azure-setup
 
@@ -634,18 +644,61 @@ azure-logs-static-site-builder:
 	docker run -it --rm -v $(HOME)/.azure:/root/.azure mcr.microsoft.com/azure-cli az containerapp logs show --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) --follow
 
 # REVALIDATE_SECRETが.envファイルに定義されているか確認
+# 確かめる値は、azure-config-update が Azure の環境変数に設定する値と同じ読み方で取り出す。
+# .env の値は make の展開の後、docker run に渡す bash -c "... 'KEY=値' ..." の中で sh と bash に読まれる
+# （引用符が外れ、$ が展開される）。同じ形の文字列を bash に読ませ、前後の空白を除いた値で比べる。
+# 対にならない引用符などで読めない値は空として扱い、止める側に倒す
+azure-env-value = $$(bash -c "printf '%s\n' 'v=$($(1))'" 2>/dev/null | sed -n -e '1s/^v=//' -e '1s/^[[:space:]]*//' -e '1s/[[:space:]]*$$//' -e '1p')
+azure-env-value-note = echo "（値は、Azure に渡るときと同じ読み方で確かめています。引用符は外れ、$$ は展開されます）"
+
 azure-check-revalidate-secret:
 	$(call read-env)
-	@if [ -z "$(REVALIDATE_SECRET)" ]; then \
+	@v=$(call azure-env-value,REVALIDATE_SECRET); if [ -z "$$v" ]; then \
 		echo "エラー: REVALIDATE_SECRETが.envファイルに定義されていません。"; \
 		echo "REVALIDATE_SECRETを.envファイルに追加してから再実行してください。"; \
+		$(azure-env-value-note); \
 		exit 1; \
 	fi
+
+# api・admin は --ingress external で公開されるので、.env.example の固定値・空の値のままでは進めない。
+# イメージのビルド・デプロイより前に止めるため、azure-setup-all・azure-update-deployment の最初でも呼ぶ。
+azure-check-deploy-env:
+	@$(MAKE) azure-check-revalidate-secret
+	@$(MAKE) azure-check-fixed-keys
+	@$(MAKE) azure-check-basic-auth
+
+# scripts/check_setup_env.py の RANDOMIZED_KEYS と同じ値を禁じる
+azure-check-fixed-keys:
+	$(call read-env)
+	@v=$(call azure-env-value,ADMIN_API_KEY); if [ -z "$$v" ] || [ "$$v" = "admin" ]; then \
+		echo "エラー: ADMIN_API_KEY が空か、.env.example の固定値 admin のままです。"; \
+		echo "推測されにくい値（例: openssl rand -hex 32）に変更し、NEXT_PUBLIC_ADMIN_API_KEY も同じ値にしてから再実行してください。"; \
+		$(azure-env-value-note); \
+		exit 1; \
+	fi
+	@v=$(call azure-env-value,REVALIDATE_SECRET); if [ "$$v" = "revalidate-secret" ]; then \
+		echo "エラー: REVALIDATE_SECRET が .env.example の固定値 revalidate-secret のままです。"; \
+		echo "推測されにくい値（例: openssl rand -hex 32）に変更してから再実行してください。"; \
+		$(azure-env-value-note); \
+		exit 1; \
+	fi
+
+# 値ごとに別の行（別の shell）で確かめる。同じ shell で先に代入した変数は、後の値の読み取りで $ の展開に使われてしまい、
+# Azure に渡るとき（その変数が無い shell）と値が食い違うため
+azure-basic-auth-error = echo "エラー: BASIC_AUTH_USERNAME / BASIC_AUTH_PASSWORD の両方を.envファイルに設定してください。"; \
+	echo "どちらかが空だと、管理画面がインターネットから認証なしで開けます。"; \
+	$(azure-env-value-note); \
+	exit 1
+
+azure-check-basic-auth:
+	$(call read-env)
+	@v=$(call azure-env-value,BASIC_AUTH_USERNAME); if [ -z "$$v" ]; then $(azure-basic-auth-error); fi
+	@v=$(call azure-env-value,BASIC_AUTH_PASSWORD); if [ -z "$$v" ]; then $(azure-basic-auth-error); fi
 
 # デプロイの完全アップデート
 azure-update-deployment:
 	$(call read-env)
-	@$(MAKE) azure-check-revalidate-secret
+	@$(MAKE) azure-check-deploy-env
 
 	@echo ">>> コンテナイメージのビルド..."
 	@$(MAKE) azure-build

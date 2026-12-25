@@ -4,6 +4,7 @@ import json
 import os
 from collections import defaultdict
 from collections.abc import Collection
+from datetime import UTC, datetime
 from typing import Any, TypedDict
 
 import numpy as np
@@ -45,6 +46,24 @@ def json_serialize_numpy(obj: Any) -> Any:
         return tuple(json_serialize_numpy(item) for item in obj)
     else:
         return obj
+
+
+GENERATOR_NAME = "kouchou-ai-analysis-core"
+
+
+def generator_info() -> dict[str, str]:
+    """結果 JSON の generator に入れる、書いたプログラムの名前・版と書いた時刻（UTC）を返す。
+
+    時刻はパイプラインの開始ではなく、この集計が結果を書いた時。ラベル編集などで集計をやり直すと更新される。
+    """
+    # パッケージの初期化が steps を読み込むので、循環を避けて呼ばれた時に読む
+    from analysis_core import __version__
+
+    return {
+        "name": GENERATOR_NAME,
+        "version": __version__,
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
 
 
 _NON_PUBLIC_CONFIG_KEYS = {"user_api_key", "error_stack_trace"}
@@ -173,6 +192,7 @@ def hierarchical_aggregation(config) -> bool:
         results["config"]["intro"] = create_custom_intro(config)
         # 訳は原文（ラベル・概要・イントロなど）が確定してから、それに合うものだけを入れる
         results["translations"] = _build_translations(config, results)
+        results["generator"] = generator_info()
 
         # 公開 API が読み続けるファイルなので、一時ファイルに書いてから差し替え、1 回で書き終える。
         # 公開用のホワイトリスト版 public_result.json も同じ場所に書く（analysis_core.public_result）
@@ -296,9 +316,33 @@ def add_original_comments(labels, arguments, relation_df, clusters, config):
         }
     )
 
+    # 回答者が書いた本文・属性などを表計算ソフトで開いたときに数式として実行させない
+    final_df = _neutralize_spreadsheet_formulas(final_df)
+
     # 保存
     with atomic_output_path(f"{output_base_dir}/{config['output_dir']}/final_result_with_comments.csv") as tmp_path:
         final_df.write_csv(tmp_path)
+
+
+# 表計算ソフトが数式の始まりとして扱う文字（OWASP「CSV Injection」の一覧に合わせ、全角の ＝ ＋ － ＠ も含める）
+_SPREADSHEET_FORMULA_PATTERN = r"^[=+\-@\t\r\n＝＋－＠]"
+# 式になりえない値は書き換えない。ただの数（-1・+81・-0.5・-1.・-.5・-1e-05 など）と、記号だけの値
+# （アンケートの無回答の「-」など）。数式として読まれても参照や関数を含まないため
+_NOT_A_FORMULA_PATTERN = r"^(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[=+\-@＝＋－＠]+)$"
+
+
+def _neutralize_spreadsheet_formulas(df: pl.DataFrame) -> pl.DataFrame:
+    """文字列の列で、数式の始まりの文字で始まる値の先頭に ' を付けて文字列として扱わせる。"""
+    return df.with_columns(
+        pl.when(
+            pl.col(name).str.contains(_SPREADSHEET_FORMULA_PATTERN) & ~pl.col(name).str.contains(_NOT_A_FORMULA_PATTERN)
+        )
+        .then(pl.lit("'") + pl.col(name))
+        .otherwise(pl.col(name))
+        .alias(name)
+        for name, dtype in df.schema.items()
+        if dtype == pl.String
+    )
 
 
 def _build_arguments(
