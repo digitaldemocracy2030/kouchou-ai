@@ -12,6 +12,8 @@ AI の API キーを `.env` に直接書く代わりに、1Password から渡せ
 OPENAI_API_KEY="op://Private/OpenAI/credential"
 ```
 
+認証付きのローカル LLM のキー（`LOCAL_LLM_API_KEY`）を使う場合は、キーを送ってよい接続先を `.env` の `LOCAL_LLM_ALLOWED_BASE_URLS` に必ず書いてください。空のままだと、どの接続先にもキーが送られます。詳しくは[ローカルLLMの認証付きゲートウェイ](../development/local-llm-gateway.md)を参照してください。
+
 ## Docker で使う
 
 `.env` に次の 2 行を足します。
