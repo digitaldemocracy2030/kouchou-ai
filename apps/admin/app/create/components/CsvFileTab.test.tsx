@@ -56,7 +56,7 @@ function setup() {
       autoAdjusted: false,
       calculateRecommendedClusters: jest.fn(),
       setRecommended: jest.fn(),
-    loadClusterSettings: jest.fn(),
+      loadClusterSettings: jest.fn(),
       handleLv1Change: jest.fn(),
       handleLv2Change: jest.fn(),
       resetClusterSettings: jest.fn(),
