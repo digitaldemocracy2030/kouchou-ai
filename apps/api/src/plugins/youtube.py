@@ -334,7 +334,8 @@ class YouTubePlugin(InputPlugin):
             raise _error_from_http_error(e, video_id, api_key) from None
 
         logger.info(f"Fetched {len(comments)} comments from YouTube video {video_id}")
-        return pl.DataFrame(comments)
+        # 既定では先頭 100 行だけで列を決めるので、返信が後ろにしか無いと attribute_is_reply が落ちる
+        return pl.DataFrame(comments, infer_schema_length=None)
 
     def _fetch_playlist_comments(
         self, playlist_id: str, api_key: str, max_results: int, include_replies: bool

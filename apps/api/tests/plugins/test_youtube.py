@@ -479,6 +479,18 @@ class TestCommentContents:
         assert rows[2]["comment-body"] == "返信なし"
         assert (rows[2]["attribute_author"], rows[2]["attribute_like_count"]) == ("", 0)
 
+    @pytest.mark.parametrize("url", [VIDEO_URL, "https://www.youtube.com/playlist?list=PLtest"])
+    def test_replies_are_marked_even_if_the_first_one_comes_late(self, threads, url):
+        """返信の無いコメントが長く続いた後の返信にも、返信の印を付ける"""
+        threads["dQw4w9WgXcQ"] = [_thread(_comment(f"c{i}", "意見")) for i in range(150)] + [
+            _thread(self.TOP, self.REPLY)
+        ]
+
+        rows = YouTubePlugin().fetch_data(url, include_replies=True).to_dicts()
+
+        assert len(rows) == 152
+        assert [r["comment-id"] for r in rows if r.get("attribute_is_reply") in ("true", True)] == ["reply"]
+
     def test_playlist_keeps_every_video_with_the_same_columns(self, threads):
         """返信のある動画・無い動画・コメント 0 件の動画が混ざっても、列をそろえて 1 つにまとめる"""
         threads["dQw4w9WgXcQ"] = [_thread(self.TOP, self.REPLY)]
