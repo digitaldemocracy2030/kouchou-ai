@@ -2,7 +2,7 @@ import { duplicateReport } from "@/app/_components/ReportCard/DuplicateReportDia
 import { system } from "@/components/theme/system";
 import { toaster } from "@/components/ui/toaster";
 import { ChakraProvider } from "@chakra-ui/react";
-import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Page from "./page";
 
@@ -11,7 +11,8 @@ const mockPush = jest.fn();
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/components/Header", () => ({ Header: () => null }));
 jest.mock("@/components/ui/toaster", () => ({ toaster: { create: jest.fn() } }));
-jest.mock("@/app/create/components/ClusterSettingsSection", () => ({ ClusterSettingsSection: () => null }));
+// lucide-react は ESM のみ配布のため空コンポーネントに差し替える
+jest.mock("lucide-react", () => new Proxy({}, { get: (_, name) => (name === "__esModule" ? true : () => null) }));
 jest.mock("@/app/create/components/EnvironmentCheckDialog/EnvironmentCheckDialog", () => ({
   EnvironmentCheckDialog: () => null,
 }));
@@ -186,6 +187,42 @@ describe("再利用元の設定の引き継ぎと変更", () => {
     });
     expect(toaster.create).toHaveBeenCalledWith(expect.objectContaining({ type: "success" }));
     expect(mockPush).toHaveBeenCalledWith("/");
+  });
+
+  /** 意見グループ数の欄（第1階層、第2階層） */
+  const clusterInputs = () => {
+    const field = screen.getByText("意見グループ数設定").parentElement as HTMLElement;
+    return within(field).getAllByRole("spinbutton");
+  };
+
+  it.each([
+    ["意見の少ないレポート", [3, 9], [3, 9]],
+    ["第2階層が第1階層の2倍", [3, 6], [3, 6]],
+    ["最小", [2, 4], [2, 4]],
+    ["第2階層が2倍に満たない（CLI で作った設定など）", [4, 6], [4, 6]],
+    ["画面で選べる範囲より多い", [50, 2000], [50, 2000]],
+    ["3 階層", [3, 9, 27], [3, 9]],
+    ["1 階層だけ", [3], [3, 10]],
+    ["グループ数の記録が無い", null, [5, 50]],
+  ])("意見グループ数を変えなければ、元の数を見せ、上書きを送らない（%s）", async (_, cluster_nums, shown) => {
+    await openPage({ ...fullConfig, hierarchical_clustering: { cluster_nums } });
+    expect(clusterInputs().map((input) => (input as HTMLInputElement).valueAsNumber)).toEqual(shown);
+    expect(screen.queryByText(/自動調整されました/)).not.toBeInTheDocument();
+    expect(screen.getByText(/初期値は再利用元のレポートと同じ/)).toBeInTheDocument();
+    const [, params] = await submit();
+    expect(params.overrides).toBeUndefined();
+  });
+
+  it("意見グループ数を変えると、見えている数を上書きとして送る", async () => {
+    await openPage({ ...fullConfig, hierarchical_clustering: { cluster_nums: [3, 9] } });
+    const [lv1, lv2] = clusterInputs();
+    fireEvent.change(lv1, { target: { value: "6" } });
+    fireEvent.blur(lv1);
+    // 第2階層は第1階層の2倍以上に直され、直したことが見える
+    await waitFor(() => expect(lv2).toHaveValue(12));
+    expect(screen.getByText(/自動調整されました/)).toBeInTheDocument();
+    const [, params] = await submit();
+    expect(params.overrides).toEqual({ cluster: [6, 12] });
   });
 
   it("変えた項目だけを上書きとして送り、API キーは上書きに混ぜない", async () => {

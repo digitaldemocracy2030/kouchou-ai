@@ -86,6 +86,12 @@ const groupingSettingsFromConfig = (options: ReportConfig["llm_grouping"]) => ({
   use_all_arguments: options?.use_all_arguments ?? DEFAULT_LLM_GROUPING.use_all_arguments,
 });
 
+const clusterSettingsFromConfig = (config: ReportConfig) => {
+  const clusterNums = config.hierarchical_clustering?.cluster_nums || [5, 50];
+  const lv1 = clusterNums[0] ?? 5;
+  return { lv1, lv2: clusterNums[1] ?? Math.max(lv1 * 2, 10) };
+};
+
 const formatDate = () => {
   const now = new Date();
   const y = now.getFullYear();
@@ -157,11 +163,7 @@ export default function Page({ params }: PageProps) {
       aiSettings.setLocalLLMAddress(nextConfig.local_llm_address);
     }
 
-    const clusterNums = nextConfig.hierarchical_clustering?.cluster_nums || [5, 50];
-    const lv1 = clusterNums[0] ?? 5;
-    const lv2 = clusterNums[1] ?? Math.max(lv1 * 2, 10);
-    clusterSettings.handleLv1Change(lv1);
-    clusterSettings.handleLv2Change(lv2);
+    clusterSettings.loadClusterSettings(clusterSettingsFromConfig(nextConfig));
 
     promptSettings.setExtraction(nextConfig.extraction?.prompt || "");
     promptSettings.setInitialLabelling(nextConfig.hierarchical_initial_labelling?.prompt || "");
@@ -233,8 +235,6 @@ export default function Page({ params }: PageProps) {
   };
 
   const isSame = (value: string, original?: string | null) => value === (original ?? "");
-  const isSameCluster = (lv1: number, lv2: number, original?: number[] | null) =>
-    Array.isArray(original) && original[0] === lv1 && original[1] === lv2;
 
   const onSubmit = async () => {
     if (!isGroupingValid) return;
@@ -301,13 +301,8 @@ export default function Page({ params }: PageProps) {
       if ((aiSettings.localLLMAddress || "") !== (config.local_llm_address || "")) {
         overrides.local_llm_address = aiSettings.localLLMAddress || "";
       }
-      if (
-        !isSameCluster(
-          clusterSettings.clusterLv1,
-          clusterSettings.clusterLv2,
-          config.hierarchical_clustering?.cluster_nums || null,
-        )
-      ) {
+      const previousClusters = clusterSettingsFromConfig(config);
+      if (clusterSettings.clusterLv1 !== previousClusters.lv1 || clusterSettings.clusterLv2 !== previousClusters.lv2) {
         overrides.cluster = [clusterSettings.clusterLv1, clusterSettings.clusterLv2];
       }
 
@@ -421,6 +416,7 @@ export default function Page({ params }: PageProps) {
             autoAdjusted={clusterSettings.autoAdjusted}
             onLv1Change={clusterSettings.handleLv1Change}
             onLv2Change={clusterSettings.handleLv2Change}
+            initialValueDescription="初期値は再利用元のレポートと同じです。"
           />
 
           <HStack justify={"flex-end"} w={"full"}>
