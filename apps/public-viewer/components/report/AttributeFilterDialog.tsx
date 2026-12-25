@@ -100,7 +100,8 @@ const ValueCheckbox = React.memo(function ValueCheckbox({
       cursor="pointer"
       onClick={() => onChange(attrName, value)}
     >
-      <Checkbox checked={checked} onChange={() => onChange(attrName, value)}>
+      {/* 枠の onClick にも届くと 1 回のクリックで 2 度切り替わるので、チェックボックスのクリックは外に伝えない */}
+      <Checkbox checked={checked} onChange={() => onChange(attrName, value)} onClick={(e) => e.stopPropagation()}>
         {value || messages.empty}
       </Checkbox>
       <Text as="span" fontSize="xs" ml={1} color="gray.500">

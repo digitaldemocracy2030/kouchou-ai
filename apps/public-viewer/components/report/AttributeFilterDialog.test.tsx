@@ -200,6 +200,15 @@ describe("AttributeFilterDialog の属性の選択", () => {
     expect(applied().filters).toEqual({ 性別: ["女性"] });
   });
 
+  it("値の文字を続けて押すと、1 回ごとに選択と解除が切り替わる", async () => {
+    const { applied } = await open();
+    for (const expected of [{ 性別: ["女性"] }, {}, { 性別: ["女性"] }, {}]) {
+      fireEvent.click(screen.getByText("女性"));
+      await act(async () => {});
+      expect(applied().filters).toEqual(expected);
+    }
+  });
+
   it("適用中の条件を開き直すと、選んだ値だけにチェックが付いている", async () => {
     await open({
       initialFilters: { 性別: ["男性"] },
