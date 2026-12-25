@@ -409,15 +409,18 @@ export default function Page({ params }: PageProps) {
             </Field.HelperText>
           </Field.Root>
 
-          <ClusterSettingsSection
-            clusterLv1={clusterSettings.clusterLv1}
-            clusterLv2={clusterSettings.clusterLv2}
-            recommendedClusters={clusterSettings.recommendedClusters}
-            autoAdjusted={clusterSettings.autoAdjusted}
-            onLv1Change={clusterSettings.handleLv1Change}
-            onLv2Change={clusterSettings.handleLv2Change}
-            initialValueDescription="初期値は再利用元のレポートと同じです。"
-          />
+          {/* LLM 直接グルーピングでは、API がグループ数の指定を使わない */}
+          {aiSettings.analysisMode !== "llm_grouping" && (
+            <ClusterSettingsSection
+              clusterLv1={clusterSettings.clusterLv1}
+              clusterLv2={clusterSettings.clusterLv2}
+              recommendedClusters={clusterSettings.recommendedClusters}
+              autoAdjusted={clusterSettings.autoAdjusted}
+              onLv1Change={clusterSettings.handleLv1Change}
+              onLv2Change={clusterSettings.handleLv2Change}
+              initialValueDescription="初期値は再利用元のレポートと同じです。"
+            />
+          )}
 
           <HStack justify={"flex-end"} w={"full"}>
             <Button onClick={onToggle} variant={"outline"}>

@@ -213,6 +213,22 @@ describe("再利用元の設定の引き継ぎと変更", () => {
     expect(params.overrides).toBeUndefined();
   });
 
+  it("意見グループ数の欄を触って離れただけでは、数を変えない", async () => {
+    await openPage({ ...fullConfig, hierarchical_clustering: { cluster_nums: [4, 6] } });
+    for (const input of clusterInputs()) {
+      fireEvent.focus(input);
+      fireEvent.blur(input);
+    }
+    expect(clusterInputs().map((input) => (input as HTMLInputElement).valueAsNumber)).toEqual([4, 6]);
+    const [, params] = await submit();
+    expect(params.overrides).toBeUndefined();
+  });
+
+  it("LLM 直接グルーピングでは、結果に効かない意見グループ数の欄を出さない", async () => {
+    await openPage({ ...fullConfig, analysis_mode: "llm_grouping", hierarchical_clustering: null });
+    expect(screen.queryByText("意見グループ数設定")).not.toBeInTheDocument();
+  });
+
   it("意見グループ数を変えると、見えている数を上書きとして送る", async () => {
     await openPage({ ...fullConfig, hierarchical_clustering: { cluster_nums: [3, 9] } });
     const [lv1, lv2] = clusterInputs();

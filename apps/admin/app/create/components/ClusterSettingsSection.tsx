@@ -49,7 +49,8 @@ export function ClusterSettingsSection({
           }}
           onBlur={(e) => {
             const v = Number(e.target.value);
-            if (!Number.isNaN(v)) {
+            // 変えていないときは調整もしない（読み込んだ値をそのまま保つ）
+            if (!Number.isNaN(v) && v !== clusterLv1) {
               onLv1Change(v);
             } else {
               setLv1Input(clusterLv1.toString());
@@ -73,7 +74,7 @@ export function ClusterSettingsSection({
           }}
           onBlur={(e) => {
             const v = Number(e.target.value);
-            if (!Number.isNaN(v)) {
+            if (!Number.isNaN(v) && v !== clusterLv2) {
               onLv2Change(v);
             } else {
               setLv2Input(clusterLv2.toString());
