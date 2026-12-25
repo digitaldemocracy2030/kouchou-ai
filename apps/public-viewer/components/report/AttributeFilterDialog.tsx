@@ -19,6 +19,9 @@ type NumericRange = [number, number];
 /** 入力中の数値範囲。途中の値（空欄・"-" など）も保てるよう文字列で持つ */
 type NumericRangeInput = [string, string];
 
+/** 最小・最大の入力欄と範囲表示の組。スマホ幅では 2 組で横幅を等分する */
+const rangeFieldProps = { align: { md: "center" }, flex: { base: "1", md: "none" }, minWidth: 0 } as const;
+
 /** 数値属性ごとの全範囲（属性メタデータの最小・最大値） */
 function defaultNumericRanges(attributes: AttributeMeta[]): NumericRangeFilters {
   return Object.fromEntries(
@@ -239,7 +242,12 @@ export function AttributeFilterDialog({
                     </Flex>
                     {isNumeric && attr.values.length > 0 ? (
                       <Box pl={2} pr={4} borderWidth={1} borderRadius="md" p={2}>
-                        <Flex align="center">
+                        {/* スマホ幅では 1 行に収まらず入力欄がつぶれるので、チェックボックスを上の段に分け、最小・最大の表示を入力欄の上に置く */}
+                        <Flex
+                          align={{ base: "stretch", md: "center" }}
+                          direction={{ base: "column", md: "row" }}
+                          gap={{ base: 2, md: 0 }}
+                        >
                           <Checkbox
                             checked={!!editIncludeEmptyValues[attr.name]}
                             onChange={() => handleIncludeEmptyToggle(attr.name)}
@@ -248,29 +256,35 @@ export function AttributeFilterDialog({
                           >
                             {messages.includeEmpty}
                           </Checkbox>
-                          <Text fontSize="xs" width="60px" textAlign="right" mr={2}>
-                            {messages.min}: {attr.numericRange?.[0] ?? "-"}
-                          </Text>
-                          <Input
-                            type="number"
-                            value={editRangeInputs[attr.name]?.[0] ?? ""}
-                            onChange={(e) => handleRangeChange(attr.name, 0, e.target.value)}
-                            size="sm"
-                            width="100px"
-                            disabled={!editEnabledRanges[attr.name]}
-                          />
-                          <Text mx={2}>～</Text>
-                          <Input
-                            type="number"
-                            value={editRangeInputs[attr.name]?.[1] ?? ""}
-                            onChange={(e) => handleRangeChange(attr.name, 1, e.target.value)}
-                            size="sm"
-                            width="100px"
-                            disabled={!editEnabledRanges[attr.name]}
-                          />
-                          <Text fontSize="xs" width="60px" textAlign="left" ml={2}>
-                            {messages.max}: {attr.numericRange?.[1] ?? "-"}
-                          </Text>
+                          <Flex align={{ base: "flex-end", md: "center" }}>
+                            <Flex {...rangeFieldProps} direction={{ base: "column", md: "row" }}>
+                              <Text fontSize="xs" width={{ md: "60px" }} textAlign={{ md: "right" }} mr={{ md: 2 }}>
+                                {messages.min}: {attr.numericRange?.[0] ?? "-"}
+                              </Text>
+                              <Input
+                                type="number"
+                                value={editRangeInputs[attr.name]?.[0] ?? ""}
+                                onChange={(e) => handleRangeChange(attr.name, 0, e.target.value)}
+                                size="sm"
+                                width={{ base: "100%", md: "100px" }}
+                                disabled={!editEnabledRanges[attr.name]}
+                              />
+                            </Flex>
+                            <Text mx={2}>～</Text>
+                            <Flex {...rangeFieldProps} direction={{ base: "column-reverse", md: "row" }}>
+                              <Input
+                                type="number"
+                                value={editRangeInputs[attr.name]?.[1] ?? ""}
+                                onChange={(e) => handleRangeChange(attr.name, 1, e.target.value)}
+                                size="sm"
+                                width={{ base: "100%", md: "100px" }}
+                                disabled={!editEnabledRanges[attr.name]}
+                              />
+                              <Text fontSize="xs" width={{ md: "60px" }} ml={{ md: 2 }}>
+                                {messages.max}: {attr.numericRange?.[1] ?? "-"}
+                              </Text>
+                            </Flex>
+                          </Flex>
                         </Flex>
                       </Box>
                     ) : (
