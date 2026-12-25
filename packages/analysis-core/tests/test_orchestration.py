@@ -44,7 +44,7 @@ class TestInitialization:
         assert config["output_dir"] == "test_job"
         assert config["input"] == "test_input"
         assert config["question"] == "What are the main themes?"
-        assert config["model"] == "gpt-4o-mini"  # default
+        assert config["model"] == "gpt-5.6-luna"  # default
         assert "plan" in config
 
     def test_initialization_loads_specs(self, tmp_path):
@@ -366,7 +366,7 @@ class TestInitialization:
                             "step": "extraction",
                             "params": {
                                 "limit": 1000,
-                                "model": "gpt-4o-mini",
+                                "model": "gpt-5.6-luna",
                                 "prompt": get_default_prompt("extraction"),
                             },
                         },
@@ -400,7 +400,7 @@ class TestInitialization:
         previous_jobs = {job["step"]: job for job in config["previous"]["completed_jobs"]}
         assert previous_jobs["extraction"]["params"] == {
             "limit": 1000,
-            "model": "gpt-4o-mini",
+            "model": "gpt-5.6-luna",
             "prompt": get_default_prompt("extraction"),
         }
         assert previous_jobs["embedding"]["params"] == {"model": "text-embedding-3-small"}
@@ -439,7 +439,7 @@ class TestInitialization:
                             "step": "extraction",
                             "params": {
                                 "limit": 1000,
-                                "model": "gpt-4o-mini",
+                                "model": "gpt-5.6-luna",
                                 "prompt": get_default_prompt("extraction"),
                             },
                         },

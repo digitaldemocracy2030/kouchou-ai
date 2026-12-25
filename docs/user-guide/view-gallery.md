@@ -82,7 +82,7 @@ CI の `client build` が作る静的サイトに、同じテスト用レポー�
   "input": "sample_comments",
   "question": "AI の利用についてどのような意見があるか",
   "intro": "サンプルデータの分析例です。",
-  "model": "gpt-4o-mini",
+  "model": "gpt-5.6-luna",
   "opinion_stance": { "enabled": true, "workers": 3, "target": "AI の利用を広げること" },
   "opinion_novelty": { "enabled": true, "method": "knn_distance", "k": 10 }
 }

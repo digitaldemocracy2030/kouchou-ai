@@ -465,11 +465,11 @@ All tests assume a fresh browser state. The seed file is located at: `/Users/nis
 2. Open "レポート生成設定" section
 3. Ensure provider is set to "openai"
 4. Click model dropdown
-5. Select a specific model (e.g., "gpt-4o-mini")
+5. Select a specific model (e.g., "gpt-5.6-luna")
 
 **Expected Results:**
 - Model dropdown shows available models for selected provider
-- Models include: gpt-4o, gpt-4o-mini, gpt-3.5-turbo variants
+- Models include: gpt-5.6-luna, gpt-5.6-terra
 - Model can be selected
 - Model description appears explaining the model capabilities and costs
 - Selection persists
@@ -654,7 +654,7 @@ All tests assume a fresh browser state. The seed file is located at: `/Users/nis
 5. Upload valid CSV file with comments
 6. Select comment column
 7. Set AI provider to "openai"
-8. Select model "gpt-4o-mini"
+8. Select model "gpt-5.6-luna"
 9. Scroll to bottom
 10. Click "レポート作成を開始" button
 
@@ -1334,7 +1334,7 @@ All tests assume a fresh browser state. The seed file is located at: `/Users/nis
 7. Select comment column
 8. Select one attribute column
 9. Open AI settings
-10. Verify provider: openai, model: gpt-4o-mini
+10. Verify provider: openai, model: gpt-5.6-luna
 11. Accept default workers: 4
 12. Click "レポート作成を開始"
 13. Wait for redirect to homepage

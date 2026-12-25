@@ -18,7 +18,7 @@ const sourceConfig = {
   question: "元の問い",
   intro: "",
   provider: "openai",
-  model: "gpt-4o-mini",
+  model: "gpt-5.6-luna",
   analysis_mode: "llm_grouping",
   llm_grouping: { discovery_sample_size: 200, assignment_batch_size: 40 },
   hierarchical_clustering: { cluster_nums: [3, 6] },
