@@ -407,3 +407,37 @@ it("選んだ後に CSV が読めなくなったら、理由を文字で示し�
   await waitFor(() => expect(button("作成前の確認へ")).toBeEnabled());
   expect(createReport).not.toHaveBeenCalled();
 });
+
+it("CSV とスプレッドシートを行き来しても、移動元で選んだ属性列を引き継がない", async () => {
+  jest.mocked(importSpreadsheet).mockResolvedValue(undefined);
+  jest.mocked(getSpreadsheetData).mockResolvedValue({ comments: [{ ...sheetRow(1), attribute_職業: "会社員" }] });
+  await renderPage();
+  const csv = "意見,attribute_地域\n駅前の駐輪場を増やしてほしい,大阪";
+  fireEvent.change(screen.getByLabelText("CSV"), {
+    target: { files: [new File([csv], "a.csv", { type: "text/csv" })] },
+  });
+  await waitFor(() => expect(activePanel().getByLabelText("コメントカラム選択")).toHaveValue("意見"));
+
+  await openTab("Googleスプレッドシート");
+  type(screen.getByPlaceholderText(/docs\.google\.com/), "https://docs.google.com/spreadsheets/d/x");
+  click(button("データを取得"));
+  click(await waitFor(() => activePanel().getByLabelText("attribute_職業")));
+  click(activePanel().getByLabelText("attribute_地域"));
+
+  // 両方にある列（地域）も、CSV に無い列（職業）も、選んだことにしない
+  await openTab("CSVファイル");
+  const csvRegion = await waitFor(() => activePanel().getByLabelText("attribute_地域"));
+  expect(csvRegion).not.toBeChecked();
+  click(button("作成前の確認へ"));
+  expect(await screen.findByText("属性列：なし")).toBeVisible();
+  click(button("設定に戻る"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  // 逆向き（CSV で選んでから、取り込み済みのスプレッドシートへ）も同じ
+  click(csvRegion);
+  expect(csvRegion).toBeChecked();
+  await openTab("Googleスプレッドシート");
+  expect(await waitFor(() => activePanel().getByLabelText("attribute_地域"))).not.toBeChecked();
+  const { comments } = await create();
+  expect(comments).toEqual([{ id: "s-1", comment: "シートの意見 1", source: "sheet", url: null }]);
+});

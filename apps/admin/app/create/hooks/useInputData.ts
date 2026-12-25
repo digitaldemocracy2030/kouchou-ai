@@ -150,6 +150,8 @@ export function useInputData(onDataLoaded: (commentCount: number) => void) {
       inputTypeRef.current = newType;
       const version = ++csvReloadVersion.current;
       setCsvParsing(false);
+      // 属性列の選択は入力ごとのものなので、移動元のタブの選択を引き継がない
+      setSelectedAttributeColumns([]);
 
       if (newType === "file" && csv) {
         // 解析が終わるまで、移動元のタブの列・コメント列の選択を残さない
@@ -179,7 +181,6 @@ export function useInputData(onDataLoaded: (commentCount: number) => void) {
         // データがない場合はカラムリセット
         setCsvColumns([]);
         setSelectedCommentColumn("");
-        setSelectedAttributeColumns([]);
       }
     },
     [csv, spreadsheetData, selectBestColumn, onDataLoaded],
