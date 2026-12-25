@@ -58,6 +58,9 @@ class TestParse:
         assert parse_classification_response(fenced, DEFAULT_LABEL_IDS) == expected
         chatty = "判定結果です。\n" + json.dumps(expected) + "\n以上"
         assert parse_classification_response(chatty, DEFAULT_LABEL_IDS) == expected
+        # ローカル LLM は、前置きの後に改行入りの JSON を返すことがある
+        chatty_multiline = "判定結果です。\n" + json.dumps(expected, indent=2) + "\n以上"
+        assert parse_classification_response(chatty_multiline, DEFAULT_LABEL_IDS) == expected
 
     def test_string_booleans_are_accepted(self):
         data = {"hate_or_insult": "true", "policy_proposal": "no"}
@@ -128,6 +131,18 @@ def _config(tmp_path, **overrides):
     return config
 
 
+def _record_requests(monkeypatch):
+    seen = []
+
+    def fake_request(**kwargs):
+        seen.append(kwargs)
+        return '{"hate_or_insult": false, "policy_proposal": false}', 1, 1, 2
+
+    monkeypatch.setattr(classification, "request_to_chat_ai", fake_request)
+    monkeypatch.setattr(classification, "update_progress", lambda *args, **kwargs: None)
+    return seen
+
+
 class TestStep:
     def test_writes_csv_summary_and_usage(self, tmp_path, monkeypatch):
         out = _write_args(tmp_path, ["バスを増やしてほしい", "あいつは無能だ", "今日は晴れ"])
@@ -169,6 +184,69 @@ class TestStep:
         assert all(call["messages"][0]["content"] == "p" for call in seen)
         schema = seen[0]["json_schema"].model_json_schema()
         assert set(schema["required"]) == set(DEFAULT_LABEL_IDS)
+
+    def test_request_uses_connection_settings_from_config(self, tmp_path, monkeypatch):
+        """接続先・タイムアウト・利用者のキーは、工程の設定から 1 件ごとの要求まで届く。"""
+        monkeypatch.delenv("USER_API_KEY", raising=False)
+        _write_args(tmp_path, ["a", "b"])
+        seen = _record_requests(monkeypatch)
+        config = _config(tmp_path, timeout_seconds=123)
+        config.update(local_llm_address="llm.example:1234", user_api_key="user-key-from-config")
+
+        classification.opinion_classification(config)
+
+        assert len(seen) == 2
+        for call in seen:
+            assert call["local_llm_address"] == "llm.example:1234"
+            assert call["timeout_seconds"] == 123
+            assert call["user_api_key"] == "user-key-from-config"
+            assert [m["role"] for m in call["messages"]] == ["system", "user"]
+
+    def test_user_api_key_falls_back_to_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("USER_API_KEY", "user-key-from-env")
+        _write_args(tmp_path, ["a"])
+        seen = _record_requests(monkeypatch)
+        classification.opinion_classification(_config(tmp_path))
+        assert [call["user_api_key"] for call in seen] == ["user-key-from-env"]
+
+    def test_user_api_key_is_redacted_from_failure_log(self, tmp_path, monkeypatch, caplog):
+        """SDK の例外メッセージに利用者のキーが入っていても、ログには出さない。"""
+        monkeypatch.delenv("USER_API_KEY", raising=False)
+        _write_args(tmp_path, ["a"])
+        # キーの形のパターンでは伏せられない値にして、config の値で伏せていることを見る
+        key = "plain.user.credential"
+
+        def fake_request(**kwargs):
+            raise RuntimeError(f"rejected credential {key}")
+
+        monkeypatch.setattr(classification, "request_to_chat_ai", fake_request)
+        monkeypatch.setattr(classification, "update_progress", lambda *args, **kwargs: None)
+        config = _config(tmp_path)
+        config["user_api_key"] = key
+        with pytest.raises(classification.ClassificationBatchError):
+            classification.opinion_classification(config)
+        assert "意見分類に失敗しました" in caplog.text
+        assert "rejected credential" in caplog.text
+        assert key not in caplog.text
+
+    def test_progress_is_written_to_status(self, tmp_path, monkeypatch):
+        """管理画面の進捗表示は status の件数を読む。"""
+        out = _write_args(tmp_path, ["a", "b", "c"])
+        (out / "hierarchical_status.json").write_text('{"status": "running"}', encoding="utf-8")
+        monkeypatch.setattr(
+            classification,
+            "request_to_chat_ai",
+            lambda **kwargs: ('{"hate_or_insult": false, "policy_proposal": false}', 1, 1, 2),
+        )
+        classification.opinion_classification(_config(tmp_path))
+        status = json.loads((out / "hierarchical_status.json").read_text(encoding="utf-8"))
+        assert (status["current_job_progress"], status["current_jop_tasks"]) == (3, 3)
+
+    def test_numeric_looking_opinions_are_sent_as_written(self, tmp_path, monkeypatch):
+        _write_args(tmp_path, ["007", "1.50"])
+        seen = _record_requests(monkeypatch)
+        classification.opinion_classification(_config(tmp_path, workers=1))
+        assert [call["messages"][1]["content"] for call in seen] == ["007", "1.50"]
 
     def test_custom_label_ids(self, tmp_path, monkeypatch):
         out = _write_args(tmp_path, ["a", "b"])
