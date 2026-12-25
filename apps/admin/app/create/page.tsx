@@ -70,8 +70,8 @@ export default function Page() {
     },
     [getInputType, setRecommended],
   );
-  const pluginData = usePluginData(handlePluginDataLoaded);
   const activePluginId = inputData.inputType.startsWith("plugin:") ? inputData.inputType.replace("plugin:", "") : null;
+  const pluginData = usePluginData(handlePluginDataLoaded, activePluginId);
   const activePluginState = activePluginId ? pluginData.getPluginState(activePluginId) : undefined;
 
   /**

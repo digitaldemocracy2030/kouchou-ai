@@ -254,6 +254,54 @@ describe("プラグインからの取り込み", () => {
     expect(errorToasts()).toHaveLength(1);
   });
 
+  it("別のプラグインを取り込んだりクリアしたりしても、列の選択を変えない", async () => {
+    jest.mocked(getPlugins).mockResolvedValue([plugin({}), plugin({ id: "forum", name: "掲示板" })]);
+    const forumRow = {
+      "comment-id": "f-1",
+      "comment-body": "掲示板の意見",
+      attribute_言語: "en",
+      attribute_板: "議論",
+    };
+    jest.mocked(previewPluginData).mockImplementation(async (id) => ({
+      success: true,
+      comments: [id === "forum" ? forumRow : pluginRow(1)],
+      totalCount: 1,
+      error: null,
+    }));
+    jest.mocked(importPluginData).mockImplementation(async (id) => ({
+      success: true,
+      comments: [id === "forum" ? forumRow : pluginRow(1)],
+      commentCount: 1,
+      error: null,
+      filePath: null,
+    }));
+    // 開いていないプラグインの欄も隠れて描かれているので、見えている方だけを操作する
+    const press = async (name: string) => click(await screen.findByRole("button", { name }));
+    const column = (name: string) => screen.findByRole("checkbox", { name });
+    await renderPage();
+    await openTab("YouTube");
+    type(screen.getByLabelText("YouTube URL"), "https://example.com/video");
+    await press("プレビュー");
+    click(await column("attribute_言語"));
+    await press("インポート");
+    expect(await screen.findByText("インポート完了")).toBeVisible();
+
+    // 同じ名前の列があっても、YouTube で選んだ列を選んだことにしない
+    await openTab("掲示板");
+    type(await screen.findByLabelText("掲示板 URL"), "https://example.com/forum");
+    await press("プレビュー");
+    expect(await column("attribute_言語")).not.toBeChecked();
+    click(await column("attribute_板"));
+    await press("インポート");
+    await press("クリア");
+
+    await openTab("YouTube");
+    expect(await screen.findByText("インポート完了")).toBeVisible();
+    const { inputType, comments } = await create();
+    expect(inputType).toBe("plugin:youtube");
+    expect(comments).toEqual([expect.objectContaining({ comment: "動画への意見 1", attribute_言語: "ja" })]);
+  });
+
   it("設定が足りないプラグインは、不足している設定を示して取り込みの操作を出さない", async () => {
     jest
       .mocked(getPlugins)
