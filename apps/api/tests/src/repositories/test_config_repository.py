@@ -3,6 +3,8 @@
 import json
 
 import pytest
+from analysis_core.core import load_specs
+from analysis_core.core.orchestration import get_specs_path_for_mode, validate_config
 
 from src.core.exceptions import ConfigFileNotFound, ConfigJSONParseError
 from src.repositories import config_repository
@@ -99,6 +101,42 @@ def test_editing_a_legacy_report_creates_a_config_with_the_original_settings(dir
     assert saved["extraction"] == {"prompt": "抽出", "workers": 3, "limit": 10}
     assert saved["hierarchical_clustering"] == {"cluster_nums": [2, 4]}
     assert ConfigRepository(SLUG).read_from_json().question == "新しいタイトル"
+
+
+def test_editing_a_legacy_report_keeps_settings_outside_the_schema(dirs):
+    """ReportConfig に無い設定（出典リンク・埋め込みモデル・非公開にした属性など）も、編集で消さない"""
+    config_path, result_path = dirs
+    source_code = {"source_code": "def step(): ..."}  # 結果ファイルには実行時の情報も混ざっている
+    hidden = {"年代": ["10代"]}
+    embedded = _config(
+        enable_source_link=True,
+        embedding={"model": "text-embedding-3-large", **source_code},
+        extraction={
+            "prompt": "抽出",
+            "properties": ["年代", "地域"],
+            "categories": {"地域": {"東": "東側"}},
+            **source_code,
+        },
+        hierarchical_aggregation={"sampling_num": 30, "hidden_properties": hidden, **source_code},
+        output_dir=SLUG,
+        user_api_key="sk-leaked",
+    )
+    _write(result_path, {"config": embedded})
+
+    assert ConfigRepository(SLUG).update_json(ReportConfigUpdate(question="新しいタイトル")) is True
+
+    saved = json.loads(config_path.read_text(encoding="utf-8"))
+    assert saved["question"] == "新しいタイトル"
+    assert saved["enable_source_link"] is True
+    assert saved["embedding"] == {"model": "text-embedding-3-large"}
+    assert saved["extraction"]["properties"] == ["年代", "地域"]
+    assert saved["extraction"]["categories"] == {"地域": {"東": "東側"}}
+    assert saved["hierarchical_aggregation"]["hidden_properties"] == hidden
+    # 実行時の情報とキーは設定ファイルに持ち込まない
+    assert not {"output_dir", "user_api_key"} & saved.keys()
+    assert "source_code" not in config_path.read_text(encoding="utf-8")
+    # 再集計は、この検証を通らないと始まらない
+    validate_config(saved, load_specs(get_specs_path_for_mode("hierarchical")))
 
 
 def test_update_failure_is_reported(dirs):
