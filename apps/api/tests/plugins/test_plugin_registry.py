@@ -260,6 +260,34 @@ class TestPluginRegistry:
         assert len(available) == 1
         assert available[0].id == "available-plugin"
 
+    @pytest.mark.parametrize("enabled", ["true", "TRUE", "1", "yes"])
+    def test_enabled_plugin_without_required_setting_fails_startup(self, monkeypatch, enabled):
+        """有効にしたのに必須の設定が無いプラグインは、足りない設定名を示して起動時に止める"""
+
+        class NeedsKeyPlugin(InputPlugin):
+            manifest = PluginManifest(
+                id="needskey",
+                name="Needs Key",
+                description="Test description",
+                settings=[PluginSetting(key="MISSING_KEY_FOR_TEST", label="Missing Key", description="d")],
+            )
+
+            def fetch_data(self, source, **options):
+                return pl.DataFrame()
+
+        monkeypatch.delenv("MISSING_KEY_FOR_TEST", raising=False)
+        monkeypatch.setenv("ENABLE_NEEDSKEY_INPUT_PLUGIN", enabled)
+        with pytest.raises(PluginConfigError, match="needskey.*MISSING_KEY_FOR_TEST") as exc_info:
+            PluginRegistry.register(NeedsKeyPlugin)
+        assert exc_info.value.plugin_id == "needskey"
+
+        # 設定がそろえば起動でき、有効にしていなければ設定が無くても起動できる
+        monkeypatch.setenv("MISSING_KEY_FOR_TEST", "value")
+        PluginRegistry.register(NeedsKeyPlugin)
+        monkeypatch.delenv("MISSING_KEY_FOR_TEST")
+        monkeypatch.setenv("ENABLE_NEEDSKEY_INPUT_PLUGIN", "false")
+        PluginRegistry.register(NeedsKeyPlugin)
+
 
 class TestInputPlugin:
     """Test cases for InputPlugin base class."""
