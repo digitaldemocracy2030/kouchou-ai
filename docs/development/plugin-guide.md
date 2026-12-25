@@ -612,7 +612,7 @@ def test_custom_analysis_plugin(tmp_path: Path):
         input_dir=tmp_path,
         dataset="test",
         provider="openai",
-        model="gpt-4o-mini",
+        model="gpt-5.6-luna",
     )
 
     # テスト用入力

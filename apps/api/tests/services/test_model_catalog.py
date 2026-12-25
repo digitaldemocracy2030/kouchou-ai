@@ -25,18 +25,28 @@ def test_verified_openai_models_are_selectable_with_evidence(client):
         response = client.get("/admin/models?provider=openai")
         assert response.status_code == 200
         rows = {row["value"]: row for row in response.json()}
-        for model in ("gpt-4o-mini", "gpt-4o", "gpt-5.6-terra", "gpt-5.6-luna"):
+        for model in ("gpt-5.6-terra", "gpt-5.6-luna"):
             assert rows[model]["verified"] is True
             assert rows[model]["available"] is True
             assert rows[model]["deprecated"] is False
             assert rows[model]["verification_source"] == (
                 "https://github.com/digitaldemocracy2030/kouchou-ai/issues/912#issuecomment-6381103311"
             )
-        assert rows["o3-mini"]["available"] is False
-        assert rows["o3-mini"]["deprecated"] is True
+        # 提供終了のモデルは、保存済みの設定で再選択を案内できるように行を残す
+        for model in ("gpt-4o-mini", "gpt-4o", "o3-mini"):
+            assert rows[model]["available"] is False
+            assert rows[model]["deprecated"] is True
         assert rows["o3-mini"]["verified"] is False
     finally:
         client.app.dependency_overrides.pop(verify_admin_api_key, None)
+
+
+def test_first_selectable_openai_model_is_the_default():
+    """管理画面は先頭の選択可能なモデルを初期値にするので、既定のモデルと揃える。"""
+    from analysis_core.config import DEFAULT_CHAT_MODEL
+
+    first = next(row for row in models_for_provider("openai", "chat") if row["available"])
+    assert first["value"] == DEFAULT_CHAT_MODEL
 
 
 def test_requested_gemini_models_are_selectable_but_unverified(monkeypatch):

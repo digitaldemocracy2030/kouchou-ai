@@ -9,6 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+# OpenAI の既定のチャットモデル。model を省略した時に使う（gpt-4o 系・gpt-4.1 系は 2027-01-14 に提供終了）
+DEFAULT_CHAT_MODEL = "gpt-5.6-luna"
+
 
 @dataclass
 class StepConfig:
@@ -30,7 +33,7 @@ class PipelineConfig:
     # Analysis settings
     question: str
     intro: str = ""
-    model: str = "gpt-4o-mini"
+    model: str = DEFAULT_CHAT_MODEL
     provider: str = "openai"
 
     # Step configurations
@@ -50,7 +53,7 @@ class PipelineConfig:
             output_dir=Path(data.get("output_dir", "")),
             question=data.get("question", ""),
             intro=data.get("intro", ""),
-            model=data.get("model", "gpt-4o-mini"),
+            model=data.get("model", DEFAULT_CHAT_MODEL),
             provider=data.get("provider", "openai"),
         )
 

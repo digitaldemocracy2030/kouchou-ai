@@ -167,7 +167,9 @@ class TestVerifyApiKey:
             mock_request.assert_called_once()
             _, kwargs = mock_request.call_args
             assert kwargs["provider"] == "openai"
-            assert kwargs["model"] == "gpt-4o-mini"
+            assert kwargs["model"] == "gpt-5.6-luna"
+            # Flex は最長 900 秒待つので、接続確認は標準処理で送る
+            assert kwargs["allow_flex"] is False
 
     @pytest.mark.parametrize("provider", ["azure", "openrouter", "local"])
     def test_verify_selected_provider_settings(self, client, provider):

@@ -13,6 +13,7 @@ from openai import AzureOpenAI, OpenAI
 from pydantic import BaseModel, ValidationError
 from tenacity import retry, retry_if_exception, retry_if_exception_type, stop_after_attempt, wait_exponential
 
+from analysis_core.config import DEFAULT_CHAT_MODEL
 from analysis_core.env_file import load_env_file
 from analysis_core.services.error_summary import redact_secrets
 from analysis_core.services.timeouts import DEFAULT_REQUEST_TIMEOUT_SECONDS, openai_flex_timeout_from_env
@@ -36,6 +37,10 @@ _OPENAI_FLEX_EXCLUDED_TOKENS = frozenset(
     {"pro", "chat", "codex", "realtime", "audio", "search", "transcribe", "tts", "image"}
 )
 _OPENAI_FLEX_EXACT_MODELS = frozenset({"o3", "o4-mini"})
+# Flex のリソース不足を表す 429 のエラーコード。現在の公式ガイドは flex_unavailable と書く
+# (https://developers.openai.com/api/docs/guides/flex-processing#resource-unavailable-errors)。
+# 以前の名前 resource_unavailable も受け付ける。
+_OPENAI_FLEX_UNAVAILABLE_CODES = frozenset({"flex_unavailable", "resource_unavailable"})
 
 
 class LLMResponseBlockedError(ValueError):
@@ -171,8 +176,8 @@ def _openai_flex_timeout_seconds(timeout_seconds: int) -> int:
 
 
 def _is_openai_flex_unavailable(error: openai.RateLimitError) -> bool:
-    """Flex のリソース不足 (429 resource_unavailable) か。通常の rate limit / quota 超過とは区別する。"""
-    return getattr(error, "code", None) == "resource_unavailable"
+    """Flex のリソース不足 (429 flex_unavailable) か。通常の rate limit / quota 超過とは区別する。"""
+    return getattr(error, "code", None) in _OPENAI_FLEX_UNAVAILABLE_CODES
 
 
 def _is_retryable_rate_limit(error: BaseException) -> bool:
@@ -199,6 +204,7 @@ def _build_openai_chat_payload(
     messages: list[dict],
     timeout_seconds: int,
     response_format: Any | None,
+    allow_flex: bool = True,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": model,
@@ -212,18 +218,23 @@ def _build_openai_chat_payload(
     if response_format is not None:
         payload["response_format"] = response_format
     if _should_use_openai_flex(model):
-        payload["service_tier"] = "flex"
-        payload["timeout"] = _openai_flex_timeout_seconds(timeout_seconds)
+        if allow_flex:
+            payload["service_tier"] = "flex"
+            payload["timeout"] = _openai_flex_timeout_seconds(timeout_seconds)
+        else:
+            # 未指定（auto）だとプロジェクトの設定で Flex になり得るので、標準処理を明示する
+            payload["service_tier"] = "default"
     return payload
 
 
 def request_to_openai(
     messages: list[dict],
-    model: str = "gpt-4",
+    model: str = DEFAULT_CHAT_MODEL,
     is_json: bool = False,
     json_schema: dict | type[BaseModel] | None = None,
     user_api_key: str | None = None,
     timeout_seconds: int = DEFAULT_REQUEST_TIMEOUT_SECONDS,
+    allow_flex: bool = True,
 ) -> tuple[str, int, int, int]:  # 戻り値を文字列とトークン使用量(入力・出力・合計)のタプルに変更
     openai.api_type = "openai"
     token_usage_input = 0  # 入力トークン使用量を追跡する変数
@@ -240,7 +251,7 @@ def request_to_openai(
         if json_schema:  # 両方有効化されていたら、json_schemaを優先
             response_format = json_schema
 
-    payload = _build_openai_chat_payload(model, messages, timeout_seconds, response_format)
+    payload = _build_openai_chat_payload(model, messages, timeout_seconds, response_format, allow_flex)
 
     try:
         try:
@@ -248,7 +259,7 @@ def request_to_openai(
         except openai.RateLimitError as e:
             if payload.get("service_tier") != "flex" or not _is_openai_flex_unavailable(e):
                 raise
-            # Flex はリソース不足時に 429 (resource_unavailable) を返し、課金されない。
+            # Flex はリソース不足時に 429 (flex_unavailable) を返し、課金されない。
             # "auto" は自動選択で再び Flex になり得るため、"default" で標準処理を明示する。
             # 以降のリトライは標準処理のみで行い、Flex を叩き直さない。
             logging.warning(
@@ -796,13 +807,14 @@ def request_to_local_llm(
 
 def request_to_chat_ai(
     messages: list[dict],
-    model: str = "gpt-4o",
+    model: str = DEFAULT_CHAT_MODEL,
     is_json: bool = False,
     json_schema: dict | type[BaseModel] | None = None,
     provider: str = "openai",
     local_llm_address: str | None = None,
     user_api_key: str | None = None,
     timeout_seconds: int = DEFAULT_REQUEST_TIMEOUT_SECONDS,
+    allow_flex: bool = True,
 ) -> tuple[str, int, int, int]:  # 戻り値を文字列とトークン使用量(入力・出力・合計)のタプルに変更
     """AIプロバイダーにチャットリクエストを送信する関数
 
@@ -813,6 +825,7 @@ def request_to_chat_ai(
         json_schema: JSONスキーマ（Pydanticモデルまたは辞書）
         provider: 使用するプロバイダー（"openai", "azure", "local", "openrouter", "gemini"）
         local_llm_address: ローカルLLMのアドレス（provider="local"の場合のみ使用）
+        allow_flex: OpenAI の Flex（安いが遅い処理）を使ってよいか。すぐ応答がほしい接続確認では False にする
 
     Returns:
         AIからのレスポンスとトークン使用量(入力・出力・合計)のタプル
@@ -827,7 +840,7 @@ def request_to_chat_ai(
     if provider == "azure":
         return request_to_azure_chatcompletion(messages, is_json, json_schema, user_api_key, timeout_seconds)
     elif provider == "openai":
-        return request_to_openai(messages, model, is_json, json_schema, user_api_key, timeout_seconds)
+        return request_to_openai(messages, model, is_json, json_schema, user_api_key, timeout_seconds, allow_flex)
     elif provider == "local":
         address = local_llm_address or "localhost:11434"
         return request_to_local_llm(messages, model, is_json, json_schema, address, timeout_seconds)
@@ -1191,7 +1204,7 @@ def _jsonschema_test():
         {"role": "user", "content": "これは素晴らしい日です。"},
     ]
 
-    response = request_to_chat_ai(messages=messages, model="gpt-4o", json_schema=response_format)
+    response = request_to_chat_ai(messages=messages, model=DEFAULT_CHAT_MODEL, json_schema=response_format)
     print("JSON Schema response example:")
     print(response)
 
@@ -1210,7 +1223,7 @@ def _basemodel_test():
         {"role": "user", "content": "Alice and Bob are going to a science fair on Friday."},
     ]
 
-    response = request_to_chat_ai(messages=messages, model="gpt-4o", json_schema=CalendarEvent)
+    response = request_to_chat_ai(messages=messages, model=DEFAULT_CHAT_MODEL, json_schema=CalendarEvent)
 
     print("Pydantic(BaseModel) schema response example:")
     print(response)

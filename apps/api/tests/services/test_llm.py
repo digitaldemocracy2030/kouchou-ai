@@ -302,6 +302,18 @@ class TestLLMService:
         assert kwargs["timeout"] == 300
         assert kwargs["temperature"] == 0
 
+    def test_request_to_openai_allow_flex_false_uses_standard_tier(self, flex_env, mock_openai_response):
+        """allow_flex=False なら標準処理を明示し、タイムアウトを Flex 向けに延ばさない（接続確認用）"""
+        messages = [{"role": "user", "content": "Hello, world!"}]
+        mock_client = self._make_mock_openai_client(mock_openai_response)
+
+        with patch("analysis_core.services.llm.OpenAI", return_value=mock_client):
+            request_to_chat_ai(messages, model="gpt-5.6-luna", timeout_seconds=30, allow_flex=False)
+
+        _, kwargs = mock_client.chat.completions.create.call_args
+        assert kwargs["service_tier"] == "default"
+        assert kwargs["timeout"] == 30
+
     def test_request_to_openai_env_override_disables_flex(self, flex_env, mock_openai_response):
         """OPENAI_USE_FLEX=falseならGPT-5系でも標準処理を使う"""
         messages = [{"role": "user", "content": "Hello, world!"}]
@@ -330,13 +342,13 @@ class TestLLMService:
         assert "temperature" not in kwargs
         assert kwargs["seed"] == 0
 
-    def test_request_to_openai_flex_falls_back_to_standard_on_rate_limit(self, flex_env, mock_openai_response):
-        """Flexがresource_unavailable(429)を返したら標準処理(default)で再送する"""
+    @pytest.mark.parametrize("code", ["flex_unavailable", "resource_unavailable"])
+    def test_request_to_openai_flex_falls_back_to_standard_on_rate_limit(self, flex_env, mock_openai_response, code):
+        """Flexがリソース不足の429を返したら標準処理(default)で再送する。
+        公式ガイドのコード flex_unavailable と、以前の名前 resource_unavailable の両方"""
         messages = [{"role": "user", "content": "Hello, world!"}]
         mock_client = self._make_mock_openai_client(mock_openai_response)
-        rate_limit_error = openai.RateLimitError(
-            message="Resource unavailable", response=MagicMock(), body={"code": "resource_unavailable"}
-        )
+        rate_limit_error = openai.RateLimitError(message="Flex unavailable", response=MagicMock(), body={"code": code})
         mock_client.chat.completions.create.side_effect = [rate_limit_error, mock_openai_response]
 
         with patch("analysis_core.services.llm.OpenAI", return_value=mock_client):
@@ -355,7 +367,7 @@ class TestLLMService:
         assert second_kwargs["timeout"] == 300
 
     def test_request_to_openai_flex_ordinary_rate_limit_retries_on_flex(self, flex_env, mock_openai_response):
-        """Flex利用中でもresource_unavailable以外の429は標準処理へ切り替えず、Flexのままリトライする"""
+        """Flex利用中でもリソース不足以外の429は標準処理へ切り替えず、Flexのままリトライする"""
         messages = [{"role": "user", "content": "Hello, world!"}]
         mock_client = self._make_mock_openai_client(mock_openai_response)
         rate_limit_error = openai.RateLimitError(
@@ -378,7 +390,7 @@ class TestLLMService:
         messages = [{"role": "user", "content": "Hello, world!"}]
         mock_client = self._make_mock_openai_client(mock_openai_response)
         flex_unavailable = openai.RateLimitError(
-            message="Resource unavailable", response=MagicMock(), body={"code": "resource_unavailable"}
+            message="Flex unavailable", response=MagicMock(), body={"code": "flex_unavailable"}
         )
         rate_limit_error = openai.RateLimitError(
             message="Rate limit exceeded", response=MagicMock(), body={"code": "rate_limit_exceeded"}
@@ -405,7 +417,7 @@ class TestLLMService:
         messages = [{"role": "user", "content": "Hello, world!"}]
         mock_client = self._make_mock_openai_client(mock_openai_response)
         flex_unavailable = openai.RateLimitError(
-            message="Resource unavailable", response=MagicMock(), body={"code": "resource_unavailable"}
+            message="Flex unavailable", response=MagicMock(), body={"code": "flex_unavailable"}
         )
         rate_limit_error = openai.RateLimitError(
             message="Rate limit exceeded", response=MagicMock(), body={"code": "rate_limit_exceeded"}
@@ -952,7 +964,7 @@ class TestLLMService:
         assert token_output == 50
         assert token_total == 100
         mock_request_to_openai.assert_called_once_with(
-            messages, "gpt-4o", False, None, None, DEFAULT_REQUEST_TIMEOUT_SECONDS
+            messages, "gpt-4o", False, None, None, DEFAULT_REQUEST_TIMEOUT_SECONDS, True
         )
 
     def test_request_to_chat_openai_use_azure(self, mock_openai_response):
@@ -1012,7 +1024,7 @@ class TestLLMService:
         assert token_output == 100
         assert token_total == 200
         mock_request_to_openai.assert_called_once_with(
-            messages, "gpt-4o", False, json_schema, None, DEFAULT_REQUEST_TIMEOUT_SECONDS
+            messages, "gpt-4o", False, json_schema, None, DEFAULT_REQUEST_TIMEOUT_SECONDS, True
         )
 
     def test_request_to_chat_openai_with_pydantic_model(self, mock_openai_response):
@@ -1039,7 +1051,7 @@ class TestLLMService:
         assert token_output == 125
         assert token_total == 250
         mock_request_to_openai.assert_called_once_with(
-            messages, "gpt-4o", False, TestModel, None, DEFAULT_REQUEST_TIMEOUT_SECONDS
+            messages, "gpt-4o", False, TestModel, None, DEFAULT_REQUEST_TIMEOUT_SECONDS, True
         )
 
     def test_validate_model_valid(self):

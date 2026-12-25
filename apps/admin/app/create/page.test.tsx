@@ -46,7 +46,7 @@ beforeEach(() => {
   mockBodyLimitBytes = Number.POSITIVE_INFINITY;
   jest.mocked(useAISettings).mockReturnValue({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-5.6-luna",
     embeddingModel: "text-embedding-3-small",
     workers: 1,
     analysisMode: "hierarchical",

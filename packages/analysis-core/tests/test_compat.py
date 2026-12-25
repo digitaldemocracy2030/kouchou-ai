@@ -11,7 +11,7 @@ class TestNormalizeConfig:
         config = {}
         result = normalize_config(config)
 
-        assert result["model"] == "gpt-4o-mini"
+        assert result["model"] == "gpt-5.6-luna"
         assert result["provider"] == "openai"
         assert result["analysis_mode"] == "hierarchical"
         assert result["is_embedded_at_local"] is False
@@ -30,7 +30,7 @@ class TestNormalizeConfig:
         assert "extraction" in result
         assert result["extraction"]["limit"] == 1000
         assert result["extraction"]["workers"] == 3
-        assert result["extraction"]["model"] == "gpt-4o-mini"
+        assert result["extraction"]["model"] == "gpt-5.6-luna"
         assert "prompt" in result["extraction"]
         assert len(result["extraction"]["prompt"]) > 0
 
@@ -132,7 +132,7 @@ class TestCreateStepContextFromConfig:
 
         assert ctx.dataset == "test-analysis"
         assert ctx.provider == "openai"
-        assert ctx.model == "gpt-4o-mini"
+        assert ctx.model == "gpt-5.6-luna"
 
     def test_uses_config_values(self):
         """Test that config values are used in context."""
