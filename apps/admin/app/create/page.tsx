@@ -33,6 +33,7 @@ import type { PolisImport } from "./polisImport";
 import type { InputType } from "./types";
 import { DEFAULT_LLM_GROUPING, isValidLLMGrouping, toLLMGroupingOptions } from "./types/llmGrouping";
 import { toAttributeKey } from "./utils/attributeKey";
+import { showErrorToast } from "./utils/error-handler";
 import { validateFormValues } from "./utils/validation";
 
 /**
@@ -265,11 +266,7 @@ export default function Page() {
         });
       }
     } catch (e) {
-      toaster.create({
-        type: "error",
-        title: "データの読み込みに失敗しました",
-        description: e as string,
-      });
+      showErrorToast(toaster, e, "データの読み込みに失敗しました");
       setLoading(false);
       return;
     }

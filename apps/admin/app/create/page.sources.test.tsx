@@ -376,3 +376,34 @@ it("CSV を選んだ後に別の入力へ移り、CSV に戻ると、CSV の列�
     attribute_年代: "30代",
   });
 });
+
+it("選んだ後に CSV が読めなくなったら、理由を文字で示し、入力した内容を残す", async () => {
+  await renderPage();
+  type(reportIdInput(), "my-report");
+  fireEvent.change(screen.getByLabelText("CSV"), {
+    target: { files: [new File(["意見\n駅前の駐輪場を増やしてほしい"], "a.csv", { type: "text/csv" })] },
+  });
+  await waitFor(() => expect(activePanel().getByLabelText("コメントカラム選択")).toHaveValue("意見"));
+
+  // ファイルが書き換えられた時などに、ブラウザが読み取りに失敗した状態にする
+  const read = jest.spyOn(FileReader.prototype, "readAsArrayBuffer").mockImplementation(function (this: FileReader) {
+    setTimeout(() => this.onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>));
+  });
+  try {
+    click(button("作成前の確認へ"));
+    // 文字列でない description を渡すと、トーストの描画で画面全体が壊れる
+    await waitFor(() =>
+      expect(errorToasts()).toEqual([
+        expect.objectContaining({
+          title: "データの読み込みに失敗しました",
+          description: "ファイルを読み取れませんでした。ファイルを選択し直してください。",
+        }),
+      ]),
+    );
+  } finally {
+    read.mockRestore();
+  }
+  expect(reportIdInput()).toHaveValue("my-report");
+  await waitFor(() => expect(button("作成前の確認へ")).toBeEnabled());
+  expect(createReport).not.toHaveBeenCalled();
+});
