@@ -32,7 +32,6 @@ import http.client
 import json
 import re
 import sys
-import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -86,6 +85,10 @@ def scan_html(html: str, finding: Finding) -> None:
         finding.internal_paths.append(("html:_base_dir", m.group(1)))
 
 
+# 読めなかった対象として数える例外。接続の切断・途中で切れた応答・不正な URL や文字コードも含む
+READ_ERRORS = (OSError, http.client.HTTPException, ValueError)
+
+
 def http_get(url: str, headers: dict[str, str] | None = None, timeout: float = 30) -> tuple[str, str]:
     req = urllib.request.Request(url, headers={"User-Agent": "kouchou-ai-leak-check/1.0", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as res:
@@ -97,7 +100,7 @@ def check_url(url: str) -> Finding:
     finding = Finding(target=url)
     try:
         body, content_type = http_get(url)
-    except (urllib.error.URLError, TimeoutError) as e:
+    except READ_ERRORS as e:
         finding.error = str(e)
         return finding
     if "json" in content_type:
@@ -116,7 +119,7 @@ def check_api_report(api_base: str, api_key: str, slug: str) -> Finding:
     try:
         body, _ = http_get(url, headers={"x-api-key": api_key})
         scan_json(json.loads(body), finding)
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+    except READ_ERRORS as e:
         finding.error = str(e)
     return finding
 
@@ -127,7 +130,7 @@ def list_api_reports(api_base: str, api_key: str) -> tuple[list[str], Finding | 
     try:
         body, _ = http_get(url, headers={"x-api-key": api_key})
         return [r["slug"] for r in json.loads(body)], None
-    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
+    except (*READ_ERRORS, KeyError, TypeError) as e:
         return [], Finding(target=url, error=f"レポートの一覧を取得できません: {e}")
 
 
@@ -135,7 +138,7 @@ def check_file(path: Path) -> Finding:
     finding = Finding(target=str(path))
     try:
         scan_json(json.loads(path.read_text(encoding="utf-8")), finding)
-    except (OSError, json.JSONDecodeError) as e:
+    except READ_ERRORS as e:
         finding.error = str(e)
     return finding
 

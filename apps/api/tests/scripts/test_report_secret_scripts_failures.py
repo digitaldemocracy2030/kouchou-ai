@@ -42,8 +42,12 @@ def _write(path, data):
 
 @pytest.fixture
 def site():
-    """path -> (Content-Type, 本文) を返すサーバー。/reports 以下は x-api-key を求める"""
+    """path -> (Content-Type, 本文) を返すサーバー。/reports 以下は x-api-key を求める
+
+    truncated に入れた path は、Content-Length より短い本文で切る
+    """
     pages = {}
+    truncated = set()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
@@ -54,6 +58,8 @@ def site():
             content_type, body = pages[self.path]
             self.send_response(200)
             self.send_header("Content-Type", content_type)
+            if self.path in truncated:
+                self.send_header("Content-Length", "1000000")
             self.end_headers()
             self.wfile.write((body if isinstance(body, str) else json.dumps(body)).encode())
 
@@ -62,7 +68,7 @@ def site():
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield SimpleNamespace(url=f"http://127.0.0.1:{server.server_port}", pages=pages)
+    yield SimpleNamespace(url=f"http://127.0.0.1:{server.server_port}", pages=pages, truncated=truncated)
     server.shutdown()
     server.server_close()
 
@@ -165,6 +171,28 @@ def test_check_all_reports_an_unreachable_api_as_unreadable(capsys):
     # ポート 9 は誰も待ち受けていない
     assert check.main(["--api-base", "http://127.0.0.1:9", "--api-key", "public-key", "--all"]) == 2
     assert "[ERROR] http://127.0.0.1:9/reports: " in capsys.readouterr().out
+
+
+def test_check_continues_after_a_target_that_breaks_while_reading(site, tmp_path, capsys):
+    """途中で切れた応答や UTF-8 でないファイルでも止まらず、「読めなかった」（2）として残りを確認する"""
+    site.truncated.update({"/reports/cut", "/cut"})
+    site.pages["/reports"] = ("application/json", [{"slug": "cut"}, {"slug": "listed"}])
+    site.pages["/reports/cut"] = site.pages["/cut"] = ("application/json", CLEAN)
+    site.pages["/reports/listed"] = ("application/json", CLEAN)
+    args = ["--api-base", site.url, "--api-key", "public-key", "--all"]
+
+    assert check.main(args) == 2
+    out = capsys.readouterr().out
+    assert f"[ERROR] {site.url}/reports/cut: " in out
+    assert f"[OK]    {site.url}/reports/listed" in out
+
+    site.pages["/reports/listed"] = ("application/json", LEAKED)
+    assert check.main(args) == 1
+
+    not_utf8 = tmp_path / "utf16.json"
+    not_utf8.write_text(json.dumps(CLEAN), encoding="utf-16")
+    assert check.main([f"{site.url}/cut", str(not_utf8)]) == 2
+    assert "漏洩あり 0 件 / エラー 2 件" in capsys.readouterr().out
 
 
 def test_check_combines_api_and_report_dir(site, tmp_path, capsys):
