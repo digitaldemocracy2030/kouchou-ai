@@ -198,5 +198,7 @@ describeWithMake("ビルド・デプロイを含むターゲットは、どの�
     expect(dockerCalls).toMatch(/^build .*azurecr\.io\/admin:latest/m);
     // 鍵は admin のサーバー側が実行時の環境変数から読む。build-arg にするとイメージの設定に残る
     expect(dockerCalls).not.toContain(validEnv.ADMIN_API_KEY);
+    // 値の無い --build-arg（環境変数から取る書き方）が戻っても気づけるよう、名前でも確かめる
+    expect(dockerCalls).not.toMatch(/--build-arg (NEXT_PUBLIC_)?ADMIN_API_KEY/);
   });
 });
