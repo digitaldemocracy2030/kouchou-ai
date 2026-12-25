@@ -386,3 +386,155 @@ def test_gemini_model_discovery_does_not_send_or_log_malformed_key(client, monke
     assert response.json()
     assert sent == []
     assert all(key not in record.getMessage() for record in caplog.records)
+
+
+def _mock_http(monkeypatch, respond):
+    """モデル一覧の取得で外へ出る通信を差し替え、送った要求を返す"""
+    import httpx
+
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return respond(request)
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "src.services.llm_models.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    return sent
+
+
+@pytest.mark.asyncio
+async def test_gemini_discovery_lists_only_text_generation_models_with_labels(monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-key")
+    models = [
+        {"name": "models/new-pro", "displayName": "New Pro", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/new-nolabel", "supportedGenerationMethods": ["countTokens", "generateContent"]},
+        {"name": "models/new-embed", "displayName": "Embed", "supportedGenerationMethods": ["embedContent"]},
+        {"name": None, "supportedGenerationMethods": ["generateContent"]},
+    ]
+    sent = _mock_http(monkeypatch, lambda request: httpx.Response(200, json={"models": models}))
+
+    rows = await get_models_by_provider("gemini")
+
+    catalog = {row["value"] for row in models_for_provider("gemini")}
+    added = {row["value"]: row for row in rows if row["value"] not in catalog}
+    assert {value: row["label"] for value, row in added.items()} == {"new-pro": "New Pro", "new-nolabel": "new-nolabel"}
+    # カタログに無いモデルは、選べるが動作未確認として出す
+    for row in added.values():
+        assert (row["provider"], row["available"], row["deprecated"], row["verified"]) == ("gemini", True, False, False)
+    # 応答しない相手でモデル選択の画面を待たせ続けない
+    assert all(request.extensions["timeout"]["read"] for request in sent)
+
+
+@pytest.mark.asyncio
+async def test_gemini_without_key_shows_the_catalog_without_sending(monkeypatch):
+    import httpx
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    sent = _mock_http(monkeypatch, lambda request: httpx.Response(500))
+
+    rows = await get_models_by_provider("gemini")
+
+    assert sent == []
+    assert [row["value"] for row in rows] == [row["value"] for row in models_for_provider("gemini")]
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openrouter"])
+@pytest.mark.parametrize(
+    ("status", "payload"), [(500, {"models": [], "data": []}), (200, {"error": "形式が違う"}), (200, None)]
+)
+@pytest.mark.asyncio
+async def test_unusable_discovery_response_falls_back_to_the_catalog(monkeypatch, provider, status, payload):
+    """取得に失敗したことが分かる注意を付けて、登録済みの一覧を出す"""
+    import httpx
+
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-key")
+    sent = _mock_http(monkeypatch, lambda request: httpx.Response(status, json=payload))
+
+    rows = await get_models_by_provider(provider)
+
+    assert len(sent) == 1
+    assert sent[0].extensions["timeout"]["read"]
+    assert [row["value"] for row in rows] == [row["value"] for row in models_for_provider(provider)]
+    assert all(row["discovery_warning"] for row in rows)
+
+
+@pytest.mark.parametrize(
+    ("address", "host"), [("gateway.example.com:8443", "gateway.example.com"), (None, "localhost")]
+)
+@pytest.mark.asyncio
+async def test_local_discovery_asks_the_address_entered_in_the_form(monkeypatch, address, host):
+    from types import SimpleNamespace
+
+    asked = []
+
+    def fake_openai(base_url, api_key):
+        asked.append(base_url)
+        models = SimpleNamespace(list=lambda: SimpleNamespace(data=[SimpleNamespace(id="llama3")]))
+        return SimpleNamespace(models=models)
+
+    monkeypatch.setattr("src.services.llm_models.OpenAI", fake_openai)
+
+    rows = await get_models_by_provider("local", address)
+
+    assert len(asked) == 1
+    assert asked[0].startswith(f"http://{host}:")
+    assert "llama3" in {row["value"] for row in rows}
+
+
+@pytest.mark.asyncio
+async def test_unknown_provider_and_unreachable_local_llm_are_errors(monkeypatch):
+    def unreachable(**kwargs):
+        raise ConnectionError("down")
+
+    monkeypatch.setattr("src.services.llm_models.OpenAI", unreachable)
+    with pytest.raises(ValueError, match="unknown-provider"):
+        await get_models_by_provider("unknown-provider")
+    with pytest.raises(ValueError, match="down"):
+        await get_models_by_provider("local", "localhost:11434")
+
+
+@pytest.mark.asyncio
+async def test_azure_rows_show_the_server_deployment_and_stay_selectable(monkeypatch):
+    monkeypatch.setenv("AZURE_CHATCOMPLETION_MODEL_NAME", "chat-model")
+    monkeypatch.setenv("AZURE_EMBEDDING_DEPLOYMENT_NAME", "embedding-deployment")
+
+    chat, embedding = await get_models_by_provider("azure")
+
+    assert (chat["kind"], chat["actual_model"]) == ("chat", "chat-model")
+    assert (embedding["kind"], embedding["actual_model"]) == ("embedding", "embedding-deployment")
+    for row in (chat, embedding):
+        assert (row["provider"], row["available"], row["deprecated"], row["verified"]) == ("azure", True, False, False)
+        assert row["label"] and row["description"]
+
+    monkeypatch.delenv("AZURE_EMBEDDING_DEPLOYMENT_NAME")
+    assert models_for_provider("azure", "embedding")[0]["actual_model"] is None
+
+
+def test_pricing_table_matches_the_price_used_for_estimates(monkeypatch):
+    monkeypatch.setenv("AZURE_CHATCOMPLETION_MODEL_NAME", "custom-model")
+    monkeypatch.setenv("AZURE_CHATCOMPLETION_INPUT_PRICE", "0")
+    monkeypatch.setenv("AZURE_CHATCOMPLETION_OUTPUT_PRICE", "2")
+
+    table = LLMPricing.pricing_table()
+
+    assert set(table) == {"openai", "azure", "gemini", "openrouter", "local"}
+    azure = table["azure"]["azure-server"]
+    assert (azure["input"], azure["output"]) == (0, 2)
+    for row in CATALOG:
+        assert table[row["provider"]][row["value"]] == price_for_model(row["provider"], row["value"])
+    assert any(price for price in table["openai"].values())
+
+
+def test_cost_is_unknown_when_a_higher_long_context_rate_may_apply(monkeypatch):
+    """合計の入力トークンが 1 回あたりの上限を超えたら、安い基本単価での見積もりを出さない"""
+    price = {"input": 1, "output": 2, "max_input_tokens_per_request": 1000}
+    monkeypatch.setattr("src.services.llm_pricing.price_for_model", lambda provider, model: price)
+
+    assert LLMPricing.calculate_cost("gemini", "m", 1000, 10) == pytest.approx(0.00102)
+    assert LLMPricing.calculate_cost("gemini", "m", 1001, 10) is None

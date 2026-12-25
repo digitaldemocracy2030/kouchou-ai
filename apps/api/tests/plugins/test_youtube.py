@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 import src.plugins.youtube as youtube_module
+from src.plugins.base import PluginConfigError
 from src.plugins.youtube import YouTubePlugin, parse_youtube_url
 
 PLAYLIST_URL = "https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"
@@ -389,3 +390,215 @@ class TestYouTubeErrorReasonEchoingApiKeyIsMasked:
         # キーの一部だけを伏せる形（先頭だけ置き換えるなど）で断片が残らないよう、キー全体が *** になっていること
         assert re.search(r"API key not valid: \*\*\*(?![0-9A-Za-z_-])", message), message
         assert str(status) in message
+
+
+VIDEO_URL = "https://youtu.be/dQw4w9WgXcQ"
+
+
+def _comment(comment_id: str, text: str, **snippet) -> dict:
+    return {"id": comment_id, "snippet": {"textDisplay": text, **snippet}}
+
+
+def _thread(top_level: dict, *replies: dict) -> dict:
+    thread: dict = {"snippet": {"topLevelComment": top_level}}
+    if replies:
+        thread["replies"] = {"comments": list(replies)}
+    return thread
+
+
+@pytest.fixture
+def threads(monkeypatch):
+    """動画 ID ごとに commentThreads の中身を決められる偽の API。求める部分（part など）の指定も確かめる。"""
+    comment_threads: dict[str, list[dict]] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        resource = request.url.path.rsplit("/", 1)[-1]
+        if resource == "playlistItems":
+            assert (params["playlistId"], params["part"]) == ("PLtest", "snippet")
+            return httpx.Response(
+                200, json={"items": [{"snippet": {"resourceId": {"videoId": v}}} for v in comment_threads]}
+            )
+        if resource == "videos":
+            assert params["part"] == "snippet"
+            items = [{"snippet": {"title": f"題名 {params['id']}"}}] if params["id"] in comment_threads else []
+            return httpx.Response(200, json={"items": items})
+        # part に replies が無いと返信が、plainText でないと改行や記号がそのまま取れない
+        assert params["part"] == "snippet,replies"
+        assert params["textFormat"] == "plainText"
+        assert 1 <= int(params["maxResults"]) <= 100
+        return httpx.Response(200, json={"items": comment_threads[params["videoId"]]})
+
+    _use_transport(monkeypatch, handler)
+    monkeypatch.setenv("YOUTUBE_API_KEY", FAKE_API_KEY)
+    return comment_threads
+
+
+class TestCommentContents:
+    """取り込んだコメントの中身（本文・リンク・属性・返信）"""
+
+    TOP = _comment("top", "親の意見", authorDisplayName="甲", publishedAt="2026-01-02T03:04:05Z", likeCount=7)
+    REPLY = _comment("reply", "返信の意見", authorDisplayName="乙", publishedAt="2026-01-03T00:00:00Z", likeCount=2)
+    TOP_ROW = {
+        "comment-id": "top",
+        "comment-body": "親の意見",
+        "source": "YouTube",
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&lc=top",
+        "attribute_author": "甲",
+        "attribute_published_at": "2026-01-02T03:04:05Z",
+        "attribute_like_count": 7,
+        "attribute_video_title": "題名 dQw4w9WgXcQ",
+    }
+    REPLY_ROW = {
+        "comment-id": "reply",
+        "comment-body": "返信の意見",
+        "source": "YouTube",
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&lc=reply",
+        "attribute_author": "乙",
+        "attribute_published_at": "2026-01-03T00:00:00Z",
+        "attribute_like_count": 2,
+        "attribute_video_title": "題名 dQw4w9WgXcQ",
+    }
+
+    def test_replies_are_excluded_unless_requested(self, threads):
+        threads["dQw4w9WgXcQ"] = [_thread(self.TOP, self.REPLY)]
+
+        assert YouTubePlugin().fetch_data(VIDEO_URL).to_dicts() == [self.TOP_ROW]
+
+    def test_replies_are_included_and_marked(self, threads):
+        """返信も取り込むときは、返信自身の本文・投稿者・リンクで取り込み、返信だと分かるようにする"""
+        # 返信の無いスレッドが混ざっていても続ける
+        threads["dQw4w9WgXcQ"] = [_thread(self.TOP, self.REPLY), _thread(_comment("alone", "返信なし"))]
+
+        rows = YouTubePlugin().fetch_data(VIDEO_URL, include_replies=True).to_dicts()
+
+        # 返信でないコメントの値（空か False か）は決めず、返信だけに印が付くことを見る
+        assert [r.pop("attribute_is_reply") in ("true", True) for r in rows] == [False, True, False]
+        assert rows[:2] == [self.TOP_ROW, self.REPLY_ROW]
+        # 投稿者などが応答に無いコメントも落とさない
+        assert rows[2]["comment-body"] == "返信なし"
+        assert (rows[2]["attribute_author"], rows[2]["attribute_like_count"]) == ("", 0)
+
+    def test_playlist_keeps_every_video_with_the_same_columns(self, threads):
+        """返信のある動画・無い動画・コメント 0 件の動画が混ざっても、列をそろえて 1 つにまとめる"""
+        threads["dQw4w9WgXcQ"] = [_thread(self.TOP, self.REPLY)]
+        threads["emptyaaaaaa"] = []
+        threads["secondaaaaa"] = [_thread(_comment("other", "別の動画の意見", likeCount=1))]
+
+        df = YouTubePlugin().fetch_data("https://www.youtube.com/playlist?list=PLtest", include_replies=True)
+
+        rows = df.to_dicts()
+        assert [(r["comment-id"], r.pop("attribute_is_reply")) for r in rows] == [
+            ("top", False),
+            ("reply", True),
+            ("other", False),
+        ]
+        assert rows[:2] == [self.TOP_ROW, self.REPLY_ROW]
+        assert rows[2]["attribute_video_title"] == "題名 secondaaaaa"
+        assert rows[2]["url"] == "https://www.youtube.com/watch?v=secondaaaaa&lc=other"
+        assert rows[2]["attribute_like_count"] == 1
+
+    def test_playlist_without_replies_has_no_reply_column(self, threads):
+        threads["dQw4w9WgXcQ"] = [_thread(self.TOP, self.REPLY)]
+
+        df = YouTubePlugin().fetch_data("https://www.youtube.com/playlist?list=PLtest")
+
+        assert df.to_dicts() == [self.TOP_ROW]
+
+    def test_playlist_with_no_comments_is_an_empty_table_with_columns(self, threads):
+        threads["emptyaaaaaa"] = []
+
+        df = YouTubePlugin().fetch_data("https://www.youtube.com/playlist?list=PLtest")
+
+        assert len(df) == 0
+        assert df.columns == list(self.TOP_ROW)
+
+
+class TestMaxResults:
+    """取得件数の上限（YouTube API の利用枠と、取り込む件数を利用者が決める）"""
+
+    def test_default_limit_is_1000(self, monkeypatch):
+        pages: list[str | None] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/videos"):
+                return httpx.Response(200, json={"items": [{"snippet": {"title": "t"}}]})
+            pages.append(request.url.params.get("pageToken"))
+            size = int(request.url.params["maxResults"])
+            items = [_thread(_comment(f"p{len(pages)}-{i}", "x")) for i in range(size)]
+            return httpx.Response(200, json={"items": items, "nextPageToken": str(len(pages))})
+
+        _use_transport(monkeypatch, handler)
+        monkeypatch.setenv("YOUTUBE_API_KEY", FAKE_API_KEY)
+
+        assert len(YouTubePlugin().fetch_data(VIDEO_URL)) == 1000
+        assert len(pages) == 10
+        assert len(YouTubePlugin().fetch_data(VIDEO_URL, max_results=30)) == 30
+        assert len(pages) == 11
+
+    def test_playlist_limit_is_shared_among_videos(self, fake_youtube, monkeypatch):
+        """上限に達したら、残りの動画を読みに行かない"""
+        monkeypatch.setitem(globals(), "COMMENTS_PER_VIDEO", 20)
+
+        df = YouTubePlugin().fetch_data(PLAYLIST_URL, max_results=25)
+
+        assert len(df) == 25
+        video_ids = [r.url.params["videoId"] for r in fake_youtube.requests if r.url.path.endswith("/commentThreads")]
+        # 5 本で 25 件なら 1 本あたり 5 件だが、少なすぎないよう 1 本 10 件までは取る
+        assert video_ids == VIDEO_IDS[:3]
+
+    def test_long_playlist_is_cut_at_50_videos(self, monkeypatch):
+        """動画の多いプレイリストでも失敗せず、先頭 50 本から取り込む"""
+        fetched: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            params = request.url.params
+            if request.url.path.endswith("/playlistItems"):
+                start, size = int(params.get("pageToken") or 0), int(params["maxResults"])
+                assert size <= 50  # API の上限
+                items = [{"snippet": {"resourceId": {"videoId": f"v{start + i}"}}} for i in range(size)]
+                return httpx.Response(200, json={"items": items, "nextPageToken": str(start + size)})
+            if request.url.path.endswith("/videos"):
+                return httpx.Response(200, json={"items": [{"snippet": {"title": "t"}}]})
+            fetched.append(params["videoId"])
+            return httpx.Response(200, json={"items": [_thread(_comment(f"c-{params['videoId']}", "x"))]})
+
+        _use_transport(monkeypatch, handler)
+        monkeypatch.setenv("YOUTUBE_API_KEY", FAKE_API_KEY)
+
+        df = YouTubePlugin().fetch_data(PLAYLIST_URL)
+
+        assert fetched == [f"v{i}" for i in range(50)]
+        assert len(df) == 50
+
+
+class TestErrorClassification:
+    def test_429_without_reason_is_a_quota_error(self, fake_youtube):
+        """本文に理由が無い 429 でも、動画を飛ばさずに中止する"""
+        fake_youtube.failures[VIDEO_IDS[1]] = httpx.Response(429, text="too many")
+
+        with pytest.raises(ValueError, match="利用上限"):
+            YouTubePlugin().fetch_data(PLAYLIST_URL, max_results=1000)
+
+    def test_404_without_reason_skips_only_that_video(self, fake_youtube):
+        fake_youtube.failures[VIDEO_IDS[1]] = httpx.Response(404, text="not json")
+
+        df = YouTubePlugin().fetch_data(PLAYLIST_URL, max_results=1000)
+
+        assert len(df) == (len(VIDEO_IDS) - 1) * COMMENTS_PER_VIDEO
+
+    def test_missing_video_is_named(self, threads):
+        with pytest.raises(ValueError, match="動画が見つかりません: dQw4w9WgXcQ"):
+            YouTubePlugin().fetch_data(VIDEO_URL)
+
+    def test_invalid_url_is_explained_without_calling_api(self, fake_youtube):
+        with pytest.raises(ValueError, match="無効なYouTube URL"):
+            YouTubePlugin().fetch_data("https://example.com/video")
+        assert fake_youtube.requests == []
+
+    def test_missing_api_key_stops_before_calling_api(self, fake_youtube, monkeypatch):
+        """API キーを設定していないときは、API を呼ぶ前に設定の不足として止める"""
+        monkeypatch.delenv("YOUTUBE_API_KEY")
+        with pytest.raises(PluginConfigError, match="YOUTUBE_API_KEY"):
+            YouTubePlugin().fetch_data(VIDEO_URL)
+        assert fake_youtube.requests == []
