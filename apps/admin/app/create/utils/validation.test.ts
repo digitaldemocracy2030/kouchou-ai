@@ -216,4 +216,62 @@ describe("validateFormValues", () => {
 
     expect(result).toEqual({ isValid: true });
   });
+
+  const valid: Parameters<typeof validateFormValues>[0] = {
+    input: "test-report",
+    question: "",
+    intro: "",
+    clusterLv1: 5,
+    clusterLv2: 10,
+    model: "gpt-4o",
+    extractionPrompt: "extract",
+    inputType: "file",
+    csv: new File(["id,comment\n1,test"], "test.csv", { type: "text/csv" }),
+    spreadsheetImported: false,
+    selectedCommentColumn: "comment",
+    csvColumns: ["id", "comment"],
+    pluginSelectedCommentColumn: "",
+  };
+
+  test.each<[string, Partial<typeof valid>, string]>([
+    ["モデル一覧を取得できていない", { modelError: "モデル一覧を取得できませんでした" }, "モデル一覧"],
+    ["ID が空", { input: "" }, "ID"],
+    ["ID に使えない文字がある", { input: "Test Report" }, "ID"],
+    ["第1階層が 0", { clusterLv1: 0 }, "第1階層"],
+    ["第2階層が 0", { clusterLv2: 0 }, "第2階層"],
+    ["モデルが未選択", { model: "" }, "モデル"],
+    ["抽出プロンプトが空", { extractionPrompt: "" }, "抽出プロンプト"],
+    ["コメント列が未選択", { selectedCommentColumn: "" }, "コメントカラム"],
+    [
+      "プラグインのコメント列が未選択",
+      { inputType: "plugin:youtube", pluginImported: true, pluginSelectedCommentColumn: "" },
+      "コメントカラム",
+    ],
+  ])("%s場合は、その項目を示して止める", (_, override, message) => {
+    expect(validateFormValues({ ...valid, ...override })).toEqual({
+      isValid: false,
+      errorMessage: expect.stringContaining(message),
+    });
+  });
+
+  // 他の入力元の取り込みが済んでいても、選んでいる入力元のデータが無ければ進めない
+  const allImported = { polisImported: true, spreadsheetImported: true, pluginImported: true };
+  test.each<[string, Partial<typeof valid>, Partial<typeof valid>]>([
+    ["file", { csv: null }, {}],
+    ["polis", { polisImported: false }, {}],
+    ["spreadsheet", { spreadsheetImported: false }, {}],
+    ["plugin:youtube", { pluginImported: false }, { pluginSelectedCommentColumn: "comment" }],
+  ])("%s を選んでいる時は、その入力元のデータがある時だけ進める", (inputType, missing, extra) => {
+    const values = { ...valid, ...allImported, inputType, ...extra };
+    expect(validateFormValues(values)).toEqual({ isValid: true });
+    expect(validateFormValues({ ...values, ...missing })).toEqual({
+      isValid: false,
+      errorMessage: expect.stringContaining("入力データ"),
+    });
+  });
+
+  test("LocalLLM でもモデル一覧が取れていれば進める", () => {
+    const modelOptions = [{ value: "llama3", label: "Llama 3" }];
+    expect(validateFormValues({ ...valid, provider: "local", modelOptions })).toEqual({ isValid: true });
+  });
 });

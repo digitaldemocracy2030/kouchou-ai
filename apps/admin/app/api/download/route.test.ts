@@ -41,7 +41,9 @@ afterEach(async () => {
 
 it("builder の ZIP をそのまま中継し、slugs を builder に渡す", async () => {
   let received = "";
+  let builderRequest: http.IncomingMessage | undefined;
   process.env.CLIENT_STATIC_BUILD_BASEPATH = await startBuilder((req, res) => {
+    builderRequest = req;
     let body = "";
     req.on("data", (chunk) => {
       body += chunk;
@@ -60,6 +62,10 @@ it("builder の ZIP をそのまま中継し、slugs を builder に渡す", asy
   expect(res.headers.get("Content-Disposition")).toMatch(/^attachment; filename=kouchou-ai-.+\.zip$/);
   expect(await res.text()).toBe("PK\u0003\u0004zip");
   expect(JSON.parse(received)).toEqual({ slugs: "x,y" });
+  expect(builderRequest?.method).toBe("POST");
+  expect(builderRequest?.url).toBe("/build");
+  // builder は JSON と示された本文だけを読む
+  expect(builderRequest?.headers["content-type"]).toBe("application/json");
 });
 
 it("builder がビルドの失敗を返したら 500 の JSON を返す", async () => {
