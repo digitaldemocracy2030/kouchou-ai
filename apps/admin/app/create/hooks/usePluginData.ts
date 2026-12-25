@@ -14,7 +14,10 @@ const NO_COLUMNS: PluginColumns = { columns: [], commentColumn: "", attributeCol
  * プラグインデータを管理するカスタムフック
  * @param activePluginId 開いているタブのプラグイン。列の候補と選択は、このプラグインのものを返す
  */
-export function usePluginData(onDataLoaded: (commentCount: number) => void, activePluginId: string | null) {
+export function usePluginData(
+  onDataLoaded: (pluginId: string, commentCount: number) => void,
+  activePluginId: string | null,
+) {
   // 利用可能なプラグイン一覧
   const [plugins, setPlugins] = useState<PluginManifest[]>([]);
   const [pluginsLoading, setPluginsLoading] = useState<boolean>(true);
@@ -81,7 +84,7 @@ export function usePluginData(onDataLoaded: (commentCount: number) => void, acti
         updateColumns(pluginId, { commentColumn: bestColumn });
       }
 
-      onDataLoaded(data.length);
+      onDataLoaded(pluginId, data.length);
     },
     [onDataLoaded, updateColumns],
   );
@@ -267,7 +270,7 @@ export function usePluginData(onDataLoaded: (commentCount: number) => void, acti
           description: `${result.commentCount} 件のコメントをインポートしました`,
         });
 
-        onDataLoaded(result.commentCount);
+        onDataLoaded(pluginId, result.commentCount);
       } catch (error) {
         showErrorToast(toaster, error, "インポートエラー");
       } finally {

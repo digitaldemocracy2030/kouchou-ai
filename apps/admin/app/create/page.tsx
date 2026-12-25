@@ -62,11 +62,11 @@ export default function Page() {
   const inputData = useInputData(clusterSettings.setRecommended);
   const { getInputType } = inputData;
   const { setRecommended } = clusterSettings;
-  // 取り込み中に別の入力（Polis など）へ切り替えていたら、クラスタ数をそちらの値のまま残す。
+  // 取り込み中に別の入力（Polis や別のプラグインなど）へ切り替えていたら、クラスタ数をそちらの値のまま残す。
   // プラグインのタブに戻った時に handleTabValueChange が取り込んだ件数から決め直す
   const handlePluginDataLoaded = useCallback(
-    (commentCount: number) => {
-      if (getInputType().startsWith("plugin:")) setRecommended(commentCount);
+    (pluginId: string, commentCount: number) => {
+      if (getInputType() === `plugin:${pluginId}`) setRecommended(commentCount);
     },
     [getInputType, setRecommended],
   );

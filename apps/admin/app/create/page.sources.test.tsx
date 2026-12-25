@@ -302,6 +302,39 @@ describe("プラグインからの取り込み", () => {
     expect(comments).toEqual([expect.objectContaining({ comment: "動画への意見 1", attribute_言語: "ja" })]);
   });
 
+  it("取り込みの途中で別のプラグインに移ったら、後から届いた件数でグループ数を変えない", async () => {
+    jest.mocked(getPlugins).mockResolvedValue([plugin({}), plugin({ id: "forum", name: "掲示板" })]);
+    const result = (commentCount: number) => ({
+      success: true,
+      comments: [pluginRow(1)],
+      commentCount,
+      error: null,
+      filePath: null,
+    });
+    let finishYouTube = () => {};
+    jest.mocked(importPluginData).mockImplementation((id) =>
+      id === "forum"
+        ? Promise.resolve(result(64))
+        : new Promise((resolve) => {
+            finishYouTube = () => resolve(result(1000));
+          }),
+    );
+    const press = async (name: string) => click(await screen.findByRole("button", { name }));
+    await renderPage();
+    await openTab("YouTube");
+    type(screen.getByLabelText("YouTube URL"), "https://example.com/video");
+    await press("インポート");
+    await openTab("掲示板");
+    type(await screen.findByLabelText("掲示板 URL"), "https://example.com/forum");
+    await press("インポート");
+    expect(await screen.findByText("インポート完了")).toBeVisible();
+    await act(async () => finishYouTube());
+
+    const { inputType, cluster } = await create();
+    expect(inputType).toBe("plugin:forum");
+    expect(cluster).toEqual([4, 16]);
+  });
+
   it("設定が足りないプラグインは、不足している設定を示して取り込みの操作を出さない", async () => {
     jest
       .mocked(getPlugins)

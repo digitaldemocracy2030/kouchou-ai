@@ -412,7 +412,7 @@ it("プラグインの取り込み中にPolisへ移っても、Polisのクラス
 
     // プラグインの取り込みが、Polis に移った後で終わる
     const onPluginDataLoaded = jest.mocked(usePluginData).mock.calls[0][0];
-    act(() => onPluginDataLoaded(1000));
+    act(() => onPluginDataLoaded("source", 1000));
     await user.click(screen.getByRole("button", { name: "作成前の確認へ" }));
     expect(await screen.findByText("クラスタ数：第1階層 2 / 第2階層 4")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "設定に戻る" }));
