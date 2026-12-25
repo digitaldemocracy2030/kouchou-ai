@@ -33,6 +33,8 @@
     # オプション: 環境設定
     ENVIRONMENT=development
 
+API キーを `.env` に直接書きたくない場合は、[1Password から渡す](secret-manager.md)こともできます（任意）。
+
 ### 3. アプリケーションの起動
 
     docker compose up

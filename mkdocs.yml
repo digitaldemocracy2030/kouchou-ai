@@ -97,6 +97,7 @@ nav:
       - Windowsセットアップ: self-hosting/windows-setup.md
       - Macセットアップ: self-hosting/mac-setup.md
       - Linuxセットアップ: self-hosting/linux-setup.md
+      - APIキーを1Passwordから渡す（任意）: self-hosting/secret-manager.md
       - APIの課金と429エラー（残高不足・レート制限）: self-hosting/api-billing-and-rate-limits.md
       - Amazon Bedrock（東京リージョン）で動かす: self-hosting/amazon-bedrock.md
       - ローカルLLMのモデル選び（品質の測定結果）: self-hosting/local-llm-models.md
