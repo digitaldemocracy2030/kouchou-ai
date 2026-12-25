@@ -302,7 +302,7 @@ export default function Page({ params }: PageProps) {
       if (aiSettings.isEmbeddedAtLocal !== (config.is_embedded_at_local ?? false)) {
         overrides.is_embedded_at_local = aiSettings.isEmbeddedAtLocal;
       }
-      if ((aiSettings.localLLMAddress || "") !== (config.local_llm_address || "")) {
+      if (aiSettings.provider === "local" && (aiSettings.localLLMAddress || "") !== (config.local_llm_address || "")) {
         overrides.local_llm_address = aiSettings.localLLMAddress || "";
       }
       const previousClusters = clusterSettingsFromConfig(config);

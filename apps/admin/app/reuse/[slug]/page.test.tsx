@@ -359,6 +359,22 @@ describe("再利用元の設定の引き継ぎと変更", () => {
     expect(params.overrides).toEqual({ provider: "local", model: "gpt-b", local_llm_address: "new-llm:5678" });
   });
 
+  it("LocalLLM を使わない再利用では、ブラウザに残っている接続先を送らない", async () => {
+    window.localStorage.setItem("kouchou_ai_local_llm_address", JSON.stringify("my-llm:9999"));
+    await openPage({ ...fullConfig, local_llm_address: null });
+    const [, params] = await submit();
+    expect(params.overrides).toBeUndefined();
+  });
+
+  it("LocalLLM から他のプロバイダーに変えたら、接続先を送らない", async () => {
+    await openPage({ ...fullConfig, provider: "local", local_llm_address: "llm:1234" });
+    fireEvent.change(screen.getByPlaceholderText("ollama:11434"), { target: { value: "new-llm:5678" } });
+    change("AIプロバイダー", "openai");
+    await waitForModel("gpt-b");
+    const [, params] = await submit();
+    expect(params.overrides).toEqual({ provider: "openai", model: "gpt-b" });
+  });
+
   it("プロンプトを 1 つだけ変えたら、残りのプロンプトは送らない", async () => {
     await openPage();
     change("要約プロンプト", "新しい要約");
