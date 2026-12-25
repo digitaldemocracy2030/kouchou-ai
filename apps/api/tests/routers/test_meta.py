@@ -89,6 +89,18 @@ def test_unset_metadata_hides_links(client, meta_dirs, url):
 
 
 @pytest.mark.parametrize("url", METADATA_URLS)
+def test_missing_metadata_files_return_empty_metadata(client, meta_dirs, url):
+    """運営者のファイルも見本も無いときは、エラーにせず未設定として返す"""
+    _, default = meta_dirs
+    (default / "metadata.json").unlink()
+
+    response = client.get(url)
+
+    assert response.status_code == 200
+    assert response.json() == {**dict.fromkeys(CUSTOM_METADATA), "isDefault": True}
+
+
+@pytest.mark.parametrize("url", METADATA_URLS)
 def test_broken_metadata_is_an_error(client, meta_dirs, url):
     """運営者のメタデータが壊れているとき、見本の内容で黙って代用しない"""
     custom, _ = meta_dirs

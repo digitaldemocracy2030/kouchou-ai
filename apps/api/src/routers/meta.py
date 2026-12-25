@@ -54,7 +54,7 @@ async def get_metadata() -> Metadata:
         )
     except FileNotFoundError:
         # メタデータファイルが存在しない場合は空のメタデータを返す
-        return Metadata()
+        return Metadata(isDefault=True)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
 
@@ -119,6 +119,6 @@ async def get_metadata_json() -> Metadata:
         )
     except FileNotFoundError:
         # メタデータファイルが存在しない場合は空のメタデータを返す
-        return Metadata()
+        return Metadata(isDefault=True)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
