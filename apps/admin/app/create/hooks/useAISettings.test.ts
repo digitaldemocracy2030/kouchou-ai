@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useLayoutEffect, useRef } from "react";
 import { useAISettings } from "./useAISettings";
 
 const serverCatalog = require("../../../../api/src/services/model_catalog.json");
@@ -313,5 +314,46 @@ describe("モデルと埋め込みモデルの選択", () => {
     expect(result.current.isEmbeddingModelDisabled()).toBe(true);
     expect(result.current.embeddingModel).toBe("");
     expect(result.current.selectedPrices).toEqual({ chat: chat.price, embedding: null });
+  });
+});
+
+describe("復元するモデルと、モデル一覧の届く順番", () => {
+  const catalog = [
+    { ...chat, value: "first" },
+    { ...chat, value: "original" },
+  ];
+  type Settings = ReturnType<typeof useAISettings>;
+  // 再利用画面が、元のレポートの設定を反映する時と同じ呼び方
+  const restore = (settings: Settings, provider: string) => {
+    settings.handleProviderChange(select(provider));
+    settings.handleModelChange(select("original"));
+  };
+  const listed = (settings: Settings) => settings.getCurrentModels().some((option) => option.value === "first");
+
+  /** when が初めて真になった描画の直後（useEffect が動く前）に、元の設定を反映する */
+  const renderAndRestore = (provider: string, when: (settings: Settings) => boolean) =>
+    renderHook(() => {
+      const settings = useAISettings();
+      const restored = useRef(false);
+      useLayoutEffect(() => {
+        if (restored.current || !when(settings)) return;
+        restored.current = true;
+        restore(settings, provider);
+      });
+      return { ...settings, restored: restored.current };
+    });
+
+  describe.each(["openai", "gemini"])("元のプロバイダーが %s", (provider) => {
+    it.each<[string, (settings: Settings) => boolean]>([
+      ["一覧より先に", (settings) => !listed(settings)],
+      ["一覧が届いてから、先頭のモデルが選ばれるまでの間に", (settings) => listed(settings) && settings.model === ""],
+      ["先頭のモデルが選ばれた後に", (settings) => settings.model === "first"],
+    ])("%s元の設定が届いても、元のモデルが残る", async (_, when) => {
+      respond(catalog);
+      const { result } = renderAndRestore(provider, when);
+      await waitFor(() => expect(result.current).toMatchObject({ restored: true, provider, modelError: "" }));
+      expect(result.current.model).toBe("original");
+      expect(stored("model")).toBe("original");
+    });
   });
 });
