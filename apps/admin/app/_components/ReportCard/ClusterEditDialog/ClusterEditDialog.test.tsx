@@ -275,6 +275,23 @@ describe("ClusterEditDialog", () => {
       expect(await save(user)).toEqual({ id: "cluster-4", label: "Test Cluster 4", description: "D4" });
     });
 
+    it("階層を変えてすぐ保存しても、選択欄に出ているグループの内容を送る（一覧の並びが件数順でない場合）", async () => {
+      const small = { ...mockClusters[2], id: "cluster-4", label: "Test Cluster 4", description: "D4", value: 1 };
+      const user = await open([mockClusters[0], small, mockClusters[2]]);
+      await pick(user, 0, "第2階層");
+      await waitFor(() => expect(screen.getByPlaceholderText("タイトルを入力")).toHaveValue("Test Cluster 3"));
+      expect(await save(user)).toEqual({
+        id: "cluster-3",
+        label: "Test Cluster 3",
+        description: mockClusters[2].description,
+      });
+    });
+
+    it("第2階層に同じ件数のグループがあっても、最初は第1階層のグループの内容を出す", async () => {
+      const user = await open([{ ...mockClusters[2], value: mockClusters[0].value }, mockClusters[0]]);
+      expect(await save(user)).toMatchObject({ id: "cluster-1", label: "Test Cluster 1" });
+    });
+
     it("一覧の並びが件数順でなくても、最初に表示した内容と送る ID がずれない", async () => {
       const user = await open([mockClusters[1], mockClusters[0], mockClusters[2]]);
       expect(screen.getByPlaceholderText("タイトルを入力")).toHaveValue("Test Cluster 1");

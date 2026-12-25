@@ -88,7 +88,9 @@ type DialogProps = {
 
 function Dialog({ clusters, report, isOpen, setIsOpen }: DialogProps) {
   const sortedCluster = [...clusters].sort((a, b) => b.value - a.value);
-  const firstCluster = sortedCluster[0];
+  // 階層を選んだとき、選択欄の先頭に出るグループ（その階層で件数が最大）
+  const firstClusterOfLevel = (level: number) => sortedCluster.find((c) => c.level === level);
+  const firstCluster = firstClusterOfLevel(1) ?? sortedCluster[0];
   const [selectedClusterId, setSelectedClusterId] = useState<string>(firstCluster.id);
   const [selectedLevel, setSelectedLevel] = useState<number>(1); // デフォルトの階層は1
 
@@ -154,7 +156,7 @@ function Dialog({ clusters, report, isOpen, setIsOpen }: DialogProps) {
                     onValueChange={(item) => {
                       const level = Number(item.value[0]);
                       setSelectedLevel(level);
-                      const c = clusters.find((c) => c.level === level);
+                      const c = firstClusterOfLevel(level);
                       if (!c) return;
                       setSelectedClusterId(c.id);
                     }}
