@@ -31,7 +31,7 @@ async def get_metadata() -> Metadata:
             metadata = json.load(f)
 
         # カスタムのメタデータかどうかを判定
-        is_default = "default" in str(metadata_path)
+        is_default = metadata_path.parent == DEFAULT_META_DIR
 
         # デフォルト環境の場合は、画像やリンクの値は返さない
         if is_default:
@@ -96,7 +96,7 @@ async def get_metadata_json() -> Metadata:
             metadata = json.load(f)
 
         # カスタムのメタデータかどうかを判定
-        is_default = "default" in str(metadata_path)
+        is_default = metadata_path.parent == DEFAULT_META_DIR
 
         # デフォルト環境の場合は、画像やリンクの値は返さない
         if is_default:

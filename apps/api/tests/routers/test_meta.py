@@ -30,8 +30,6 @@ IMAGES = ["reporter.png", "icon.png", "ogp.png"]
 
 @pytest.fixture
 def meta_dirs(tmp_path, monkeypatch):
-    # 既定かどうかはパスに default を含むかで判定されるので、実際の配置と同じ名前にする
-    # （tmp_path にはテスト名が入るため、このファイルのテスト名に default を使わない）
     custom, default = tmp_path / "custom", tmp_path / "default"
     custom.mkdir()
     default.mkdir()
@@ -60,6 +58,17 @@ def test_custom_metadata_is_returned_in_full(client, meta_dirs, url):
 
     assert response.status_code == 200
     assert response.json() == {**CUSTOM_METADATA, "isDefault": False}
+
+
+@pytest.mark.parametrize("url", METADATA_URLS)
+def test_custom_metadata_is_recognized_wherever_it_is_deployed(client, meta_dirs, monkeypatch, tmp_path, url):
+    """配置先のパスに default という語が入っていても、運営者のリンクを消さない"""
+    custom = tmp_path / "default-site" / "custom"
+    custom.mkdir(parents=True)
+    (custom / "metadata.json").write_text(json.dumps(CUSTOM_METADATA, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(meta, "CUSTOM_META_DIR", custom)
+
+    assert client.get(url).json() == {**CUSTOM_METADATA, "isDefault": False}
 
 
 @pytest.mark.parametrize("url", METADATA_URLS)
