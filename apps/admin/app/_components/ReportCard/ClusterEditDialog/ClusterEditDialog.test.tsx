@@ -72,6 +72,14 @@ const mockClusters: ClusterResponse[] = [
   },
 ];
 
+// jsdom には ResizeObserver と scrollTo がなく、選択欄を開くと例外になる
+Element.prototype.scrollTo = () => {};
+global.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 const system = createSystem(defaultConfig);
 
 const TestWrapper = ({ children }: { children: React.ReactNode }) => (
@@ -216,6 +224,64 @@ describe("ClusterEditDialog", () => {
     expect(formDataCall.get("description")).toBe("Description for cluster 1");
   });
 
+  describe("編集対象の切り替え", () => {
+    /** 選択欄（0: 階層、1: 意見グループ）を開いて選ぶ */
+    async function pick(user: ReturnType<typeof userEvent.setup>, index: number, name: string) {
+      await user.click(screen.getAllByRole("combobox").filter((element) => element.tagName === "BUTTON")[index]);
+      await user.click(await screen.findByRole("option", { name }));
+    }
+
+    async function open(clusters: ClusterResponse[]) {
+      mockFetchClusters.mockResolvedValue({ success: true, clusters });
+      const user = userEvent.setup();
+      render(
+        <TestWrapper>
+          <ClusterEditDialog report={mockReport} isOpen={true} setIsClusterEditDialogOpen={mockOnClose} />
+        </TestWrapper>,
+      );
+      await screen.findByPlaceholderText("タイトルを入力");
+      return user;
+    }
+
+    async function save(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByText("保存"));
+      await waitFor(() => expect(mockUpdateCluster).toHaveBeenCalledTimes(1));
+      return Object.fromEntries(mockUpdateCluster.mock.calls[0][1] as FormData);
+    }
+
+    it("選び直した意見グループの ID と、そのタイトル・説明をそろえて送る", async () => {
+      const user = await open(mockClusters);
+      await pick(user, 1, "Test Cluster 2");
+      await waitFor(() => expect(screen.getByPlaceholderText("タイトルを入力")).toHaveValue("Test Cluster 2"));
+      await user.type(screen.getByPlaceholderText("説明を入力"), "（追記）");
+      expect(await save(user)).toEqual({
+        id: "cluster-2",
+        label: "Test Cluster 2",
+        description: "Description for cluster 2（追記）",
+      });
+      await waitFor(() => expect(mockOnClose).toHaveBeenCalledWith(false));
+    });
+
+    it("階層を変えると、その階層の意見グループだけから選んで編集できる", async () => {
+      const lower = { ...mockClusters[2], id: "cluster-4", label: "Test Cluster 4", description: "D4", value: 1 };
+      const user = await open([...mockClusters, lower]);
+      await pick(user, 0, "第2階層");
+      await waitFor(() => expect(screen.getByPlaceholderText("タイトルを入力")).toHaveValue("Test Cluster 3"));
+      await user.click(screen.getAllByRole("combobox").filter((element) => element.tagName === "BUTTON")[1]);
+      const lowerOption = await screen.findByRole("option", { name: "Test Cluster 4" });
+      expect(screen.queryByRole("option", { name: "Test Cluster 1" })).not.toBeInTheDocument();
+      await user.click(lowerOption);
+      await waitFor(() => expect(screen.getByPlaceholderText("タイトルを入力")).toHaveValue("Test Cluster 4"));
+      expect(await save(user)).toEqual({ id: "cluster-4", label: "Test Cluster 4", description: "D4" });
+    });
+
+    it("一覧の並びが件数順でなくても、最初に表示した内容と送る ID がずれない", async () => {
+      const user = await open([mockClusters[1], mockClusters[0], mockClusters[2]]);
+      expect(screen.getByPlaceholderText("タイトルを入力")).toHaveValue("Test Cluster 1");
+      expect(await save(user)).toMatchObject({ id: "cluster-1", label: "Test Cluster 1" });
+    });
+  });
+
   it("キャンセルボタンがクリックされたときにダイアログが閉じる", async () => {
     render(
       <TestWrapper>
@@ -299,6 +365,8 @@ describe("ClusterEditDialog", () => {
         description: "入力データが不正です: Invalid data",
       });
     });
+    // 入力した内容を失わないよう、失敗したら閉じない
+    expect(mockOnClose).not.toHaveBeenCalled();
   });
 
   it("クラスタが選択されている場合のみ編集フォームが表示される", async () => {
