@@ -15,6 +15,7 @@ type ChartCoreProps = {
   config: unknown;
   onClick?: (event: PlotMouseEvent) => void;
   onTreemapClick?: (event: { nextLevel?: string }) => boolean;
+  onHover?: () => void;
 };
 
 // Plotly を実描画しないよう ChartCore をモックし、渡された props を記録する
@@ -163,7 +164,50 @@ describe("TreemapChart の描画データの memo", () => {
   });
 });
 
+describe("TreemapChart の表示の更新と操作", () => {
+  it("階層・フィルタ・意見の一覧が変わったら、描くデータも変える", () => {
+    const element = (props: Partial<React.ComponentProps<typeof TreemapChart>>) => (
+      <TreemapChart clusterList={clusters} argumentList={args} level="0" onTreeZoom={() => {}} {...props} />
+    );
+    const trace = () => lastProps().data[0] as { level: string; ids: string[]; values: number[] };
+    const { rerender } = render(element({}));
+    rerender(element({ level: "2_0" }));
+    expect(trace().level).toBe("2_0");
+    rerender(element({ level: "2_0", filteredArgumentIds: ["a1"] }));
+    expect(trace().values[0]).toBe(1);
+    rerender(element({ level: "2_0", argumentList: args.slice(0, 2) }));
+    expect(trace().ids).not.toContain("a3");
+  });
+
+  it("行き先の無いクリックでは階層を動かさず、ホバーは最新の onHover に伝える", () => {
+    const onTreeZoom = jest.fn();
+    const onHover = jest.fn();
+    render(
+      <TreemapChart clusterList={clusters} argumentList={args} level="0" onTreeZoom={onTreeZoom} onHover={onHover} />,
+    );
+    expect(lastProps().onTreemapClick?.({})).toBe(false);
+    expect(onTreeZoom).not.toHaveBeenCalled();
+    lastProps().onHover?.();
+    expect(onHover).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("buildTreemapFigure", () => {
+  it("「元の件数」は、フィルタで件数が減ったグループにだけ添える", () => {
+    const hoverOf = (ids?: string[]) => {
+      const { data } = buildTreemapFigure(clusters, args, "0", ids);
+      return Object.fromEntries((data.ids as string[]).map((id, i) => [id, (data.customdata as string[])[i]]));
+    };
+    const filtered = hoverOf(["a1", "a3", "a4"]);
+    expect(filtered["1_0"]).toBe("takeaway-1_0");
+    expect(filtered["1_1"]).toContain("元の件数: 2");
+    // 意見そのものには件数を添えない
+    expect(filtered.a3).toBe("");
+    // 件数の記録が意見の数と合わないレポートでも、フィルタなしなら添えない
+    const { data } = buildTreemapFigure([{ ...clusters[0], value: 99 }, ...clusters.slice(1)], args, "0", undefined);
+    expect((data.customdata as string[])[0]).toBe("takeaway-0");
+  });
+
   it("フィルタなしでは、クラスタの値は元の件数、意見の値は 1 になる", () => {
     // ルート表示では意見は見えないので、各小分類の代表 1 件だけが葉として渡る（treemapLeaves.test.ts）
     const { data } = buildTreemapFigure(clusters, args, "0", undefined);

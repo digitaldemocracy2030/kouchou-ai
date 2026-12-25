@@ -55,6 +55,7 @@ jest.mock("../hierarchy-list", () => ({
 
 // Import after mocks
 import { ChartPluginRegistry, chartRegistry, ensurePluginsLoaded, loadBuiltinChartPlugins } from "../registry";
+import { resolveChartSelection } from "../selection";
 
 describe("ChartPluginRegistry", () => {
   const chartRegistry = new ChartPluginRegistry();
@@ -417,5 +418,59 @@ describe("ensurePluginsLoaded", () => {
     expect(firstCount).toBe(secondCount);
 
     consoleSpy.mockRestore();
+  });
+});
+
+describe("壊れたプラグインの登録", () => {
+  const broken = { manifest: { id: "broken", name: "B", description: "", version: "1.0.0", modes: [] } } as never;
+  let error: jest.SpyInstance;
+  beforeEach(() => {
+    error = jest.spyOn(console, "error").mockImplementation(() => {});
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    jest.spyOn(console, "debug").mockImplementation(() => {});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it("厳格モードでは、理由を示して登録を拒む", () => {
+    const registry = new ChartPluginRegistry();
+    registry.setStrictMode(true);
+    expect(() => registry.register(broken)).toThrow(/broken[\s\S]*PLUGIN_RENDER_NOT_FUNCTION/);
+    expect(registry.get("broken")).toBeUndefined();
+    // 画面が使う登録先は、はじめから厳格モード
+    expect(() => chartRegistry.register(broken)).toThrow(/broken/);
+  });
+
+  it("通常モードでは、誤りを知らせたうえで登録する", () => {
+    const registry = new ChartPluginRegistry();
+    registry.register(broken);
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/broken[\s\S]*PLUGIN_RENDER_NOT_FUNCTION/));
+    expect(registry.get("broken")).toBeDefined();
+  });
+
+  it("ensurePluginsLoaded を呼ぶと、組み込みの表示がそろう", () => {
+    jest.isolateModules(() => {
+      const fresh = require("../registry");
+      expect(fresh.chartRegistry.getAll()).toEqual([]);
+      fresh.ensurePluginsLoaded();
+      expect(fresh.chartRegistry.hasMode("treemap")).toBe(true);
+    });
+  });
+});
+
+describe("resolveChartSelection", () => {
+  const modes = [
+    { id: "scatterAll", isDisabled: false },
+    { id: "scatterDensity", isDisabled: true },
+    { id: "treemap", isDisabled: false },
+    { id: "hierarchyList", isDisabled: false },
+  ];
+
+  it.each([
+    ["選んだ表示を使う", "hierarchyList", "treemap", "hierarchyList"],
+    ["選んだ表示が使えなければ、レポートの既定の表示にする", "scatterDensity", "treemap", "treemap"],
+    ["選んでいなければ、レポートの既定の表示にする", undefined, "treemap", "treemap"],
+    ["既定の表示も使えなければ、並びの先頭にする", "gone", "scatterDensity", "scatterAll"],
+  ])("%s", (_, requested, fallback, expected) => {
+    expect(resolveChartSelection(modes, requested, fallback)).toBe(expected);
   });
 });

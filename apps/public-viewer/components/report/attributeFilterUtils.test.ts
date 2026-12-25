@@ -91,4 +91,26 @@ describe("filterArgumentIds", () => {
       }),
     ).toEqual(["A1", "A2", "A3", "A4"]);
   });
+
+  describe("数値範囲の境目", () => {
+    const ages = ["19", "20", " 25 ", "30", "31", "不明", "  "].map((age) => mk(`age:${age}`, "意見", { age }));
+    const range = { ...base, numericRanges: { age: [20, 30] as [number, number] }, enabledRanges: { age: true } };
+
+    it("両端を含み、範囲の外と数値でない値は除く", () => {
+      expect(filterArgumentIds(ages, range)).toEqual(["age:20", "age: 25 ", "age:30"]);
+    });
+
+    it("空の値を含めても、空白だけの値が加わるだけで、数値でない値は除く", () => {
+      expect(filterArgumentIds(ages, { ...range, includeEmptyValues: { age: true } })).toEqual([
+        "age:20",
+        "age: 25 ",
+        "age:30",
+        "age:  ",
+      ]);
+    });
+
+    it("有効にしていない範囲では絞り込まない", () => {
+      expect(filterArgumentIds(ages, { ...range, enabledRanges: { age: false }, textSearch: "意見" })).toHaveLength(7);
+    });
+  });
 });
