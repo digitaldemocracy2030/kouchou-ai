@@ -97,6 +97,29 @@ it("上限と下限を超えた入力は、範囲内に収める", () => {
   expectClusters(40, 1000);
 });
 
+it.each([
+  ["下限のまま第1階層に下限未満", 1, 1, "1", [2, 4]],
+  ["上限のまま第1階層に上限超え", 100000, 1, "41", [40, 100]],
+  ["2倍ちょうどのまま第2階層に2倍未満", 1, 2, "3", [2, 4]],
+] as const)("直した結果が元の数と同じでも、欄を送る数に合わせる（%s）", (_, count, level, value, [lv1, lv2]) => {
+  open(count);
+  if (lv1 === 40) enter(1, "40");
+  enter(level, value);
+  expectClusters(lv1, lv2);
+});
+
+it("小数は整数に丸めて、見えている数をそのまま送る", () => {
+  open(125);
+  enter(1, "5.4");
+  expectClusters(5, 25);
+  enter(1, "5.5");
+  expectClusters(6, 25);
+  enter(2, "30.7");
+  expectClusters(6, 31);
+  enter(2, "31.2");
+  expectClusters(6, 31);
+});
+
 it("リセットすると、前の入力から決めた数を残さず、欄も隠す", () => {
   open(1000);
   enter(1, "40");

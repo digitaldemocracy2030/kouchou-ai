@@ -48,13 +48,13 @@ export function ClusterSettingsSection({
             setLv1Input(e.target.value);
           }}
           onBlur={(e) => {
-            const v = Number(e.target.value);
-            // 変えていないときは調整もしない（読み込んだ値をそのまま保つ）
+            const v = Math.round(Number(e.target.value));
+            // グループ数は整数なので丸める。変えていないときは調整もしない（読み込んだ値をそのまま保つ）
             if (!Number.isNaN(v) && v !== clusterLv1) {
               onLv1Change(v);
-            } else {
-              setLv1Input(clusterLv1.toString());
             }
+            // 範囲に収めた結果が元の数と同じだと clusterLv1 が変わらないので、ここで入力を捨てて送る数の表示に戻す
+            setLv1Input(clusterLv1.toString());
           }}
         />
         <Button onClick={() => onLv1Change(clusterLv1 + 1)} variant="outline">
@@ -73,12 +73,11 @@ export function ClusterSettingsSection({
             setLv2Input(e.target.value);
           }}
           onBlur={(e) => {
-            const v = Number(e.target.value);
+            const v = Math.round(Number(e.target.value));
             if (!Number.isNaN(v) && v !== clusterLv2) {
               onLv2Change(v);
-            } else {
-              setLv2Input(clusterLv2.toString());
             }
+            setLv2Input(clusterLv2.toString());
           }}
         />
         <Button onClick={() => onLv2Change(clusterLv2 + 1)} variant="outline">
