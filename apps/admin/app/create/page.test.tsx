@@ -347,7 +347,7 @@ it("Polisの除外済みコメントを外し、選んだ票数だけを付け�
   }
 });
 
-it("Polisの参加者別投票を後から足すと読み直し、グループ別の票数を選べる", async () => {
+it("Polisの参加者別投票を後から足すと読み直し、全体の票数だけを属性に選べる", async () => {
   jest.mocked(useInputData).mockImplementation(jest.requireActual("./hooks/useInputData").useInputData);
   jest.mocked(createReport).mockResolvedValue({ success: true });
   const parseCsv = jest.requireMock("./parseCsv") as typeof import("./parseCsv");
@@ -371,12 +371,13 @@ it("Polisの参加者別投票を後から足すと読み直し、グループ�
       screen.getByLabelText(/^参加者別投票/),
       new File(["participant,group-id,1,2\n20,0,1,1"], "participants-votes.csv", { type: "text/csv" }),
     );
-    await user.click(await screen.findByRole("checkbox", { name: "Polis 賛成票（グループ 0）" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Polis パス票" }));
+    expect(screen.queryByRole("checkbox", { name: /グループ/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "作成前の確認へ" }));
     await user.click(await screen.findByRole("button", { name: "未確認のまま作成を開始" }));
     await waitFor(() => expect(createReport).toHaveBeenCalledTimes(1));
     const [request] = jest.mocked(createReport).mock.calls[0];
-    expect(request.comments).toEqual([{ id: "1", comment: "分析対象", "attribute_Polis 賛成票（グループ 0）": "1" }]);
+    expect(request.comments).toEqual([{ id: "1", comment: "分析対象", "attribute_Polis パス票": "0" }]);
   } finally {
     parseCsv.parseCsv = originalParseCsv;
   }

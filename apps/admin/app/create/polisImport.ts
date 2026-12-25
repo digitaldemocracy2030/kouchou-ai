@@ -118,7 +118,6 @@ function tallyFor(votes: CommentVotes, commentId: string): Tally {
 function matrixVotes(rows: CsvData[], commentIds: Set<string>) {
   const matchedIds = [...commentIds].filter((id) => Object.hasOwn(rows[0], id));
   const totals: CommentVotes = new Map(matchedIds.map((id) => [id, { agree: 0, disagree: 0, pass: 0 }]));
-  const byGroup = new Map<string, CommentVotes>();
   const ballots: ParticipantVotes["ballots"] = new Map();
   const groups: ParticipantVotes["groups"] = new Map();
   for (const row of rows) {
@@ -130,11 +129,8 @@ function matrixVotes(rows: CsvData[], commentIds: Set<string>) {
     ballots.set(participant, ballot);
 
     const group = row["group-id"]?.trim();
-    let groupVotes: CommentVotes | undefined;
     if (group && group !== "-1") {
       if (!/^\d+$/.test(group)) throw new Error("参加者別投票CSVに不正なグループIDがあります。");
-      groupVotes = byGroup.get(group) ?? new Map();
-      byGroup.set(group, groupVotes);
       groups.set(participant, group);
     }
 
@@ -143,10 +139,9 @@ function matrixVotes(rows: CsvData[], commentIds: Set<string>) {
       const vote = voteFromExport(row[id]);
       ballot.set(id, vote);
       tallyFor(totals, id)[vote]++;
-      if (groupVotes) tallyFor(groupVotes, id)[vote]++;
     }
   }
-  return { totals, byGroup, ballots, groups };
+  return { totals, ballots, groups };
 }
 
 function historyVotes(rows: CsvData[], commentIds: Set<string>) {
@@ -203,8 +198,8 @@ function coversBallots(
   return true;
 }
 
-function voteColumn(vote: Vote, group?: string): string {
-  return `Polis ${voteLabels[vote]}票${group === undefined ? "" : `（グループ ${group}）`}`;
+function voteColumn(vote: Vote): string {
+  return `Polis ${voteLabels[vote]}票`;
 }
 
 /** comments.csv に参加者別投票・投票履歴を合わせる。票数の属性は、個別の票から数え直した値に置き換える */
@@ -250,35 +245,31 @@ export async function readPolisExport(
   );
 
   const { totals } = source;
-  const byGroup = matrix?.byGroup ?? new Map<string, CommentVotes>();
+  const groups: ParticipantVotes["groups"] = matrix?.groups ?? new Map();
   const matchedComments = imported.comments.filter((comment) => totals.has(comment.id)).length;
   const choices = ["agree", "disagree", "pass"] as const;
-  const scopes: Array<readonly [string | undefined, CommentVotes]> = [[undefined, totals], ...byGroup];
+  // グループ別の票数は属性にしない。グループ全員が同じ投票だと、公開レポートから個人の投票が分かる
   // 照合できないコメントに comments.csv の票数が残ると、数え方の違う値が同じ属性に混ざる
   const comments = imported.comments.map(({ id, comment: body }) => {
     const comment: CsvData = { id, comment: body };
     if (!id || !totals.has(id)) return comment;
-    for (const [group, tallies] of scopes) {
-      for (const vote of choices) comment[voteColumn(vote, group)] = String(tallies.get(id)?.[vote] ?? 0);
-    }
+    for (const vote of choices) comment[voteColumn(vote)] = String(totals.get(id)?.[vote] ?? 0);
     return comment;
   });
 
   return {
     ...imported,
     comments,
-    attributeColumns: matchedComments
-      ? scopes.flatMap(([group]) => choices.map((vote) => voteColumn(vote, group)))
-      : [],
+    attributeColumns: matchedComments ? choices.map(voteColumn) : [],
     votes: {
       source: matrix ? "matrix" : "history",
       participants: {
         ballots: source.ballots,
-        groups: matrix?.groups ?? new Map(),
+        groups,
         events: historyMismatch ? [] : (history?.events ?? []),
       },
       matchedComments,
-      groups: byGroup.size,
+      groups: new Set(groups.values()).size,
       historyMismatch,
     },
   };

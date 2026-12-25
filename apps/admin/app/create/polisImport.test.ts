@@ -55,10 +55,12 @@ const comments = voteCsv(
     "4,100,0,0,1,  ",
 );
 
-it("グループ 0 を保持し、パスと未投票を区別する。投票行列にないコメントの票数は空欄にする", async () => {
+it("パスと未投票を区別し、グループ別の票数は属性にしない。投票行列にないコメントの票数は空欄にする", async () => {
   const votes = voteCsv("participants-votes.csv", "participant,group-id,001,2\n100,0,1,1\n200,1,0,\n300,,-1,\n400,1,,");
   const result = await readPolisExport(comments, votes);
   expect(result.votes).toMatchObject({ source: "matrix", matchedComments: 1, groups: 2 });
+  expect(result.votes?.participants.groups.get("100")).toBe("0");
+  expect(result.attributeColumns).toEqual(["Polis 賛成票", "Polis 反対票", "Polis パス票"]);
   expect(result.comments).toEqual([
     {
       id: "001",
@@ -66,12 +68,6 @@ it("グループ 0 を保持し、パスと未投票を区別する。投票行�
       "Polis 賛成票": "1",
       "Polis 反対票": "1",
       "Polis パス票": "1",
-      "Polis 賛成票（グループ 0）": "1",
-      "Polis 反対票（グループ 0）": "0",
-      "Polis パス票（グループ 0）": "0",
-      "Polis 賛成票（グループ 1）": "0",
-      "Polis 反対票（グループ 1）": "0",
-      "Polis パス票（グループ 1）": "1",
     },
     { id: "3", comment: "未審査の意見" },
   ]);
