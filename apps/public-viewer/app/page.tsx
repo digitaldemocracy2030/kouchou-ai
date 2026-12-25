@@ -6,7 +6,7 @@ import type { Meta, Report } from "@/type";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getApiBaseUrl } from "./utils/api";
-import { isStaticExportBuild, isStaticShellBuild } from "./utils/static-build";
+import { createStaticBuildFetchError, isStaticExportBuild, isStaticShellBuild } from "./utils/static-build";
 
 export const revalidate = 300;
 
@@ -69,6 +69,13 @@ export default async function Page() {
         "Content-Type": "application/json",
       },
     });
+    // 401 や 500 の応答も JSON なので、ok を見ないとエラーの本文を一覧として描いてしまう
+    if (!metaResponse.ok) {
+      throw new Error(`Failed to fetch /meta/metadata.json: ${metaResponse.status} ${metaResponse.statusText}`);
+    }
+    if (!reportsResponse.ok) {
+      throw new Error(`Failed to fetch /reports: ${reportsResponse.status} ${reportsResponse.statusText}`);
+    }
     const meta: Meta = await metaResponse.json();
     let reports: Report[] = await reportsResponse.json();
 
@@ -78,6 +85,10 @@ export default async function Page() {
 
     return <ReportListView reports={reports} meta={meta} reporter={<Reporter meta={meta} />} />;
   } catch (e) {
+    // 静的書き出しでは、エラー画面をトップページとして焼き込まずにビルドを止める
+    if (isStaticExportBuild()) {
+      throw createStaticBuildFetchError(e);
+    }
     const apiUrl = getApiBaseUrl();
     const errorMessage = e instanceof Error ? e.message : String(e);
     return <ApiConnectionError apiUrl={apiUrl} errorMessage={errorMessage} isServerSide={true} />;
