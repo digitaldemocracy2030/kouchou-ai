@@ -548,6 +548,18 @@ class TestMaxResults:
         assert len(YouTubePlugin().fetch_data(VIDEO_URL, max_results=30)) == 30
         assert len(pages) == 11
 
+    @pytest.mark.parametrize("url", [VIDEO_URL, "https://www.youtube.com/playlist?list=PLtest"])
+    def test_limit_includes_replies(self, threads, url):
+        """返信も取り込むときも、返信を含めた件数を上限までにする"""
+        threads["dQw4w9WgXcQ"] = [
+            _thread(_comment(f"c{i}", "親"), *[_comment(f"c{i}-r{j}", "返信") for j in range(4)]) for i in range(5)
+        ]
+
+        rows = YouTubePlugin().fetch_data(url, max_results=12, include_replies=True).to_dicts()
+
+        expected = [f"c{i}{suffix}" for i in range(3) for suffix in ("", "-r0", "-r1", "-r2", "-r3")][:12]
+        assert [r["comment-id"] for r in rows] == expected
+
     def test_playlist_limit_is_shared_among_videos(self, fake_youtube, monkeypatch):
         """上限に達したら、残りの動画を読みに行かない"""
         monkeypatch.setitem(globals(), "COMMENTS_PER_VIDEO", 20)
