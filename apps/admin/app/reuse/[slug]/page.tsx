@@ -128,6 +128,10 @@ export default function Page({ params }: PageProps) {
   const [llmGrouping, setLLMGrouping] = useState(DEFAULT_LLM_GROUPING);
   const isGroupingValid = aiSettings.analysisMode !== "llm_grouping" || isValidLLMGrouping(llmGrouping);
 
+  // 何も変えない再利用でも、API は要約を必ず作り直す（duplicate_report）ので、使えるモデルが要る
+  const modelError =
+    aiSettings.modelError || (aiSettings.model ? "" : "このモデルは利用できません。モデルを再選択してください。");
+
   const modelDescription = useMemo(() => aiSettings.getModelDescription(), [aiSettings]);
   const applyConfigRef = useRef<(nextConfig: ReportConfig) => void>(() => {});
   applyConfigRef.current = (nextConfig: ReportConfig) => {
@@ -479,6 +483,17 @@ export default function Page({ params }: PageProps) {
             </Text>
           )}
 
+          {config && modelError && (
+            <HStack>
+              <Text as="output" fontSize="sm">
+                {modelError}
+              </Text>
+              <Button onClick={aiSettings.reloadModels} variant="outline" size="sm">
+                モデル一覧を再取得
+              </Button>
+            </HStack>
+          )}
+
           <Text color="gray.500" fontSize="sm">
             入力データは再利用元から引き継がれます。
           </Text>
@@ -496,7 +511,7 @@ export default function Page({ params }: PageProps) {
               w={"300px"}
               onClick={onSubmit}
               loading={loading}
-              disabled={loading || isLoadingConfig || !config || !isGroupingValid}
+              disabled={loading || isLoadingConfig || !config || !isGroupingValid || Boolean(modelError)}
             >
               再利用を開始
             </Button>
