@@ -2,12 +2,12 @@ name: Ruff Check (Lint, Format, Type Hints)
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "apps/api/**/*.py"
       - "apps/api/pyproject.toml"
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "apps/api/**/*.py"
       - "apps/api/pyproject.toml"

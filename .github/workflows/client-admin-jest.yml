@@ -2,7 +2,7 @@ name: Client Admin Tests
 
 on:
   push:
-    branches: [ main ]
+    branches: [main, "release/**"]
     paths:
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -16,7 +16,7 @@ on:
       - 'apps/admin/package.json'
       - 'apps/admin/jest.config.js'
   pull_request:
-    branches: [ main ]
+    branches: [main, "release/**"]
     paths:
       - 'package.json'
       - 'pnpm-lock.yaml'

@@ -2,14 +2,14 @@ name: Analysis Core CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "packages/analysis-core/**/*.py"
       - "packages/analysis-core/pyproject.toml"
       - "packages/analysis-core/requirements*.lock"
       - ".github/workflows/analysis-core-ci.yml"
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "packages/analysis-core/**/*.py"
       - "packages/analysis-core/pyproject.toml"

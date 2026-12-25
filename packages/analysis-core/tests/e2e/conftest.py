@@ -90,7 +90,7 @@ def temp_dirs():
 def pipeline_config(temp_dirs, api_key):
     """Create a minimal pipeline configuration for E2E testing.
 
-    This configuration uses gpt-4o-mini for cost efficiency.
+    This configuration uses gpt-5.6-luna for cost efficiency.
     """
     return {
         "input": "small_comments",
@@ -98,13 +98,13 @@ def pipeline_config(temp_dirs, api_key):
         "question": "この意見の主なテーマは何ですか？",
         "intro": "E2Eテスト用のサンプル分析です。",
         "provider": "openai",
-        "model": "gpt-4o-mini",
+        "model": "gpt-5.6-luna",
         "_input_base_dir": str(temp_dirs["input_dir"]),
         "_output_base_dir": str(temp_dirs["output_dir"]),
         "is_pubcom": False,
         "is_embedded_at_local": False,
         "extraction": {
-            "model": "gpt-4o-mini",
+            "model": "gpt-5.6-luna",
             "prompt": "以下のコメントから主要な意見や主張を抽出してください。",
             "workers": 1,
             "limit": 10,
@@ -118,13 +118,13 @@ def pipeline_config(temp_dirs, api_key):
             "cluster_nums": [2],  # Minimal clustering for test
         },
         "hierarchical_initial_labelling": {
-            "model": "gpt-4o-mini",
+            "model": "gpt-5.6-luna",
         },
         "hierarchical_merge_labelling": {
-            "model": "gpt-4o-mini",
+            "model": "gpt-5.6-luna",
         },
         "hierarchical_overview": {
-            "model": "gpt-4o-mini",
+            "model": "gpt-5.6-luna",
         },
         "hierarchical_aggregation": {
             "hidden_properties": {},

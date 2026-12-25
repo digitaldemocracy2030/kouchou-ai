@@ -134,7 +134,7 @@ class TestCLI:
                             "step": "extraction",
                             "params": {
                                 "limit": 1000,
-                                "model": "gpt-4o-mini",
+                                "model": "gpt-5.6-luna",
                                 "prompt": get_default_prompt("extraction"),
                             },
                         },

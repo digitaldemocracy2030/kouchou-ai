@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from analysis_core.config import DEFAULT_CHAT_MODEL
 from analysis_core.core.utils import read_input_csv, write_json_atomic
 from analysis_core.env_file import load_env_file
 from analysis_core.services.error_summary import redact_secrets
@@ -1008,7 +1009,7 @@ def initialization(
 
     # Set default LLM model
     if "model" not in config:
-        config["model"] = "gpt-4o-mini"
+        config["model"] = DEFAULT_CHAT_MODEL
 
     # Prepare configs for each step
     for step_spec in specs:

@@ -5,7 +5,7 @@ on:
     # 毎日0時(UTC)に実行
     - cron: '0 0 * * *'
   pull_request:
-    branches: [ main ]
+    branches: [main, "release/**"]
     paths:
       - 'package.json'
       - 'pnpm-lock.yaml'

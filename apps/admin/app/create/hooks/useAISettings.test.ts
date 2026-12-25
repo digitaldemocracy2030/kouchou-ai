@@ -18,7 +18,8 @@ beforeEach(() => {
 
 it.each([
   ["gemini", "gemini-1.5-pro", "gemini-3.8-flash"],
-  ["openai", "o3-mini", "gpt-4o-mini"],
+  ["openai", "o3-mini", "gpt-5.6-luna"],
+  ["openai", "gpt-4o-mini", "gpt-5.6-luna"],
 ])("保存済みの提供終了モデル %s/%s を置換せず再選択を求める", async (provider, model, replacement) => {
   window.localStorage.setItem("kouchou_ai_provider", JSON.stringify(provider));
   window.localStorage.setItem("kouchou_ai_model", JSON.stringify(model));
@@ -28,6 +29,12 @@ it.each([
   act(() =>
     result.current.handleModelChange({ target: { value: replacement } } as React.ChangeEvent<HTMLSelectElement>),
   );
+  expect(result.current.modelError).toBe("");
+});
+
+it("OpenAIの新規作成では GPT-5.6 Luna が初期値になる", async () => {
+  const { result } = renderHook(() => useAISettings());
+  await waitFor(() => expect(result.current.model).toBe("gpt-5.6-luna"));
   expect(result.current.modelError).toBe("");
 });
 

@@ -2,7 +2,7 @@
     "name": "Recursive Public, Agenda Setting",
     "question": "人類が人工知能を開発・展開する上で、最優先すべき課題は何でしょうか？",
     "input": "example-polis",
-    "model": "gpt-4o-mini",
+    "model": "gpt-5.6-luna",
     "extraction": {
       "workers": 3,
       "limit": 200
