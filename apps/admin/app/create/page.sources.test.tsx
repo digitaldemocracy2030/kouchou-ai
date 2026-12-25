@@ -441,3 +441,75 @@ it("CSV とスプレッドシートを行き来しても、移動元で選んだ
   const { comments } = await create();
   expect(comments).toEqual([{ id: "s-1", comment: "シートの意見 1", source: "sheet", url: null }]);
 });
+
+describe("意見グループ数の欄", () => {
+  /** 入力を 1 件ずつ取り込んで、そのタブを開いたままにする */
+  const sources: [string, () => Promise<void>][] = [
+    [
+      "CSVファイル",
+      async () => {
+        fireEvent.change(screen.getByLabelText("CSV"), {
+          target: { files: [new File(["意見\n駅前の駐輪場を増やしてほしい"], "a.csv", { type: "text/csv" })] },
+        });
+        await waitFor(() => expect(activePanel().getByLabelText("コメントカラム選択")).toHaveValue("意見"));
+      },
+    ],
+    [
+      "Googleスプレッドシート",
+      async () => {
+        jest.mocked(importSpreadsheet).mockResolvedValue(undefined);
+        jest.mocked(getSpreadsheetData).mockResolvedValue({ comments: [sheetRow(1)] });
+        await openTab("Googleスプレッドシート");
+        type(screen.getByPlaceholderText(/docs\.google\.com/), "https://docs.google.com/spreadsheets/d/x");
+        click(button("データを取得"));
+        await screen.findByText(/データ 1 件を取得しました/);
+      },
+    ],
+    [
+      "Polis",
+      async () => {
+        await openTab("Polis");
+        const csv = "comment-id,agrees,disagrees,moderated,comment-body\n1,3,2,1,分析対象";
+        fireEvent.change(screen.getByLabelText("コメント（comments.csv）"), {
+          target: { files: [new File([csv], "comments.csv", { type: "text/csv" })] },
+        });
+        await screen.findByText(/分析対象 1 件/);
+      },
+    ],
+    [
+      "プラグイン",
+      async () => {
+        jest.mocked(importPluginData).mockResolvedValue({
+          success: true,
+          comments: [pluginRow(1)],
+          commentCount: 1,
+          error: null,
+          filePath: null,
+        });
+        await openTab("YouTube");
+        type(screen.getByLabelText("YouTube URL"), "https://example.com/video");
+        click(button("インポート"));
+        await screen.findByText("インポート完了");
+      },
+    ],
+  ];
+
+  it.each(sources)("%s：階層クラスタリングでは出す", async (_, load) => {
+    await renderPage();
+    await load();
+    expect(screen.getAllByText("意見グループ数設定").length).toBeGreaterThan(0);
+    click(button("作成前の確認へ"));
+    expect(await screen.findByText("クラスタ数：第1階層 2 / 第2階層 4")).toBeVisible();
+  });
+
+  it.each(sources)("%s：グループ数の指定が効かない LLM 直接グルーピングでは出さない", async (_, load) => {
+    window.localStorage.setItem("kouchou_ai_analysis_mode", JSON.stringify("llm_grouping"));
+    await renderPage();
+    await load();
+    expect(screen.queryByText("意見グループ数設定")).not.toBeInTheDocument();
+    // 確認画面でも、使わない数や、その数を直すよう求める警告を出さない
+    click(button("作成前の確認へ"));
+    expect(await screen.findByRole("dialog")).toBeVisible();
+    expect(screen.queryByText(/クラスタ数/)).not.toBeInTheDocument();
+  });
+});

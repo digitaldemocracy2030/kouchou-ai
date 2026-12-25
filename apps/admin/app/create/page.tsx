@@ -57,6 +57,8 @@ export default function Page() {
   const aiSettings = useAISettings();
   const [llmGrouping, setLLMGrouping] = useState(DEFAULT_LLM_GROUPING);
   const isGroupingValid = aiSettings.analysisMode !== "llm_grouping" || isValidLLMGrouping(llmGrouping);
+  // LLM 直接グルーピングでは、API がグループ数の指定を使わない
+  const showClusterSettings = aiSettings.analysisMode !== "llm_grouping";
   const inputData = useInputData(clusterSettings.setRecommended);
   const { getInputType } = inputData;
   const { setRecommended } = clusterSettings;
@@ -430,6 +432,7 @@ export default function Page() {
                   selectedAttributeColumns={inputData.selectedAttributeColumns}
                   setSelectedAttributeColumns={inputData.setSelectedAttributeColumns}
                   clusterSettings={clusterSettings}
+                  showClusterSettings={showClusterSettings}
                 />
 
                 {/* スプレッドシートタブ */}
@@ -447,6 +450,7 @@ export default function Page() {
                   selectedAttributeColumns={inputData.selectedAttributeColumns}
                   setSelectedAttributeColumns={inputData.setSelectedAttributeColumns}
                   clusterSettings={clusterSettings}
+                  showClusterSettings={showClusterSettings}
                   onImport={() => inputData.importSpreadsheet(basicInfo.input)}
                   onClearData={inputData.clearSpreadsheetData}
                 />
@@ -458,6 +462,7 @@ export default function Page() {
                   selectedAttributes={polisAttributes}
                   onAttributesChange={setPolisAttributes}
                   clusterSettings={clusterSettings}
+                  showClusterSettings={showClusterSettings}
                 />
 
                 {/* プラグインタブの内容 */}
@@ -480,7 +485,7 @@ export default function Page() {
                   </Presence>
                 ))}
 
-                {inputData.inputType.startsWith("plugin:") && activePluginState?.imported && (
+                {showClusterSettings && inputData.inputType.startsWith("plugin:") && activePluginState?.imported && (
                   <ClusterSettingsSection
                     clusterLv1={clusterSettings.clusterLv1}
                     clusterLv2={clusterSettings.clusterLv2}
