@@ -25,6 +25,8 @@ for _name, _subdir in (
 # 公開設定の変更などで送る revalidate 通知を、実在の public-viewer に届けない
 # (到達できない loopback のポートにして、名前解決もさせない)
 os.environ["REVALIDATE_URL"] = "http://127.0.0.1:9/api/revalidate"
+# 開発者の .env が azure_blob でも、テスト用のレポート一覧などを実際のストレージへ上げない
+os.environ["STORAGE_TYPE"] = "local"
 
 # テスト実行時にsrcディレクトリをPYTHONPATHに追加
 sys.path.insert(0, str(Path(__file__).parent.parent))
