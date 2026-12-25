@@ -1,0 +1,172 @@
+/**
+ * @jest-environment node
+ */
+import type { ReactElement } from "react";
+
+jest.mock("@/components/ApiConnectionError", () => ({ ApiConnectionError: () => null }));
+jest.mock("@/components/report/ReportListShell", () => ({ ReportListShell: () => null }));
+jest.mock("@/components/report/ReportListView", () => ({ ReportListView: () => null }));
+jest.mock("@/components/report/ReportShell", () => ({ ReportShell: () => null }));
+jest.mock("@/components/report/ReportView", () => ({ ReportView: () => null }));
+jest.mock("@/components/reporter/Reporter", () => ({ Reporter: () => null }));
+jest.mock("next/server", () => ({ connection: jest.fn(async () => {}) }));
+
+import { ApiConnectionError } from "@/components/ApiConnectionError";
+import { ReportListShell } from "@/components/report/ReportListShell";
+import { ReportListView } from "@/components/report/ReportListView";
+import { ReportShell } from "@/components/report/ReportShell";
+import { ReportView } from "@/components/report/ReportView";
+import { connection } from "next/server";
+import ReportPage, { generateMetadata as reportMetadata, generateStaticParams } from "../[slug]/page";
+import ListPage, { generateMetadata as listMetadata } from "../page";
+import { SHELL_SLUG } from "../utils/static-build";
+
+const API = "http://api:8000";
+const meta = { reporter: "発行者", message: "ごあいさつ", isDefault: false };
+const reports = [
+  { slug: "park", title: "A", status: "ready" },
+  { slug: "road", title: "B", status: "processing" },
+  { slug: "tram", title: "C", status: "ready" },
+];
+const report = { config: { question: "問い" }, overview: "レポートの概要", visibility: "public" };
+
+let failReportsWith: number | undefined;
+/** 本物の API と同じく、公開 API キーの無い要求は 401、知らないパスは 404 にする */
+const api = jest.fn(async (input: string, init?: RequestInit & { next?: { tags: string[] } }) => {
+  if (input === `${API}/meta/metadata.json`) return Response.json(meta);
+  if (new Headers(init?.headers).get("x-api-key") !== "public-key") {
+    return Response.json({ detail: "Invalid API key" }, { status: 401 });
+  }
+  if (failReportsWith) return Response.json({ detail: "error" }, { status: failReportsWith });
+  if (input === `${API}/reports`) return Response.json(reports);
+  if (input === `${API}/reports/park`) return Response.json(report);
+  return Response.json({ detail: "Not found" }, { status: 404 });
+});
+
+const originalEnv = process.env;
+const originalFetch = global.fetch;
+
+function setMode(mode: "ssr" | "export" | "shell", extra: Record<string, string> = {}) {
+  Object.assign(process.env, extra);
+  if (mode !== "ssr") process.env.NEXT_PUBLIC_OUTPUT_MODE = "export";
+  if (mode === "shell") process.env.NEXT_PUBLIC_STATIC_SHELL = "1";
+}
+
+beforeEach(() => {
+  process.env = {
+    ...originalEnv,
+    API_BASEPATH: API,
+    NEXT_PUBLIC_PUBLIC_API_KEY: "public-key",
+    NEXT_PUBLIC_SITE_URL: "https://example.org",
+  };
+  for (const key of ["NEXT_PUBLIC_OUTPUT_MODE", "NEXT_PUBLIC_STATIC_SHELL", "BUILD_SLUGS"]) {
+    Reflect.deleteProperty(process.env, key);
+  }
+  failReportsWith = undefined;
+  api.mockClear();
+  (connection as jest.Mock).mockClear();
+  global.fetch = api as unknown as typeof fetch;
+});
+
+afterEach(() => {
+  process.env = originalEnv;
+  global.fetch = originalFetch;
+});
+
+const paramsOf = (slug: string) => ({ params: Promise.resolve({ slug }) });
+const tagsByUrl = () => Object.fromEntries(api.mock.calls.map(([url, init]) => [url, init?.next?.tags]));
+
+describe("レポート詳細のページ", () => {
+  // タグが無い・違うと、管理画面で非公開にしたり編集したりしても、公開側のキャッシュが失効しない
+  const expectedTags = { [`${API}/meta/metadata.json`]: ["meta"], [`${API}/reports/park`]: ["report-park"] };
+
+  it("公開 API キーを付けて読んだレポートを、失効用のタグつきで描画する", async () => {
+    setMode("ssr");
+    const page = (await ReportPage(paramsOf("park"))) as ReactElement<{ result: unknown; meta: unknown }>;
+    expect(page.type).toBe(ReportView);
+    expect(page.props).toMatchObject({ result: report, meta });
+    expect(tagsByUrl()).toEqual(expectedTags);
+  });
+
+  it("metadata も同じキーとタグで読み、レポート別の共有画像を共通画像で上書きしない", async () => {
+    setMode("ssr");
+    const metadata = await reportMetadata(paramsOf("park"));
+    expect(metadata).toMatchObject({ title: "問い - 発行者", description: "レポートの概要" });
+    expect(metadata.openGraph).toBeUndefined();
+    expect(tagsByUrl()).toEqual(expectedTags);
+  });
+
+  it("shell ビルドでは API を読まず、実行時に読む画面を返す", async () => {
+    setMode("shell");
+    const page = (await ReportPage(paramsOf(SHELL_SLUG))) as ReactElement;
+    expect(page.type).toBe(ReportShell);
+    expect(await reportMetadata(paramsOf(SHELL_SLUG))).toEqual({});
+    expect(api).not.toHaveBeenCalled();
+  });
+});
+
+describe("書き出すレポートの一覧（generateStaticParams）", () => {
+  it("静的書き出しでは、API の一覧のうち公開状態のものだけを書き出す", async () => {
+    setMode("export");
+    expect(await generateStaticParams()).toEqual([{ slug: "park" }, { slug: "tram" }]);
+  });
+
+  it("サーバーモードでは、ビルド時に API を読まない", async () => {
+    setMode("ssr");
+    expect(await generateStaticParams()).toEqual([]);
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it("shell ビルドでは、API を読まずに共通の 1 ルートだけを書き出す", async () => {
+    setMode("shell");
+    expect(await generateStaticParams()).toEqual([{ slug: SHELL_SLUG }]);
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it("API が失敗したら、レポートの無いまま書き出さず、原因つきでビルドを止める", async () => {
+    setMode("export");
+    failReportsWith = 503;
+    await expect(generateStaticParams()).rejects.toThrow(/一覧の取得に失敗.*503/);
+  });
+});
+
+describe("レポート一覧のページ", () => {
+  type ListProps = { reports: { slug: string }[]; meta: unknown };
+
+  it("サーバーモードでは、要求のたびに公開 API キーを付けて読んだ一覧を描画する", async () => {
+    setMode("ssr");
+    const page = (await ListPage()) as ReactElement<ListProps>;
+    expect(page.type).toBe(ReportListView);
+    expect(page.props).toMatchObject({ reports, meta });
+    // connection() を待たないと、ビルド時の内容が焼き込まれる
+    expect(connection).toHaveBeenCalled();
+  });
+
+  it("静的書き出しでは connection() を呼ばず、BUILD_SLUGS で選んだレポートだけを一覧に出す", async () => {
+    setMode("export", { BUILD_SLUGS: "tram,park" });
+    const page = (await ListPage()) as ReactElement<ListProps>;
+    expect(page.props.reports.map(({ slug }) => slug)).toEqual(["park", "tram"]);
+    expect(connection).not.toHaveBeenCalled();
+  });
+
+  it("題名と説明は metadata.json から作る", async () => {
+    setMode("ssr");
+    expect(await listMetadata()).toMatchObject({ title: "発行者のレポート一覧 - 広聴AI", description: "ごあいさつ" });
+    expect(connection).toHaveBeenCalled();
+  });
+
+  it("API に接続できないときは、接続先と原因を示す画面にする", async () => {
+    setMode("ssr");
+    api.mockRejectedValueOnce(new TypeError("fetch failed"));
+    const page = (await ListPage()) as ReactElement;
+    expect(page.type).toBe(ApiConnectionError);
+    expect(page.props).toEqual({ apiUrl: API, errorMessage: "fetch failed", isServerSide: true });
+  });
+
+  it("shell ビルドでは API を読まず、実行時に読む画面を返す", async () => {
+    setMode("shell");
+    expect(((await ListPage()) as ReactElement).type).toBe(ReportListShell);
+    expect(await listMetadata()).toEqual({});
+    expect(api).not.toHaveBeenCalled();
+  });
+});
