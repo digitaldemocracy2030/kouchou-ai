@@ -153,6 +153,16 @@ describe("レポート一覧のページ", () => {
     expect(connection).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["カンマの後に空白がある", "tram, park"],
+    ["空の要素がある", " tram ,, park, "],
+  ])("BUILD_SLUGS に%sときも、書き出すページと同じレポートを一覧に出す", async (_name, slugs) => {
+    setMode("export", { BUILD_SLUGS: slugs });
+    const page = (await ListPage()) as ReactElement<ListProps>;
+    expect(page.props.reports.map(({ slug }) => ({ slug }))).toEqual(await generateStaticParams());
+    expect(page.props.reports).toHaveLength(2);
+  });
+
   it("題名と説明は metadata.json から作る", async () => {
     setMode("ssr");
     expect(await listMetadata()).toMatchObject({ title: "発行者のレポート一覧 - 広聴AI", description: "ごあいさつ" });

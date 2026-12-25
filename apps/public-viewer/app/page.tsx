@@ -6,7 +6,12 @@ import type { Meta, Report } from "@/type";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getApiBaseUrl } from "./utils/api";
-import { createStaticBuildFetchError, isStaticExportBuild, isStaticShellBuild } from "./utils/static-build";
+import {
+  createStaticBuildFetchError,
+  isStaticExportBuild,
+  isStaticShellBuild,
+  parseBuildSlugs,
+} from "./utils/static-build";
 
 export const revalidate = 300;
 
@@ -79,8 +84,9 @@ export default async function Page() {
     const meta: Meta = await metaResponse.json();
     let reports: Report[] = await reportsResponse.json();
 
-    if (process.env.BUILD_SLUGS) {
-      reports = reports.filter((report) => process.env.BUILD_SLUGS?.split(",").includes(report.slug));
+    const buildSlugs = parseBuildSlugs();
+    if (buildSlugs.length > 0) {
+      reports = reports.filter((report) => buildSlugs.includes(report.slug));
     }
 
     return <ReportListView reports={reports} meta={meta} reporter={<Reporter meta={meta} />} />;
