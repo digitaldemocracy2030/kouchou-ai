@@ -135,6 +135,38 @@ def test_check_api_covers_named_and_listed_reports_once(site, capsys):
     assert "401" in out
 
 
+@pytest.mark.parametrize(
+    "listing",
+    [
+        None,  # 404
+        ("text/html", "<html>maintenance</html>"),
+        ("application/json", {"detail": "一覧ではない応答"}),
+    ],
+)
+def test_check_all_reports_a_failed_listing_as_unreadable(site, tmp_path, capsys, listing):
+    """一覧を取得できないときは、漏洩（1）でなく「読めなかった」（2）で終え、ほかの対象は確認する"""
+    if listing:
+        site.pages["/reports"] = listing
+    site.pages["/reports/named"] = ("application/json", CLEAN)
+    args = ["--api-base", site.url, "--api-key", "public-key", "--all"]
+
+    assert check.main(args) == 2
+    assert f"[ERROR] {site.url}/reports: " in capsys.readouterr().out
+
+    assert check.main([*args, "named"]) == 2
+    assert f"[OK]    {site.url}/reports/named" in capsys.readouterr().out
+
+    _write(tmp_path / "local" / "hierarchical_result.json", LEAKED)
+    assert check.main([*args, "--report-dir", str(tmp_path)]) == 1
+    assert "漏洩あり 1 件 / エラー 1 件" in capsys.readouterr().out
+
+
+def test_check_all_reports_an_unreachable_api_as_unreadable(capsys):
+    # ポート 9 は誰も待ち受けていない
+    assert check.main(["--api-base", "http://127.0.0.1:9", "--api-key", "public-key", "--all"]) == 2
+    assert "[ERROR] http://127.0.0.1:9/reports: " in capsys.readouterr().out
+
+
 def test_check_combines_api_and_report_dir(site, tmp_path, capsys):
     site.pages["/reports/remote"] = ("application/json", LEAKED)
     _write(tmp_path / "local" / "hierarchical_result.json", CLEAN)

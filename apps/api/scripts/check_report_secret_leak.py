@@ -21,12 +21,14 @@ PR #868 (2026-05-29 merge、v4.1.0 に含まれる) から PR #1136 の修正ま
     python check_report_secret_leak.py path/to/hierarchical_result.json
     python check_report_secret_leak.py --report-dir path/to/outputs  # result と status の両方
 
-キーは先頭と末尾の数文字だけを表示する。漏洩が 1 件でも見つかれば終了コード 1 を返す。
+キーは先頭と末尾の数文字だけを表示する。漏洩が 1 件でも見つかれば終了コード 1、
+漏洩は無いが読めなかった対象（--all の一覧を含む）があれば 2 を返す。
 """
 
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import sys
@@ -119,9 +121,14 @@ def check_api_report(api_base: str, api_key: str, slug: str) -> Finding:
     return finding
 
 
-def list_api_reports(api_base: str, api_key: str) -> list[str]:
-    body, _ = http_get(f"{api_base.rstrip('/')}/reports", headers={"x-api-key": api_key})
-    return [r["slug"] for r in json.loads(body)]
+def list_api_reports(api_base: str, api_key: str) -> tuple[list[str], Finding | None]:
+    """公開レポートの slug の一覧を返す。取得できなければ、空の一覧とエラーの Finding を返す。"""
+    url = f"{api_base.rstrip('/')}/reports"
+    try:
+        body, _ = http_get(url, headers={"x-api-key": api_key})
+        return [r["slug"] for r in json.loads(body)], None
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
+        return [], Finding(target=url, error=f"レポートの一覧を取得できません: {e}")
 
 
 def check_file(path: Path) -> Finding:
@@ -173,7 +180,10 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--api-base には --api-key が必要です")
         slugs = list(args.targets)
         if args.all:
-            slugs += [s for s in list_api_reports(args.api_base, args.api_key) if s not in slugs]
+            listed, list_error = list_api_reports(args.api_base, args.api_key)
+            slugs += [s for s in listed if s not in slugs]
+            if list_error:
+                findings.append(list_error)
         findings += [check_api_report(args.api_base, args.api_key, s) for s in slugs]
     else:
         for target in args.targets:
