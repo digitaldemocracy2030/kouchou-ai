@@ -210,6 +210,37 @@ def test_missing_setting_is_named_in_the_error(client, import_plugin, monkeypatc
     assert KEY_ENV in body["error"]
 
 
+@pytest.mark.parametrize("enabled", [None, "false"])
+@pytest.mark.parametrize("url", [IMPORT_URL, PREVIEW_URL])
+def test_disabled_plugin_does_not_fetch_and_explains_how_to_enable(
+    client, import_plugin, monkeypatch, tmp_path, url, enabled
+):
+    """API キーがあっても、有効にしていないプラグインでは取得せず、有効にする方法を返す"""
+    if enabled is None:
+        monkeypatch.delenv(ENABLE_ENV)
+    else:
+        monkeypatch.setenv(ENABLE_ENV, enabled)
+
+    response = client.post(url, json={"source": SOURCE, "fileName": "new-id"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["success"], body["comments"]) == (False, [])
+    assert "有効になっていません" in body["error"]
+    assert f"{ENABLE_ENV}=true" in body["error"]
+    assert import_plugin.calls == []
+    assert list((tmp_path / "inputs").iterdir()) == []
+
+
+def test_validate_source_explains_that_the_plugin_is_disabled(client, import_plugin, monkeypatch):
+    monkeypatch.delenv(ENABLE_ENV)
+
+    body = client.post(VALIDATE_URL, json={"pluginId": "importtest", "source": SOURCE}).json()
+
+    assert body["isValid"] is False
+    assert f"{ENABLE_ENV}=true" in body["error"]
+
+
 @pytest.mark.parametrize(("requested", "expected"), [({"limit": 3}, 3), ({}, 10), ({"limit": None}, 10)])
 def test_preview_returns_only_a_sample_and_does_not_save(client, import_plugin, tmp_path, requested, expected):
     body = client.post(PREVIEW_URL, json={"source": SOURCE, **requested}).json()

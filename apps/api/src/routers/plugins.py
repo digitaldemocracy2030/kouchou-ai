@@ -12,7 +12,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from src.plugins.base import PluginConfigError
+from src.plugins.base import PluginConfigError, PluginManifest
 from src.plugins.registry import PluginRegistry, load_builtin_plugins
 from src.routers.admin_report import verify_admin_api_key
 from src.services.report_duplicate import ReportIdInUseError, guard_unused_report_id, slug_exists_anywhere
@@ -24,6 +24,16 @@ router = APIRouter()
 
 # Load plugins on module import
 load_builtin_plugins()
+
+
+def _disabled_error(manifest: PluginManifest) -> str | None:
+    """プラグインが有効になっていなければ、利用者に見せるエラー文を返す"""
+    if manifest.is_enabled():
+        return None
+    return (
+        f"入力プラグイン「{manifest.name}」は有効になっていません。"
+        f"サーバーの環境変数に {manifest.get_enable_env_var()}=true を設定してください。"
+    )
 
 
 class PluginManifestResponse(BaseModel):
@@ -104,6 +114,9 @@ async def validate_source(plugin_id: str, request: ValidateSourceRequest) -> Val
     if plugin is None:
         raise HTTPException(status_code=404, detail=f"Plugin not found: {plugin_id}")
 
+    if disabled_error := _disabled_error(plugin.manifest):
+        return ValidateSourceResponse(isValid=False, error=disabled_error)
+
     # Check if plugin is configured
     if not plugin.manifest.is_available():
         _, errors = plugin.manifest.validate_settings()
@@ -150,6 +163,9 @@ async def import_data(plugin_id: str, request: ImportRequest) -> ImportResponse:
     # fileName は INPUT_DIR 配下の CSV ファイル名に使われるため、パストラバーサルを防ぐ。
     # 下の try の広い except に握りつぶされないよう、try の外で検証する。
     validate_slug(request.fileName)
+
+    if disabled_error := _disabled_error(plugin.manifest):
+        return ImportResponse(success=False, filePath=None, commentCount=0, comments=[], error=disabled_error)
 
     # 既存レポートの入力 CSV（inputs/<slug>.csv）を上書きさせない。
     # 作成前の取り込みで作られる inputs/<id>.csv だけの状態は、再取り込みを許すため衝突に含めない。
@@ -250,6 +266,9 @@ async def preview_data(plugin_id: str, request: PreviewRequest) -> PreviewRespon
     plugin = PluginRegistry.get_plugin(plugin_id)
     if plugin is None:
         raise HTTPException(status_code=404, detail=f"Plugin not found: {plugin_id}")
+
+    if disabled_error := _disabled_error(plugin.manifest):
+        return PreviewResponse(success=False, comments=[], totalCount=0, error=disabled_error)
 
     try:
         # Fetch a small sample
