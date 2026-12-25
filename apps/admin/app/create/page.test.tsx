@@ -347,6 +347,42 @@ it("Polisの除外済みコメントを外し、選んだ票数だけを付け�
   }
 });
 
+it("Polisの参加者別投票を後から足すと読み直し、全体の票数だけを属性に選べる", async () => {
+  jest.mocked(useInputData).mockImplementation(jest.requireActual("./hooks/useInputData").useInputData);
+  jest.mocked(createReport).mockResolvedValue({ success: true });
+  const parseCsv = jest.requireMock("./parseCsv") as typeof import("./parseCsv");
+  const originalParseCsv = parseCsv.parseCsv;
+  parseCsv.parseCsv = jest.requireActual("./parseCsv").parseCsv;
+  try {
+    render(
+      <ChakraProvider value={system}>
+        <Page />
+      </ChakraProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: "Polis" }));
+    const csv = "comment-id,agrees,disagrees,moderated,comment-body\n1,3,2,1,分析対象\n2,1,0,-1,除外する行";
+    await user.upload(
+      screen.getByLabelText("コメント（comments.csv）"),
+      new File([csv], "comments.csv", { type: "text/csv" }),
+    );
+    expect(await screen.findByRole("checkbox", { name: "Polis 賛成票" })).not.toBeChecked();
+    await user.upload(
+      screen.getByLabelText(/^参加者別投票/),
+      new File(["participant,group-id,1,2\n20,0,1,1"], "participants-votes.csv", { type: "text/csv" }),
+    );
+    await user.click(await screen.findByRole("checkbox", { name: "Polis パス票" }));
+    expect(screen.queryByRole("checkbox", { name: /グループ/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "作成前の確認へ" }));
+    await user.click(await screen.findByRole("button", { name: "未確認のまま作成を開始" }));
+    await waitFor(() => expect(createReport).toHaveBeenCalledTimes(1));
+    const [request] = jest.mocked(createReport).mock.calls[0];
+    expect(request.comments).toEqual([{ id: "1", comment: "分析対象", "attribute_Polis パス票": "0" }]);
+  } finally {
+    parseCsv.parseCsv = originalParseCsv;
+  }
+});
+
 it("プラグインの取り込み中にPolisへ移っても、Polisのクラスタ数を上書きしない", async () => {
   jest.mocked(useInputData).mockImplementation(jest.requireActual("./hooks/useInputData").useInputData);
   jest.mocked(usePluginData).mockReturnValue({

@@ -95,16 +95,50 @@ test.describe("管理画面 - レポート作成フロー", () => {
       await expect(page.getByText("分析対象 2 件／Polisで除外済み 1 件／本文が空欄 0 件")).toBeVisible();
       await expect(page.getByRole("checkbox", { name: "Polis 賛成票" })).not.toBeChecked();
       await page.getByRole("checkbox", { name: "Polis 賛成票" }).check();
-      await test
-        .info()
-        .attach("Polisの読み込み", {
-          body: await page.screenshot({ animations: "disabled" }),
-          contentType: "image/png",
-        });
+      await test.info().attach("Polisの読み込み", {
+        body: await page.screenshot({ animations: "disabled" }),
+        contentType: "image/png",
+      });
       await page.getByRole("button", { name: "作成前の確認へ" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByText("入力元：Polis")).toBeVisible();
       await expect(dialog.getByText("コメント件数：2件（非空：2件）")).toBeVisible();
+    });
+  }
+
+  for (const width of [1280, 375]) {
+    test(`Polisの参加者を選ぶと、近い人との共通回答と警告を表示する（${width}px）`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await page.getByRole("tab", { name: "Polis" }).click();
+      const csv = (name: string, text: string) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+      const ids = [1, 2, 3, 4, 5, 6];
+      await page
+        .getByLabel("コメント（comments.csv）")
+        .setInputFiles(
+          csv(
+            "comments.csv",
+            `comment-id,agrees,disagrees,moderated,comment-body\n${ids.map((id) => `${id},1,0,1,意見${id}`).join("\n")}`,
+          ),
+        );
+      // 10 と 11 は 5 件に共通して回答し、12 は誰とも共通の回答が無い
+      await page
+        .getByLabel(/^参加者別投票/)
+        .setInputFiles(
+          csv(
+            "participants-votes.csv",
+            `participant,group-id,${ids.join(",")}\n10,0,1,1,1,-1,0,\n11,0,1,1,-1,-1,1,\n12,1,,,,,,1`,
+          ),
+        );
+      await page.getByRole("button", { name: "参加者の散布図を開く" }).click();
+      await expect(page.getByText("点が近くても、投票が似ているとは限りません")).toBeVisible();
+      await expect(page.getByText(/延べ 6 組）のうち、66\.7%は/)).toBeVisible();
+
+      await page.getByLabel("参加者", { exact: true }).selectOption("10");
+      const rows = page.getByRole("table", { name: "近い参加者との共通回答" }).getByRole("row");
+      await expect(rows.filter({ hasText: /^11/ }).getByRole("cell")).toHaveText(["11", "5", "3", "1", "1"]);
+      await expect(rows.filter({ hasText: /^12/ }).getByRole("cell")).toHaveText(["12", "0（なし）", "0", "0", "0"]);
+      await expect(page.getByText(/2人のうち1人は、共通回答が5件未満です（うち1人は0件）/)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     });
   }
 

@@ -561,16 +561,16 @@ export default function Page() {
           {/* 警告メッセージ */}
           <WarningSection />
 
-          <VStack mt="11" gap="6">
+          <VStack mt="11" gap="6" w="full">
             {/* 送信ボタン */}
-            <HStack gap="4">
-              <Button variant="outline" size={"2xl"} w={"140px"} asChild>
+            <HStack gap="4" flexDir={{ base: "column", sm: "row" }} w={{ base: "full", sm: "auto" }}>
+              <Button variant="outline" size="2xl" w={{ base: "full", sm: "140px" }} asChild>
                 <Link href="/">キャンセル</Link>
               </Button>
               <Button
-                className={"gradientBg shadow"}
-                size={"2xl"}
-                w={"300px"}
+                className="gradientBg shadow"
+                size="2xl"
+                w={{ base: "full", sm: "300px" }}
                 onClick={onSubmit}
                 loading={loading}
                 disabled={!isGroupingValid || promptLoaderBusy}
