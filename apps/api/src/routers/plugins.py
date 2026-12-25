@@ -113,12 +113,15 @@ async def validate_source(plugin_id: str, request: ValidateSourceRequest) -> Val
     return ValidateSourceResponse(isValid=is_valid, error=error)
 
 
+DEFAULT_MAX_RESULTS = 1000
+
+
 class ImportRequest(BaseModel):
     """Request model for data import."""
 
     source: str
     fileName: str
-    maxResults: int | None = 1000
+    maxResults: int | None = DEFAULT_MAX_RESULTS
     includeReplies: bool | None = False
 
 
@@ -163,8 +166,9 @@ async def import_data(plugin_id: str, request: ImportRequest) -> ImportResponse:
         # Fetch data from source
         df = plugin.fetch_data(
             request.source,
-            max_results=request.maxResults,
-            include_replies=request.includeReplies,
+            # null は未指定と同じに扱う
+            max_results=DEFAULT_MAX_RESULTS if request.maxResults is None else request.maxResults,
+            include_replies=bool(request.includeReplies),
         )
 
         # Save to CSV

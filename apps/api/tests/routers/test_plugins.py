@@ -162,6 +162,14 @@ def test_import_can_be_repeated_before_report_is_created(client, import_plugin):
     assert import_plugin.calls[-1] == (SOURCE, {"max_results": 1000, "include_replies": False})
 
 
+def test_import_with_null_options_uses_the_defaults(client, import_plugin):
+    """null は未指定と同じに扱う（取得元のプラグインに None を渡さない）"""
+    payload = {"source": SOURCE, "fileName": "new-id", "maxResults": None, "includeReplies": None}
+
+    assert client.post(IMPORT_URL, json=payload).json()["success"] is True
+    assert import_plugin.calls == [(SOURCE, {"max_results": 1000, "include_replies": False})]
+
+
 def test_import_into_existing_report_explains_the_conflict(client, import_plugin, tmp_path):
     (tmp_path / "outputs" / "city-survey").mkdir()
 
