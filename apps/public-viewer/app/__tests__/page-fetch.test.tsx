@@ -31,9 +31,12 @@ const reports = [
 const report = { config: { question: "問い" }, overview: "レポートの概要", visibility: "public" };
 
 let failReportsWith: number | undefined;
+let failMetaWith: number | undefined;
 /** 本物の API と同じく、公開 API キーの無い要求は 401、知らないパスは 404 にする */
 const api = jest.fn(async (input: string, init?: RequestInit & { next?: { tags: string[] } }) => {
-  if (input === `${API}/meta/metadata.json`) return Response.json(meta);
+  if (input === `${API}/meta/metadata.json`) {
+    return failMetaWith ? Response.json({ detail: "error" }, { status: failMetaWith }) : Response.json(meta);
+  }
   if (new Headers(init?.headers).get("x-api-key") !== "public-key") {
     return Response.json({ detail: "Invalid API key" }, { status: 401 });
   }
@@ -63,6 +66,7 @@ beforeEach(() => {
     Reflect.deleteProperty(process.env, key);
   }
   failReportsWith = undefined;
+  failMetaWith = undefined;
   api.mockClear();
   (connection as jest.Mock).mockClear();
   global.fetch = api as unknown as typeof fetch;
@@ -149,6 +153,16 @@ describe("レポート一覧のページ", () => {
     expect(connection).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["カンマの後に空白がある", "tram, park"],
+    ["空の要素がある", " tram ,, park, "],
+  ])("BUILD_SLUGS に%sときも、書き出すページと同じレポートを一覧に出す", async (_name, slugs) => {
+    setMode("export", { BUILD_SLUGS: slugs });
+    const page = (await ListPage()) as ReactElement<ListProps>;
+    expect(page.props.reports.map(({ slug }) => ({ slug }))).toEqual(await generateStaticParams());
+    expect(page.props.reports).toHaveLength(2);
+  });
+
   it("題名と説明は metadata.json から作る", async () => {
     setMode("ssr");
     expect(await listMetadata()).toMatchObject({ title: "発行者のレポート一覧 - 広聴AI", description: "ごあいさつ" });
@@ -161,6 +175,55 @@ describe("レポート一覧のページ", () => {
     const page = (await ListPage()) as ReactElement;
     expect(page.type).toBe(ApiConnectionError);
     expect(page.props).toEqual({ apiUrl: API, errorMessage: "fetch failed", isServerSide: true });
+  });
+
+  it.each<[string, () => void, string, number]>([
+    ["公開 API キーが違う", () => Object.assign(process.env, { NEXT_PUBLIC_PUBLIC_API_KEY: "wrong" }), "/reports", 401],
+    [
+      "一覧が 500",
+      () => {
+        failReportsWith = 500;
+      },
+      "/reports",
+      500,
+    ],
+    [
+      "metadata.json が 500",
+      () => {
+        failMetaWith = 500;
+      },
+      "/meta/metadata.json",
+      500,
+    ],
+  ])("%sなら、エラーの応答を一覧として描かず、原因を示す画面にする", async (_name, fail, path, status) => {
+    setMode("ssr");
+    fail();
+    const page = (await ListPage()) as ReactElement<{ errorMessage: string }>;
+    expect(page.type).toBe(ApiConnectionError);
+    expect(page.props.errorMessage).toContain(path);
+    expect(page.props.errorMessage).toContain(String(status));
+  });
+
+  it.each<[string, () => void, RegExp]>([
+    [
+      "一覧が 503",
+      () => {
+        failReportsWith = 503;
+      },
+      /503/,
+    ],
+    [
+      "metadata.json が 500",
+      () => {
+        failMetaWith = 500;
+      },
+      /500/,
+    ],
+    ["接続できない", () => api.mockRejectedValueOnce(new TypeError("fetch failed")), /fetch failed/],
+  ])("静的書き出しで%sなら、エラー画面を焼き込まずにビルドを止める", async (_name, fail, cause) => {
+    setMode("export");
+    fail();
+    await expect(ListPage()).rejects.toThrow(cause);
   });
 
   it("shell ビルドでは API を読まず、実行時に読む画面を返す", async () => {

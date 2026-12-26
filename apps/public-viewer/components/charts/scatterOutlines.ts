@@ -80,48 +80,30 @@ export function makeScatterOutlineLayer(
   return { traces, shapes, stats: clipped?.stats };
 }
 
-/** 凸包計算（Gift wrapping アルゴリズム） */
+/**
+ * 凸包計算（Monotone chain アルゴリズム）
+ *
+ * 座標順に並べて重複を除いてから計算するので、入力の並び順によらず同じ頂点を 1 回ずつ返す。
+ * 全点が同じ座標なら 1 点、一直線上なら両端の 2 点になる。
+ */
 function convexHull(points: Point[]): Point[] {
-  if (points.length < 3) return points;
+  const sorted = [...points]
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    .filter((p, i, all) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1]);
+  if (sorted.length < 3) return sorted;
 
-  // 最も左下の点を開始点とする
-  let start = 0;
-  for (let i = 1; i < points.length; i++) {
-    if (points[i][0] < points[start][0] || (points[i][0] === points[start][0] && points[i][1] < points[start][1])) {
-      start = i;
-    }
-  }
-
-  // current からの二乗距離を計算するヘルパー
-  const distanceSquared = (a: [number, number], b: [number, number]) => {
-    const dx = a[0] - b[0];
-    const dy = a[1] - b[1];
-    return dx * dx + dy * dy;
-  };
-
-  const hull: Point[] = [];
-  let current = start;
-
-  do {
-    hull.push(points[current]);
-    let next = (current + 1) % points.length;
-    for (let i = 0; i < points.length; i++) {
-      if (i === current) continue;
-      const cross =
-        (points[next][0] - points[current][0]) * (points[i][1] - points[current][1]) -
-        (points[next][1] - points[current][1]) * (points[i][0] - points[current][0]);
-      if (cross < 0) {
-        // より外側にある点を採用
-        next = i;
-      } else if (cross === 0) {
-        // 3点が一直線上にある場合は、current からより遠い点を採用
-        if (distanceSquared(points[current], points[i]) > distanceSquared(points[current], points[next])) {
-          next = i;
-        }
+  // 端から端までの片側の境界。左へ曲がらない（一直線上を含む）途中の点は捨てる
+  const halfHull = (ordered: Point[]) => {
+    const chain: Point[] = [];
+    for (const p of ordered) {
+      while (chain.length >= 2) {
+        const [a, b] = chain.slice(-2);
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+        chain.pop();
       }
+      chain.push(p);
     }
-    current = next;
-  } while (current !== start && hull.length < points.length);
-
-  return hull;
+    return chain.slice(0, -1); // 終点はもう片側の始点と同じ
+  };
+  return [...halfHull(sorted), ...halfHull(sorted.reverse())];
 }
