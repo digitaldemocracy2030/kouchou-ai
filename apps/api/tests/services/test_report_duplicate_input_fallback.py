@@ -98,6 +98,21 @@ def test_rebuilt_input_is_recorded_as_warning_in_status_and_log(env):
     assert SOURCE_SLUG in message and "作り直" in message
 
 
+def test_rebuilt_input_does_not_ask_for_attribute_columns(env):
+    """作り直した入力に属性列は無いので、属性の設定を残すと analysis-core が列の不足で止まる"""
+    source_path = env.configs / f"{SOURCE_SLUG}.json"
+    config = json.loads(source_path.read_text(encoding="utf-8"))
+    config["extraction"] |= {"properties": ["地域"], "categories": {"地域": {"東": "東側"}}}
+    config["hierarchical_aggregation"] = {"sampling_num": 30, "hidden_properties": {"地域": ["東"]}}
+    source_path.write_text(json.dumps(config), encoding="utf-8")
+
+    _duplicate()
+
+    written = json.loads((env.configs / f"{NEW_SLUG}.json").read_text(encoding="utf-8"))
+    assert written["extraction"] == {"workers": 1, "prompt": "ex", "limit": 3}
+    assert written["hierarchical_aggregation"] == {"sampling_num": 30}
+
+
 def test_copied_input_has_no_warning(env):
     (env.inputs / f"{SOURCE_SLUG}.csv").write_text("comment-id,comment-body\n1,hello\n2,world\n", encoding="utf-8")
 
