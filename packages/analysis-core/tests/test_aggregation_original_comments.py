@@ -3,13 +3,17 @@
 入力 CSV には引用・再頒布が許されないコメントが混ざりうるため、既定では件数（comment_num）だけを出す。
 """
 
+import importlib
 import json
+import logging
 
 import polars as pl
 import pytest
 
-from analysis_core.steps import extraction as extraction_step
 from analysis_core.steps.hierarchical_aggregation import hierarchical_aggregation
+
+# analysis_core.steps の属性は、読み込みの順番によって関数にもモジュールにもなる
+extraction_step = importlib.import_module("analysis_core.steps.extraction")
 
 
 def _write_report(
@@ -121,6 +125,35 @@ def test_hidden_values_match_the_csv_text(tmp_path, hidden, published):
     assert result["propertyMap"] == {}
 
 
+@pytest.mark.parametrize(
+    ("cell", "hidden", "is_hidden"),
+    [
+        ("10.0", 10, True),  # 空欄のある整数列を pandas で書き出した形
+        ("10", 10.0, True),
+        ("10.0", 10.0, True),
+        ("007", 7, True),
+        (" 10", 10, True),
+        ("True", True, True),
+        ("100", 10, False),
+        ("9007199254740993", 9007199254740992, False),  # 桁の多い ID を丸めて同じとみなさない
+        ("nan", 10, False),
+        ("007", "7", False),  # 文字列で書いた値は完全一致
+        ("1", True, False),
+    ],
+)
+def test_hidden_numbers_match_by_value_and_strings_match_exactly(tmp_path, caplog, cell, hidden, is_hidden):
+    comments = f'comment-id,comment-body,code\n1,secret,"{cell}"\n2,open,other\n'
+    report, config = _write_report(tmp_path, comments, [("A1_0", "a"), ("A2_0", "b")], [("A1_0", "1"), ("A2_0", "2")])
+    config["enable_original_comments"] = True
+    config["hierarchical_aggregation"]["hidden_properties"] = {"code": [hidden]}
+    with caplog.at_level(logging.WARNING):
+        result = _run(report, config)
+    assert ("1" not in result["comments"]) is is_hidden
+    assert "2" in result["comments"]
+    # 何にも当たらない値は、黙って公開せずに知らせる
+    assert ("1 件もありません" in caplog.text) is not is_hidden
+
+
 def test_unknown_hidden_column_fails_instead_of_publishing(tmp_path):
     report, config = _write_report(tmp_path, COMMENTS, ARGS, RELATIONS)
     config["enable_original_comments"] = True
@@ -139,6 +172,8 @@ def test_hidden_property_works_with_the_args_written_by_extraction(tmp_path, mon
     monkeypatch.setattr(extraction_step, "update_progress", lambda *args, **kwargs: None)
     monkeypatch.setattr(extraction_step, "extract_batch", lambda *args, **kwargs: [["first"], ["second"], []])
 
+    for name in ("args.csv", "relations.csv"):
+        (report / name).unlink()  # 抽出が書かなければ集計が失敗するようにする
     extraction_step.extraction(config)
     result = _run(report, config)
 

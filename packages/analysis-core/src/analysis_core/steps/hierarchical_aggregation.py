@@ -1,10 +1,12 @@
 """Generate a convenient JSON output file."""
 
 import json
+import logging
 import os
 from collections import defaultdict
 from collections.abc import Collection
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any, TypedDict
 
 import numpy as np
@@ -577,27 +579,63 @@ def _build_cluster_value(melted_labels: pl.DataFrame, total_num: int) -> list[Cl
     return results
 
 
-def _as_csv_text(value: Any) -> str:
-    """入力 CSV は全列を文字列で読み、空欄は None になる。設定の値（数値など）と同じ形に揃えて比べる。"""
-    return "" if value is None else str(value)
+def _as_number(text: str) -> Decimal | None:
+    try:
+        number = Decimal(text.strip())
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() else None
 
 
-def _hidden_values_by_column(comments: pl.DataFrame, hidden_properties: dict[str, Any] | None) -> dict[str, set[str]]:
-    """hidden_properties を「列名 → 隠す値の集合」に直す。入力 CSV に無い列は、何も隠さずに公開しないようエラーにする。"""
+def _matches_hidden_value(cell: str | None, hidden: Any) -> bool:
+    """入力 CSV の値（全列を文字列で読み、空欄は None）が、設定ファイルに書いた隠す値に当たるか。
+
+    数値で書いた値は数として比べる（10 は "10"・"10.0"・"010" に当たる）。文字列で書いた値は完全一致で比べる。
+    """
+    text = cell or ""
+    if hidden is None:
+        return text == ""
+    if isinstance(hidden, bool):
+        return text.strip().lower() == str(hidden).lower()
+    if isinstance(hidden, int | float):
+        number = _as_number(text)
+        return number is not None and number == _as_number(str(hidden))
+    return text == str(hidden)
+
+
+def _hidden_values_by_column(
+    comments: pl.DataFrame, hidden_properties: dict[str, Any] | None
+) -> dict[str, set[str | None]]:
+    """hidden_properties を「列名 → 本文を隠す CSV の値の集合」に直す。
+
+    入力 CSV に無い列は、何も隠さずに公開しないようエラーにする。1 件も当たらない値は、
+    別のデータと共通の設定ならありうるので、警告に留める。
+    """
     hidden_properties = hidden_properties or {}
     missing = [column for column in hidden_properties if column not in comments.columns]
     if missing:
         raise ValueError(f"hidden_properties に指定した列 {missing} が入力 CSV にありません。列: {comments.columns}")
-    return {
-        column: {_as_csv_text(value) for value in (values if isinstance(values, list) else [values])}
-        for column, values in hidden_properties.items()
-    }
+    hidden_cells: dict[str, set[str | None]] = {}
+    for column, values in hidden_properties.items():
+        cells = comments[column].unique().to_list()
+        hidden_cells[column] = set()
+        for value in values if isinstance(values, list) else [values]:
+            matched = {cell for cell in cells if _matches_hidden_value(cell, value)}
+            if not matched:
+                logging.warning(
+                    "hidden_properties の %s に指定した値 %r に当たるコメントは 1 件もありません。"
+                    "書き方が入力 CSV と合っているか確かめてください。",
+                    column,
+                    value,
+                )
+            hidden_cells[column] |= matched
+    return hidden_cells
 
 
 def _build_comments_value(
     comments: pl.DataFrame,
     relation_df: pl.DataFrame,
-    hidden_values: dict[str, set[str]],
+    hidden_values: dict[str, set[str | None]],
 ) -> dict[str, dict[str, str]]:
     """公開 JSON の comments（comment-id → 元コメント本文）を組み立てる。
 
@@ -614,7 +652,7 @@ def _build_comments_value(
         comment_id = row["comment-id"]
         if comment_id not in useful_comment_ids:
             continue
-        if any(_as_csv_text(row[column]) in values for column, values in hidden_values.items()):
+        if any(row[column] in values for column, values in hidden_values.items()):
             continue
         body = row.get("comment-body")
         if body is None:
