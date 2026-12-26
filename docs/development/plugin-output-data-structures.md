@@ -243,9 +243,9 @@ import numpy as np
 - `arguments`: 意見一覧
 - `clusters`: クラスタ一覧
 - `comment_num`: 元コメント数
-- `comments`: 元コメント本文（`comment-id` → `{ "comment": 本文 }`）。`config.enable_original_comments = true` のときだけ入り、既定では空。意見に紐づいたコメントだけを含み、`hidden_properties` で非公開にした属性値を持つコメントは除く
+- `comments`: 元コメント本文（`comment-id` → `{ "comment": 本文 }`）。`config.enable_original_comments = true` のときだけ入り、既定では空。意見に紐づいたコメントだけを含み、`hidden_properties` で非公開にした属性値を持つコメントは除く（そのコメントから抽出した意見は `arguments` に残る）
 - `overview`: 概要文
-- `propertyMap`: 属性マップ（必要な場合のみ）
+- `propertyMap`: 属性マップ（必要な場合のみ）。`hidden_properties` に指定した列は載せない
 - `translations`: 翻訳データ（`kouchou-translate` で後から追加。言語コードごとに `clusters` / `overview` / `question` / `intro` / `arguments` の訳。形は `packages/analysis-core/README.md` を参照）
 - `config`: 実行時設定
 - `generator`: 書いたプログラムと時刻。`name`（`kouchou-ai-analysis-core`）・`version`（analysis-core の版）・`generated_at`（集計が結果を書いた時刻。UTC・タイムゾーン付き）。ラベル編集などで集計をやり直すと更新され、レイアウト生成や翻訳での書き足しでは変わらない。この記録より前に作ったレポートには無い

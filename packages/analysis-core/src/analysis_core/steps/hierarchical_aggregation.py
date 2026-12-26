@@ -1,10 +1,12 @@
 """Generate a convenient JSON output file."""
 
 import json
+import logging
 import os
 from collections import defaultdict
 from collections.abc import Collection
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any, TypedDict
 
 import numpy as np
@@ -147,7 +149,7 @@ def hierarchical_aggregation(config) -> bool:
         clusters = read_clusters(f"{output_base_dir}/{config['output_dir']}/hierarchical_clusters.csv")
         labels = read_merge_labels(f"{output_base_dir}/{config['output_dir']}/hierarchical_merge_labels.csv")
 
-        hidden_properties_map: dict[str, list[str]] = config["hierarchical_aggregation"]["hidden_properties"]
+        hidden_values = _hidden_values_by_column(comments, config["hierarchical_aggregation"]["hidden_properties"])
 
         results["arguments"] = _build_arguments(clusters, comments, relation_df, config)
         # 無効化した後に前回の分類結果が残っていても混ぜない
@@ -174,10 +176,10 @@ def hierarchical_aggregation(config) -> bool:
         # 元コメント本文は、レポート作成者が「公開してよい」と明示した場合だけ公開 JSON に入れる。
         # 入力 CSV には引用・再頒布が許されないコメントが混ざりうるため、既定では件数だけを出す。
         if config.get("enable_original_comments") is True:
-            results["comments"] = _build_comments_value(comments, relation_df, hidden_properties_map)
+            results["comments"] = _build_comments_value(comments, relation_df, hidden_values)
         results["comment_num"] = len(comments)
-        # 属性情報のカラムは、元データに対して指定したカラムとclassificationするカテゴリを合わせたもの
-        results["propertyMap"] = _build_property_map(arguments, comments, hidden_properties_map, config)
+        # 本文を隠す条件に使った列は、どの意見が当たるかが分かってしまうので載せない
+        results["propertyMap"] = _build_property_map(arguments, hidden_values, config)
 
         with open(f"{output_base_dir}/{config['output_dir']}/hierarchical_overview.txt", encoding="utf-8") as f:
             overview = f.read()
@@ -577,10 +579,63 @@ def _build_cluster_value(melted_labels: pl.DataFrame, total_num: int) -> list[Cl
     return results
 
 
+def _as_number(text: str) -> Decimal | None:
+    try:
+        number = Decimal(text.strip())
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() else None
+
+
+def _matches_hidden_value(cell: str | None, hidden: Any) -> bool:
+    """入力 CSV の値（全列を文字列で読み、空欄は None）が、設定ファイルに書いた隠す値に当たるか。
+
+    数値で書いた値は数として比べる（10 は "10"・"10.0"・"010" に当たる）。文字列で書いた値は完全一致で比べる。
+    """
+    text = cell or ""
+    if hidden is None:
+        return text == ""
+    if isinstance(hidden, bool):
+        return text.strip().lower() == str(hidden).lower()
+    if isinstance(hidden, int | float):
+        number = _as_number(text)
+        return number is not None and number == _as_number(str(hidden))
+    return text == str(hidden)
+
+
+def _hidden_values_by_column(
+    comments: pl.DataFrame, hidden_properties: dict[str, Any] | None
+) -> dict[str, set[str | None]]:
+    """hidden_properties を「列名 → 本文を隠す CSV の値の集合」に直す。
+
+    入力 CSV に無い列は、何も隠さずに公開しないようエラーにする。1 件も当たらない値は、
+    別のデータと共通の設定ならありうるので、警告に留める。
+    """
+    hidden_properties = hidden_properties or {}
+    missing = [column for column in hidden_properties if column not in comments.columns]
+    if missing:
+        raise ValueError(f"hidden_properties に指定した列 {missing} が入力 CSV にありません。列: {comments.columns}")
+    hidden_cells: dict[str, set[str | None]] = {}
+    for column, values in hidden_properties.items():
+        cells = comments[column].unique().to_list()
+        hidden_cells[column] = set()
+        for value in values if isinstance(values, list) else [values]:
+            matched = {cell for cell in cells if _matches_hidden_value(cell, value)}
+            if not matched:
+                logging.warning(
+                    "hidden_properties の %s に指定した値 %r に当たるコメントは 1 件もありません。"
+                    "書き方が入力 CSV と合っているか確かめてください。",
+                    column,
+                    value,
+                )
+            hidden_cells[column] |= matched
+    return hidden_cells
+
+
 def _build_comments_value(
     comments: pl.DataFrame,
     relation_df: pl.DataFrame,
-    hidden_properties_map: dict[str, list[str]],
+    hidden_values: dict[str, set[str | None]],
 ) -> dict[str, dict[str, str]]:
     """公開 JSON の comments（comment-id → 元コメント本文）を組み立てる。
 
@@ -597,10 +652,7 @@ def _build_comments_value(
         comment_id = row["comment-id"]
         if comment_id not in useful_comment_ids:
             continue
-        should_skip = any(
-            prop in row and row[prop] in hidden_values for prop, hidden_values in hidden_properties_map.items()
-        )
-        if should_skip:
+        if any(row[column] in values for column, values in hidden_values.items()):
             continue
         body = row.get("comment-body")
         if body is None:
@@ -632,9 +684,9 @@ def _build_translations(config, results):
 
 
 def _build_property_map(
-    arguments: pl.DataFrame, comments: pl.DataFrame, hidden_properties_map: dict[str, list[str]], config: dict
+    arguments: pl.DataFrame, hidden_columns: Collection[str], config: dict
 ) -> dict[str, dict[str, str]]:
-    property_columns = list(hidden_properties_map.keys()) + list(config["extraction"]["categories"].keys())
+    property_columns = [column for column in config["extraction"]["categories"] if column not in hidden_columns]
     property_map = defaultdict(dict)
 
     # 指定された property_columns が arguments に存在するかチェック
@@ -642,7 +694,7 @@ def _build_property_map(
     if missing_cols:
         raise ValueError(
             f"指定されたカラム {missing_cols} が args.csv に存在しません。"
-            "設定ファイルaggregation / hidden_propertiesから該当カラムを取り除いてください。"
+            "設定ファイルの extraction.categories から該当カラムを取り除いてください。"
         )
 
     for row in arguments.iter_rows(named=True):

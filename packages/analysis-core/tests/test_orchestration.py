@@ -952,6 +952,18 @@ class TestValidateInputFile:
         with pytest.raises(RuntimeError, match="extraction.properties"):
             validate_input_file({"input": "demo", "extraction": {"properties": ["source"]}}, tmp_path)
 
+    def test_validate_input_file_missing_hidden_property_columns(self, tmp_path):
+        """A misspelled hidden column must stop the run before any LLM call."""
+        from analysis_core.core.orchestration import validate_input_file
+
+        (tmp_path / "demo.csv").write_text("comment-id,comment-body,age\n1,hello,10\n", encoding="utf-8")
+        config = {"input": "demo", "hierarchical_aggregation": {"hidden_properties": {"age": [10]}}}
+        validate_input_file(config, tmp_path)
+
+        config["hierarchical_aggregation"]["hidden_properties"] = {"agee": [10]}
+        with pytest.raises(RuntimeError, match="hidden_properties columns \\['agee'\\]"):
+            validate_input_file(config, tmp_path)
+
     def test_validate_input_file_accepts_mixed_type_property_column(self, tmp_path):
         """Validation should treat input property columns as categorical strings."""
         from analysis_core.core.orchestration import validate_input_file

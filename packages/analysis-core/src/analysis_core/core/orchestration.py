@@ -558,6 +558,15 @@ def validate_input_file(config: dict[str, Any], input_base_dir: Path, plan: list
             f"Available columns: {comments.columns}"
         )
 
+    # 列名の誤りを、LLM を呼び終えた後の集計で初めて知らせることのないよう、ここで止める
+    hidden_columns = config.get("hierarchical_aggregation", {}).get("hidden_properties") or {}
+    missing_hidden = [column for column in hidden_columns if column not in comments.columns]
+    if missing_hidden:
+        raise RuntimeError(
+            f"Input CSV is missing hierarchical_aggregation.hidden_properties columns {missing_hidden}. "
+            f"Available columns: {comments.columns}"
+        )
+
     return input_path
 
 

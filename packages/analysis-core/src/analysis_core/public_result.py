@@ -136,9 +136,8 @@ def _hidden_property_names(config: Any) -> set[str]:
 def _public_property_map(property_map: Any, config: Any) -> dict[str, dict[str, Any]]:
     """属性表を写す。``hidden_properties`` に指定した属性は列ごと外す。
 
-    集計はこの設定で元コメント本文を隠すが、属性表には指定した属性の値を意見ごとに書いている
-    （「隠す」と指定した値がそのまま公開される）。公開用では列ごと出さない。設定の意味（本文だけか、
-    その値を持つコメント由来の意見ごとか）は別途決める。
+    この設定が隠すのは元コメントの本文で、そのコメントから抽出した意見は残る（#1180）。今の集計は指定した
+    属性を属性表に書かないが、以前の結果ファイルには値が意見ごとに入っているので、ここでも外す。
     """
     if not isinstance(property_map, dict):
         return {}

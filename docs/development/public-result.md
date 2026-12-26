@@ -121,7 +121,7 @@
 - 実行状態：`status` / `start_time` / `completed_jobs` / `lock_until` / `current_job` / `current_job_started` / `previous`（これらは `hierarchical_status.json` の領分。古いレポートの `config` には混ざっていることがある）
 - 内部の識別子：`name` / `input` / `output_dir`
 - 「何を隠したか」と隠した属性の値：`hierarchical_aggregation.hidden_properties` の中身（どの属性のどの値を隠す設定にしたか）と、指定した属性の列そのもの。
-  集計はこの設定に当たるコメントの元コメント本文を `comments` から除くが、`hierarchical_result.json` の `propertyMap` には指定した属性の値を意見ごとに書いている。`public_result.json` ではその属性を `propertyMap` から列ごと外す。なお、当たるコメントから抽出した意見（`arguments`）は現状どおり残る。この設定を「本文だけを隠す」ものとするか「その値を持つコメント由来の意見ごと隠す」ものとするかは [#1180](https://github.com/digitaldemocracy2030/kouchou-ai/issues/1180) で扱う
+  集計はこの設定に当たるコメントの元コメント本文を `comments` から除き、指定した属性を `propertyMap` に書かない（以前の `hierarchical_result.json` には値が入っているので、`public_result.json` を作るときにも列ごと外す）。隠すのは本文だけで、当たるコメントから抽出した意見（`arguments`）は残る（[#1180](https://github.com/digitaldemocracy2030/kouchou-ai/issues/1180)）
 - 表示に使っていないもの：`hierarchical_visualization.replacements`、翻訳の `meta`
 
 ## 意見と出典コメントの関係
