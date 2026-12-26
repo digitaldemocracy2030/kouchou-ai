@@ -692,6 +692,37 @@ def test_duplicate_from_embedded_config_does_not_save_umap_model(monkeypatch, tm
     assert written["hierarchical_clustering"] == {"cluster_nums": [2, 4], "save_umap_model": False}
 
 
+def test_duplicate_from_embedded_config_keeps_hidden_attributes(monkeypatch, tmp_path):
+    """設定ファイルの無い旧レポートの複製でも、非公開にした属性などの設定を引き継ぐ。
+
+    消えると、隠していた属性値のコメントが複製先で公開される。
+    """
+    source_code = {"source_code": "def step(): ..."}  # 結果ファイルには実行時の情報も混ざっている
+    attributes = {"properties": ["年代", "地域"], "categories": {"地域": {"東": "東側"}}}
+    hidden = {"年代": ["10代"]}
+    embedded = {
+        "input": "old",
+        "question": "Q",
+        "intro": "I",
+        "model": "gpt-4o-mini",
+        "enable_original_comments": True,
+        "extraction": {"prompt": "p", "limit": 2, **attributes, **source_code},
+        "hierarchical_clustering": {"cluster_nums": [2, 4]},
+        "hierarchical_overview": {"prompt": "ov"},
+        "hierarchical_aggregation": {"hidden_properties": hidden, **source_code},
+    }
+    report_duplicate, env = _setup_umap_saving_env(monkeypatch, tmp_path, embedded_config=embedded)
+
+    _duplicate(report_duplicate, reuse=True, cluster=None)
+
+    config_text = (env.configs / "copy.json").read_text(encoding="utf-8")
+    written = json.loads(config_text)
+    assert written["enable_original_comments"] is True
+    assert written["hierarchical_aggregation"]["hidden_properties"] == hidden
+    assert {key: written["extraction"][key] for key in attributes} == attributes
+    assert "source_code" not in config_text
+
+
 def test_duplicate_llm_grouping_config_gets_no_clustering_section(monkeypatch, tmp_path):
     source_config = {
         key: value for key, value in _CONFIG_WITHOUT_SAVE_FLAG.items() if key != "hierarchical_clustering"

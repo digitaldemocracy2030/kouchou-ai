@@ -16,6 +16,7 @@ from src.schemas.report_config import ReportConfig
 from src.services import report_status
 from src.services.analysis_config import (
     carry_over_embedded_fields,
+    drop_attribute_options,
     preserve_llm_grouping_sample_size,
     prune_config_for_mode,
 )
@@ -494,6 +495,7 @@ def duplicate_report(
         config = _apply_overrides(config, payload.overrides)
         if input_limit_override is not None:
             config.setdefault("extraction", {})["limit"] = input_limit_override
+            drop_attribute_options(config)  # 意見から作り直した入力には属性列が無い
         # 新規作成と同じく、Web 経路では使わない umap_model.pkl を保存させない。
         # 複製元の config ファイル（この設定より前に作ったレポートのもの）も、
         # 埋め込み config から作った config も、ここで 1 回だけ設定する。

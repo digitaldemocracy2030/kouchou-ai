@@ -8,12 +8,6 @@ from src.utils.logger import setup_logger
 
 slogger = setup_logger()
 
-# ReportConfig に無い、コメントの属性についての設定
-EMBEDDED_PROPERTY_OPTIONS = {
-    "extraction": ("properties", "categories"),
-    "hierarchical_aggregation": ("hidden_properties",),
-}
-
 
 class ConfigRepository:
     def __init__(self, slug: str):
@@ -51,18 +45,10 @@ class ConfigRepository:
             raise ConfigJSONParseError(f"Error reading JSON file: {e}") from e
 
     def _restore_embedded_settings(self, config: dict) -> None:
-        """ReportConfig に無いため model_dump() で落ちた設定を、結果ファイルの埋め込み config から戻す（in-place）
-
-        埋め込み config には実行時の情報（output_dir・source_code など）も混ざるので、必要な設定だけを選ぶ。
-        """
+        """ReportConfig に無いため model_dump() で落ちた設定を、結果ファイルの埋め込み config から戻す（in-place）"""
         with open(settings.REPORT_DIR / self.slug / "hierarchical_result.json", encoding="utf-8") as jsonfile:
             embedded_config = json.load(jsonfile)["config"]
         carry_over_embedded_fields(embedded_config, config)
-        # 属性の設定。hidden_properties が消えると、非公開にした属性値のコメントが再集計で公開される
-        for section, options in EMBEDDED_PROPERTY_OPTIONS.items():
-            for option in options:
-                if value := embedded_config[section].get(option):
-                    config[section][option] = value
 
     def update_json(self, updated_config: ReportConfigUpdate) -> bool:
         """中間ファイル（CSVファイル）を更新する"""
