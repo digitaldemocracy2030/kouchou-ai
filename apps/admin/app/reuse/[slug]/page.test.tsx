@@ -38,7 +38,10 @@ beforeEach(() => {
     if (String(url).includes("/config")) {
       return { ok: true, json: async () => ({ config: sourceConfig }) } as Response;
     }
-    return { ok: true, json: async () => [] } as Response;
+    return {
+      ok: true,
+      json: async () => [{ value: sourceConfig.model, label: "Luna", available: true, verified: true }],
+    } as Response;
   });
   jest.mocked(duplicateReport).mockResolvedValue({ success: true, slug: "src-copy" });
 });
@@ -121,29 +124,34 @@ describe("再利用元の設定の引き継ぎと変更", () => {
 
   // モデル一覧は、設定が画面に反映された後（openPage が releaseModels を呼んだ後）に届く
   let releaseModels: () => void;
-  const respondConfig = (response: unknown) => {
+  const respondConfig = (response: unknown, respondModels: () => unknown = () => models) => {
     const released = new Promise<void>((resolve) => {
       releaseModels = resolve;
     });
     global.fetch = jest.fn(async (url) => {
       if (String(url).includes("/config")) return response as Response;
       await released;
-      return { ok: true, json: async () => models } as Response;
+      return { ok: true, json: async () => respondModels() } as Response;
     });
   };
   const startButton = () => screen.getByText("再利用を開始", { selector: "button" });
   const change = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-  const openPage = async (config: unknown = fullConfig) => {
-    respondConfig({ ok: true, json: async () => ({ config }) });
+  /** 元の設定が画面に出て、モデル一覧はまだ届いていないところまで進める */
+  const openWithoutModels = async (config: unknown = fullConfig, respondModels?: () => unknown) => {
+    respondConfig({ ok: true, json: async () => ({ config }) }, respondModels);
     render(
       <ChakraProvider value={system}>
         <Page params={Promise.resolve({ slug: "src" })} />
       </ChakraProvider>,
     );
-    await waitFor(() => expect(startButton()).toBeEnabled());
+    await waitFor(() => expect(screen.getByLabelText("タイトル（省略可）")).toHaveValue("元の問い"));
+  };
+  const openPage = async (config?: unknown) => {
+    await openWithoutModels(config);
     await act(async () => releaseModels());
+    await waitFor(() => expect(startButton()).toBeEnabled());
     fireEvent.click(screen.getByText("レポート生成設定", { selector: "button" }));
     await screen.findByLabelText("抽出プロンプト");
   };
@@ -165,7 +173,6 @@ describe("再利用元の設定の引き継ぎと変更", () => {
     expect(screen.getByLabelText("タイトル（省略可）")).toHaveValue("元の問い");
     expect(screen.getByLabelText("調査概要（省略可）")).toHaveValue("元の概要");
     expect(screen.getByLabelText("分析方式")).toHaveValue("hierarchical");
-    expect(screen.getByLabelText("AIプロバイダー")).toHaveValue("openai");
     await waitFor(() => expect(screen.getByLabelText("AIモデル")).toHaveValue("gpt-a"));
     expect(screen.getByLabelText("並列実行数")).toHaveValue(7);
     expect(screen.getByLabelText("csv出力モード")).not.toBeChecked();
@@ -187,6 +194,61 @@ describe("再利用元の設定の引き継ぎと変更", () => {
     });
     expect(toaster.create).toHaveBeenCalledWith(expect.objectContaining({ type: "success" }));
     expect(mockPush).toHaveBeenCalledWith("/");
+  });
+
+  it("モデル一覧の取得中は開始できず、届いたら元のモデルのまま開始できる", async () => {
+    await openWithoutModels();
+    expect(screen.getByRole("status")).toHaveTextContent("モデル一覧を取得中です。");
+    expect(startButton()).toBeDisabled();
+    fireEvent.click(startButton());
+    expect(duplicateReport).not.toHaveBeenCalled();
+
+    await act(async () => releaseModels());
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    const [, params] = await submit();
+    expect(params.overrides).toBeUndefined();
+  });
+
+  // 何も変えない再利用でも、要約は必ず作り直すのでモデルを使う
+  it.each([
+    ["一覧に無い", []],
+    ["提供終了", [{ value: "gpt-a", label: "GPT A", available: false, deprecated: true }]],
+  ])("元のモデルが%s時は、理由を示して止め、選び直すと開始できる", async (_, rows) => {
+    await openWithoutModels(fullConfig, () => [models[0], ...rows]);
+    await act(async () => releaseModels());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("モデルを再選択してください"));
+    expect(startButton()).toBeDisabled();
+
+    fireEvent.click(screen.getByText("レポート生成設定", { selector: "button" }));
+    fireEvent.change(await screen.findByLabelText("AIモデル"), { target: { value: "gpt-b" } });
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    const [, params] = await submit();
+    expect(params.overrides).toEqual({ model: "gpt-b" });
+  });
+
+  it("選べるモデルが 1 つも無ければ、空のモデルを送らない", async () => {
+    await openWithoutModels({ ...fullConfig, provider: "azure", model: "" }, () => []);
+    await act(async () => releaseModels());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("モデルを再選択してください"));
+    expect(startButton()).toBeDisabled();
+  });
+
+  it("モデル一覧を取得できない時は、理由を示して止め、取得し直せる", async () => {
+    let offline = true;
+    await openWithoutModels(fullConfig, () => (offline ? { detail: "error" } : models));
+    await act(async () => releaseModels());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("モデル一覧を取得できませんでした"));
+    expect(startButton()).toBeDisabled();
+    offline = false;
+    fireEvent.click(screen.getByText("モデル一覧を再取得", { selector: "button" }));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+  });
+
+  it("Azure はサーバー設定のモデルを使うので、元のモデル名が一覧に無くても開始できる", async () => {
+    await openPage({ ...fullConfig, provider: "azure", model: "old-deployment" });
+    const [, params] = await submit();
+    expect(params.overrides).toBeUndefined();
   });
 
   /** 意見グループ数の欄（第1階層、第2階層） */
@@ -294,6 +356,35 @@ describe("再利用元の設定の引き継ぎと変更", () => {
     await waitForModel("gpt-b");
     const [, params] = await submit();
     expect(params.overrides).toEqual({ provider: "local", model: "gpt-b", local_llm_address: "new-llm:5678" });
+  });
+
+  it("LocalLLM を使わない再利用では、ブラウザに残っている接続先を送らない", async () => {
+    window.localStorage.setItem("kouchou_ai_local_llm_address", JSON.stringify("my-llm:9999"));
+    await openPage({ ...fullConfig, local_llm_address: null });
+    const [, params] = await submit();
+    expect(params.overrides).toBeUndefined();
+  });
+
+  // v2.1.0 より前のレポートの設定には provider が無く、API は openai とみなす
+  it.each(["local", "gemini", "azure"])(
+    "プロバイダーの記録が無いレポートでは、ブラウザに残っている %s でなく OpenAI として再利用する",
+    async (remembered) => {
+      window.localStorage.setItem("kouchou_ai_provider", JSON.stringify(remembered));
+      window.localStorage.setItem("kouchou_ai_local_llm_address", JSON.stringify("my-llm:9999"));
+      const { provider: _, ...oldConfig } = fullConfig;
+      await openPage({ ...oldConfig, local_llm_address: null });
+      const [, params] = await submit();
+      expect(params.overrides).toBeUndefined();
+    },
+  );
+
+  it("LocalLLM から他のプロバイダーに変えたら、接続先を送らない", async () => {
+    await openPage({ ...fullConfig, provider: "local", local_llm_address: "llm:1234" });
+    fireEvent.change(screen.getByPlaceholderText("ollama:11434"), { target: { value: "new-llm:5678" } });
+    change("AIプロバイダー", "openai");
+    await waitForModel("gpt-b");
+    const [, params] = await submit();
+    expect(params.overrides).toEqual({ provider: "openai", model: "gpt-b" });
   });
 
   it("プロンプトを 1 つだけ変えたら、残りのプロンプトは送らない", async () => {
