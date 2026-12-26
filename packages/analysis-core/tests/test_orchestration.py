@@ -932,6 +932,23 @@ class TestValidateInputFile:
         with pytest.raises(RuntimeError, match="Input CSV not found"):
             validate_input_file({"input": "missing"}, tmp_path)
 
+    def test_validate_input_file_rejects_removed_categories_when_extraction_runs(self, tmp_path):
+        """The removed LLM classification must stop the run before any LLM call, not in the last step."""
+        from analysis_core.core.orchestration import validate_input_file
+
+        (tmp_path / "demo.csv").write_text("comment-id,comment-body\n1,hello\n", encoding="utf-8")
+        config = {"input": "demo", "extraction": {"categories": {"sentiment": {"positive": "肯定的"}}}}
+        aggregation = {"step": "hierarchical_aggregation", "run": True}
+
+        for plan in (None, [{"step": "extraction", "run": True}, aggregation]):
+            with pytest.raises(RuntimeError, match="opinion_classification"):
+                validate_input_file(config, tmp_path, plan)
+
+        # 分類済みの古いレポートの再集計（題名の編集など）は止めない
+        validate_input_file(config, tmp_path, [{"step": "extraction", "run": False}, aggregation])
+        # 設定を省略したときの既定値（空）も通す
+        validate_input_file({"input": "demo", "extraction": {"categories": {}}}, tmp_path)
+
     def test_validate_input_file_missing_required_columns(self, tmp_path):
         """Validation should fail when required columns are missing."""
         from analysis_core.core.orchestration import validate_input_file

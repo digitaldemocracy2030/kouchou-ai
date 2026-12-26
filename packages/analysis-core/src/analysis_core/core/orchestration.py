@@ -528,11 +528,28 @@ def plan_requires_input(plan: list[dict[str, Any]] | None) -> bool:
     return any(step.get("run", True) and step.get("step") in input_required_steps for step in plan)
 
 
+def _reject_removed_categories(config: dict[str, Any], plan: list[dict[str, Any]] | None) -> None:
+    """削除済みの LLM 分類（extraction.categories）の指定を、LLM を呼ぶ前に止める。
+
+    抽出が動くと、分類の列の無い args.csv ができ、最後の集計で失敗する。抽出が動かない再集計は、
+    分類済みの古いレポートの args.csv に列が残っているので、そのまま通す。
+    """
+    if not config.get("extraction", {}).get("categories"):
+        return
+    if not plan or any(step.get("step") == "extraction" and step.get("run", True) for step in plan):
+        raise RuntimeError(
+            "extraction.categories は使えません（分類の機能は削除されました）。設定から取り除き、"
+            "意見ごとのラベルが必要なら opinion_classification を使ってください。"
+        )
+
+
 def validate_input_file(config: dict[str, Any], input_base_dir: Path, plan: list[dict[str, Any]] | None = None) -> Path:
     """Validate the CSV input path and required columns for the current plan."""
     input_path = input_base_dir / f"{config['input']}.csv"
     if not plan_requires_input(plan):
         return input_path
+
+    _reject_removed_categories(config, plan)
 
     if not input_path.exists():
         raise RuntimeError(f"Input CSV not found: {input_path}")
