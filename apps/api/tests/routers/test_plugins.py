@@ -162,6 +162,14 @@ def test_import_can_be_repeated_before_report_is_created(client, import_plugin):
     assert import_plugin.calls[-1] == (SOURCE, {"max_results": 1000, "include_replies": False})
 
 
+def test_import_with_null_options_uses_the_defaults(client, import_plugin):
+    """null は未指定と同じに扱う（取得元のプラグインに None を渡さない）"""
+    payload = {"source": SOURCE, "fileName": "new-id", "maxResults": None, "includeReplies": None}
+
+    assert client.post(IMPORT_URL, json=payload).json()["success"] is True
+    assert import_plugin.calls == [(SOURCE, {"max_results": 1000, "include_replies": False})]
+
+
 def test_import_into_existing_report_explains_the_conflict(client, import_plugin, tmp_path):
     (tmp_path / "outputs" / "city-survey").mkdir()
 
@@ -200,6 +208,37 @@ def test_missing_setting_is_named_in_the_error(client, import_plugin, monkeypatc
     assert (body["success"], body["comments"]) == (False, [])
     assert body.get("commentCount", 0) == body.get("totalCount", 0) == 0
     assert KEY_ENV in body["error"]
+
+
+@pytest.mark.parametrize("enabled", [None, "false"])
+@pytest.mark.parametrize("url", [IMPORT_URL, PREVIEW_URL])
+def test_disabled_plugin_does_not_fetch_and_explains_how_to_enable(
+    client, import_plugin, monkeypatch, tmp_path, url, enabled
+):
+    """API キーがあっても、有効にしていないプラグインでは取得せず、有効にする方法を返す"""
+    if enabled is None:
+        monkeypatch.delenv(ENABLE_ENV)
+    else:
+        monkeypatch.setenv(ENABLE_ENV, enabled)
+
+    response = client.post(url, json={"source": SOURCE, "fileName": "new-id"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["success"], body["comments"]) == (False, [])
+    assert "有効になっていません" in body["error"]
+    assert f"{ENABLE_ENV}=true" in body["error"]
+    assert import_plugin.calls == []
+    assert list((tmp_path / "inputs").iterdir()) == []
+
+
+def test_validate_source_explains_that_the_plugin_is_disabled(client, import_plugin, monkeypatch):
+    monkeypatch.delenv(ENABLE_ENV)
+
+    body = client.post(VALIDATE_URL, json={"pluginId": "importtest", "source": SOURCE}).json()
+
+    assert body["isValid"] is False
+    assert f"{ENABLE_ENV}=true" in body["error"]
 
 
 @pytest.mark.parametrize(("requested", "expected"), [({"limit": 3}, 3), ({}, 10), ({"limit": None}, 10)])
