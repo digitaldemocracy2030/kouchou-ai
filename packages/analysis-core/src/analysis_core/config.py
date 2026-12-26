@@ -112,7 +112,8 @@ def rename_old_aggregation_options(aggregation: Any) -> Any:
     renamed = dict(aggregation)
     old = renamed.pop(OLD_HIDE_COMMENTS_OPTION)
     new = renamed.get(HIDE_COMMENTS_OPTION)
-    if old and new and old != new:
+    # Python では True == 1 だが、隠す値としては別物なので、JSON の表記で比べる
+    if old and new and json.dumps(old, sort_keys=True) != json.dumps(new, sort_keys=True):
         raise ValueError(
             f"hierarchical_aggregation に {HIDE_COMMENTS_OPTION} と旧名の {OLD_HIDE_COMMENTS_OPTION} が"
             f"違う内容で書かれています。{HIDE_COMMENTS_OPTION} だけにまとめてください。"

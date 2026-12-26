@@ -50,9 +50,10 @@ def test_both_names_give_the_same_config(tmp_path, aggregation, mode):
     assert OLD not in section
 
 
-def test_conflicting_names_are_rejected_before_the_run(tmp_path):
+@pytest.mark.parametrize(("new", "old"), [([30], [40]), ([1], [True])])
+def test_conflicting_names_are_rejected_before_the_run(tmp_path, new, old):
     with pytest.raises(ValueError, match=f"{NEW}.*{OLD}"):
-        _initialize(tmp_path, {NEW: {"age": [30]}, OLD: {"age": [40]}})
+        _initialize(tmp_path, {NEW: {"age": new}, OLD: {"age": old}})
 
 
 def test_renaming_does_not_change_the_callers_dict():
