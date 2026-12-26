@@ -254,6 +254,87 @@ describe("プラグインからの取り込み", () => {
     expect(errorToasts()).toHaveLength(1);
   });
 
+  it("別のプラグインを取り込んだりクリアしたりしても、列の選択を変えない", async () => {
+    jest.mocked(getPlugins).mockResolvedValue([plugin({}), plugin({ id: "forum", name: "掲示板" })]);
+    const forumRow = {
+      "comment-id": "f-1",
+      "comment-body": "掲示板の意見",
+      attribute_言語: "en",
+      attribute_板: "議論",
+    };
+    jest.mocked(previewPluginData).mockImplementation(async (id) => ({
+      success: true,
+      comments: [id === "forum" ? forumRow : pluginRow(1)],
+      totalCount: 1,
+      error: null,
+    }));
+    jest.mocked(importPluginData).mockImplementation(async (id) => ({
+      success: true,
+      comments: [id === "forum" ? forumRow : pluginRow(1)],
+      commentCount: 1,
+      error: null,
+      filePath: null,
+    }));
+    // 開いていないプラグインの欄も隠れて描かれているので、見えている方だけを操作する
+    const press = async (name: string) => click(await screen.findByRole("button", { name }));
+    const column = (name: string) => screen.findByRole("checkbox", { name });
+    await renderPage();
+    await openTab("YouTube");
+    type(screen.getByLabelText("YouTube URL"), "https://example.com/video");
+    await press("プレビュー");
+    click(await column("attribute_言語"));
+    await press("インポート");
+    expect(await screen.findByText("インポート完了")).toBeVisible();
+
+    // 同じ名前の列があっても、YouTube で選んだ列を選んだことにしない
+    await openTab("掲示板");
+    type(await screen.findByLabelText("掲示板 URL"), "https://example.com/forum");
+    await press("プレビュー");
+    expect(await column("attribute_言語")).not.toBeChecked();
+    click(await column("attribute_板"));
+    await press("インポート");
+    await press("クリア");
+
+    await openTab("YouTube");
+    expect(await screen.findByText("インポート完了")).toBeVisible();
+    const { inputType, comments } = await create();
+    expect(inputType).toBe("plugin:youtube");
+    expect(comments).toEqual([expect.objectContaining({ comment: "動画への意見 1", attribute_言語: "ja" })]);
+  });
+
+  it("取り込みの途中で別のプラグインに移ったら、後から届いた件数でグループ数を変えない", async () => {
+    jest.mocked(getPlugins).mockResolvedValue([plugin({}), plugin({ id: "forum", name: "掲示板" })]);
+    const result = (commentCount: number) => ({
+      success: true,
+      comments: [pluginRow(1)],
+      commentCount,
+      error: null,
+      filePath: null,
+    });
+    let finishYouTube = () => {};
+    jest.mocked(importPluginData).mockImplementation((id) =>
+      id === "forum"
+        ? Promise.resolve(result(64))
+        : new Promise((resolve) => {
+            finishYouTube = () => resolve(result(1000));
+          }),
+    );
+    const press = async (name: string) => click(await screen.findByRole("button", { name }));
+    await renderPage();
+    await openTab("YouTube");
+    type(screen.getByLabelText("YouTube URL"), "https://example.com/video");
+    await press("インポート");
+    await openTab("掲示板");
+    type(await screen.findByLabelText("掲示板 URL"), "https://example.com/forum");
+    await press("インポート");
+    expect(await screen.findByText("インポート完了")).toBeVisible();
+    await act(async () => finishYouTube());
+
+    const { inputType, cluster } = await create();
+    expect(inputType).toBe("plugin:forum");
+    expect(cluster).toEqual([4, 16]);
+  });
+
   it("設定が足りないプラグインは、不足している設定を示して取り込みの操作を出さない", async () => {
     jest
       .mocked(getPlugins)
@@ -374,5 +455,142 @@ it("CSV を選んだ後に別の入力へ移り、CSV に戻ると、CSV の列�
     source: null,
     url: null,
     attribute_年代: "30代",
+  });
+});
+
+it("選んだ後に CSV が読めなくなったら、理由を文字で示し、入力した内容を残す", async () => {
+  await renderPage();
+  type(reportIdInput(), "my-report");
+  fireEvent.change(screen.getByLabelText("CSV"), {
+    target: { files: [new File(["意見\n駅前の駐輪場を増やしてほしい"], "a.csv", { type: "text/csv" })] },
+  });
+  await waitFor(() => expect(activePanel().getByLabelText("コメントカラム選択")).toHaveValue("意見"));
+
+  // ファイルが書き換えられた時などに、ブラウザが読み取りに失敗した状態にする
+  const read = jest.spyOn(FileReader.prototype, "readAsArrayBuffer").mockImplementation(function (this: FileReader) {
+    setTimeout(() => this.onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>));
+  });
+  try {
+    click(button("作成前の確認へ"));
+    // 文字列でない description を渡すと、トーストの描画で画面全体が壊れる
+    await waitFor(() =>
+      expect(errorToasts()).toEqual([
+        expect.objectContaining({
+          title: "データの読み込みに失敗しました",
+          description: "ファイルを読み取れませんでした。ファイルを選択し直してください。",
+        }),
+      ]),
+    );
+  } finally {
+    read.mockRestore();
+  }
+  expect(reportIdInput()).toHaveValue("my-report");
+  await waitFor(() => expect(button("作成前の確認へ")).toBeEnabled());
+  expect(createReport).not.toHaveBeenCalled();
+});
+
+it("CSV とスプレッドシートを行き来しても、移動元で選んだ属性列を引き継がない", async () => {
+  jest.mocked(importSpreadsheet).mockResolvedValue(undefined);
+  jest.mocked(getSpreadsheetData).mockResolvedValue({ comments: [{ ...sheetRow(1), attribute_職業: "会社員" }] });
+  await renderPage();
+  const csv = "意見,attribute_地域\n駅前の駐輪場を増やしてほしい,大阪";
+  fireEvent.change(screen.getByLabelText("CSV"), {
+    target: { files: [new File([csv], "a.csv", { type: "text/csv" })] },
+  });
+  await waitFor(() => expect(activePanel().getByLabelText("コメントカラム選択")).toHaveValue("意見"));
+
+  await openTab("Googleスプレッドシート");
+  type(screen.getByPlaceholderText(/docs\.google\.com/), "https://docs.google.com/spreadsheets/d/x");
+  click(button("データを取得"));
+  click(await waitFor(() => activePanel().getByLabelText("attribute_職業")));
+  click(activePanel().getByLabelText("attribute_地域"));
+
+  // 両方にある列（地域）も、CSV に無い列（職業）も、選んだことにしない
+  await openTab("CSVファイル");
+  const csvRegion = await waitFor(() => activePanel().getByLabelText("attribute_地域"));
+  expect(csvRegion).not.toBeChecked();
+  click(button("作成前の確認へ"));
+  expect(await screen.findByText("属性列：なし")).toBeVisible();
+  click(button("設定に戻る"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  // 逆向き（CSV で選んでから、取り込み済みのスプレッドシートへ）も同じ
+  click(csvRegion);
+  expect(csvRegion).toBeChecked();
+  await openTab("Googleスプレッドシート");
+  expect(await waitFor(() => activePanel().getByLabelText("attribute_地域"))).not.toBeChecked();
+  const { comments } = await create();
+  expect(comments).toEqual([{ id: "s-1", comment: "シートの意見 1", source: "sheet", url: null }]);
+});
+
+describe("意見グループ数の欄", () => {
+  /** 入力を 1 件ずつ取り込んで、そのタブを開いたままにする */
+  const sources: [string, () => Promise<void>][] = [
+    [
+      "CSVファイル",
+      async () => {
+        fireEvent.change(screen.getByLabelText("CSV"), {
+          target: { files: [new File(["意見\n駅前の駐輪場を増やしてほしい"], "a.csv", { type: "text/csv" })] },
+        });
+        await waitFor(() => expect(activePanel().getByLabelText("コメントカラム選択")).toHaveValue("意見"));
+      },
+    ],
+    [
+      "Googleスプレッドシート",
+      async () => {
+        jest.mocked(importSpreadsheet).mockResolvedValue(undefined);
+        jest.mocked(getSpreadsheetData).mockResolvedValue({ comments: [sheetRow(1)] });
+        await openTab("Googleスプレッドシート");
+        type(screen.getByPlaceholderText(/docs\.google\.com/), "https://docs.google.com/spreadsheets/d/x");
+        click(button("データを取得"));
+        await screen.findByText(/データ 1 件を取得しました/);
+      },
+    ],
+    [
+      "Polis",
+      async () => {
+        await openTab("Polis");
+        const csv = "comment-id,agrees,disagrees,moderated,comment-body\n1,3,2,1,分析対象";
+        fireEvent.change(screen.getByLabelText("コメント（comments.csv）"), {
+          target: { files: [new File([csv], "comments.csv", { type: "text/csv" })] },
+        });
+        await screen.findByText(/分析対象 1 件/);
+      },
+    ],
+    [
+      "プラグイン",
+      async () => {
+        jest.mocked(importPluginData).mockResolvedValue({
+          success: true,
+          comments: [pluginRow(1)],
+          commentCount: 1,
+          error: null,
+          filePath: null,
+        });
+        await openTab("YouTube");
+        type(screen.getByLabelText("YouTube URL"), "https://example.com/video");
+        click(button("インポート"));
+        await screen.findByText("インポート完了");
+      },
+    ],
+  ];
+
+  it.each(sources)("%s：階層クラスタリングでは出す", async (_, load) => {
+    await renderPage();
+    await load();
+    expect(screen.getAllByText("意見グループ数設定").length).toBeGreaterThan(0);
+    click(button("作成前の確認へ"));
+    expect(await screen.findByText("クラスタ数：第1階層 2 / 第2階層 4")).toBeVisible();
+  });
+
+  it.each(sources)("%s：グループ数の指定が効かない LLM 直接グルーピングでは出さない", async (_, load) => {
+    window.localStorage.setItem("kouchou_ai_analysis_mode", JSON.stringify("llm_grouping"));
+    await renderPage();
+    await load();
+    expect(screen.queryByText("意見グループ数設定")).not.toBeInTheDocument();
+    // 確認画面でも、使わない数や、その数を直すよう求める警告を出さない
+    click(button("作成前の確認へ"));
+    expect(await screen.findByRole("dialog")).toBeVisible();
+    expect(screen.queryByText(/クラスタ数/)).not.toBeInTheDocument();
   });
 });

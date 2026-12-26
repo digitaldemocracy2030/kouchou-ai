@@ -117,6 +117,8 @@ export function CreateReportConfirmation({
   const [checkDetail, setCheckDetail] = useState<string | null>(null);
   const request = prepared.request;
   const nonEmptyCount = request.comments.filter((row) => typeof row.comment === "string" && row.comment.trim()).length;
+  // LLM 直接グルーピングでは、API がグループ数の指定を使わない
+  const usesClusterNums = request.analysis_mode !== "llm_grouping";
   const inputName =
     prepared.inputLabel ??
     (request.inputType === "file" ? "CSV" : request.inputType === "spreadsheet" ? "Spreadsheet" : request.inputType);
@@ -171,15 +173,17 @@ export function CreateReportConfirmation({
                 コメント件数：{request.comments.length.toLocaleString()}件（非空：{nonEmptyCount.toLocaleString()}件）
               </Text>
               <Text>属性列：{prepared.attributeColumns.join("、") || "なし"}</Text>
-              <Text>
-                クラスタ数：第1階層 {request.cluster[0]} / 第2階層 {request.cluster[1]}
-              </Text>
+              {usesClusterNums && (
+                <Text>
+                  クラスタ数：第1階層 {request.cluster[0]} / 第2階層 {request.cluster[1]}
+                </Text>
+              )}
               <Text>
                 AI：{request.provider} / {request.provider === "azure" ? "サーバー設定を使用" : request.model}
               </Text>
               <Text>並列数：{request.workers}</Text>
             </Box>
-            {nonEmptyCount < request.cluster[1] && (
+            {usesClusterNums && nonEmptyCount < request.cluster[1] && (
               <Box role="alert" p="3" bg="orange.50" borderRadius="md">
                 <Text>
                   非空コメント数が第2階層のクラスタ数を下回っています。処理中にエラーになる可能性があります。設定を戻って確認してください。

@@ -33,6 +33,7 @@ import type { PolisImport } from "./polisImport";
 import type { InputType } from "./types";
 import { DEFAULT_LLM_GROUPING, isValidLLMGrouping, toLLMGroupingOptions } from "./types/llmGrouping";
 import { toAttributeKey } from "./utils/attributeKey";
+import { showErrorToast } from "./utils/error-handler";
 import { validateFormValues } from "./utils/validation";
 
 /**
@@ -56,19 +57,21 @@ export default function Page() {
   const aiSettings = useAISettings();
   const [llmGrouping, setLLMGrouping] = useState(DEFAULT_LLM_GROUPING);
   const isGroupingValid = aiSettings.analysisMode !== "llm_grouping" || isValidLLMGrouping(llmGrouping);
+  // LLM 直接グルーピングでは、API がグループ数の指定を使わない
+  const showClusterSettings = aiSettings.analysisMode !== "llm_grouping";
   const inputData = useInputData(clusterSettings.setRecommended);
   const { getInputType } = inputData;
   const { setRecommended } = clusterSettings;
-  // 取り込み中に別の入力（Polis など）へ切り替えていたら、クラスタ数をそちらの値のまま残す。
+  // 取り込み中に別の入力（Polis や別のプラグインなど）へ切り替えていたら、クラスタ数をそちらの値のまま残す。
   // プラグインのタブに戻った時に handleTabValueChange が取り込んだ件数から決め直す
   const handlePluginDataLoaded = useCallback(
-    (commentCount: number) => {
-      if (getInputType().startsWith("plugin:")) setRecommended(commentCount);
+    (pluginId: string, commentCount: number) => {
+      if (getInputType() === `plugin:${pluginId}`) setRecommended(commentCount);
     },
     [getInputType, setRecommended],
   );
-  const pluginData = usePluginData(handlePluginDataLoaded);
   const activePluginId = inputData.inputType.startsWith("plugin:") ? inputData.inputType.replace("plugin:", "") : null;
+  const pluginData = usePluginData(handlePluginDataLoaded, activePluginId);
   const activePluginState = activePluginId ? pluginData.getPluginState(activePluginId) : undefined;
 
   /**
@@ -265,11 +268,7 @@ export default function Page() {
         });
       }
     } catch (e) {
-      toaster.create({
-        type: "error",
-        title: "データの読み込みに失敗しました",
-        description: e as string,
-      });
+      showErrorToast(toaster, e, "データの読み込みに失敗しました");
       setLoading(false);
       return;
     }
@@ -433,6 +432,7 @@ export default function Page() {
                   selectedAttributeColumns={inputData.selectedAttributeColumns}
                   setSelectedAttributeColumns={inputData.setSelectedAttributeColumns}
                   clusterSettings={clusterSettings}
+                  showClusterSettings={showClusterSettings}
                 />
 
                 {/* スプレッドシートタブ */}
@@ -450,6 +450,7 @@ export default function Page() {
                   selectedAttributeColumns={inputData.selectedAttributeColumns}
                   setSelectedAttributeColumns={inputData.setSelectedAttributeColumns}
                   clusterSettings={clusterSettings}
+                  showClusterSettings={showClusterSettings}
                   onImport={() => inputData.importSpreadsheet(basicInfo.input)}
                   onClearData={inputData.clearSpreadsheetData}
                 />
@@ -461,6 +462,7 @@ export default function Page() {
                   selectedAttributes={polisAttributes}
                   onAttributesChange={setPolisAttributes}
                   clusterSettings={clusterSettings}
+                  showClusterSettings={showClusterSettings}
                 />
 
                 {/* プラグインタブの内容 */}
@@ -483,7 +485,7 @@ export default function Page() {
                   </Presence>
                 ))}
 
-                {inputData.inputType.startsWith("plugin:") && activePluginState?.imported && (
+                {showClusterSettings && inputData.inputType.startsWith("plugin:") && activePluginState?.imported && (
                   <ClusterSettingsSection
                     clusterLv1={clusterSettings.clusterLv1}
                     clusterLv2={clusterSettings.clusterLv2}

@@ -22,6 +22,7 @@ export function CsvFileTab({
   selectedAttributeColumns,
   setSelectedAttributeColumns,
   clusterSettings,
+  showClusterSettings = true,
 }: {
   csv: File | null;
   setCsv: (file: File | null) => void;
@@ -34,6 +35,8 @@ export function CsvFileTab({
   selectedAttributeColumns: string[];
   setSelectedAttributeColumns: (columns: string[]) => void;
   clusterSettings: ReturnType<typeof useClusterSettings>;
+  /** 意見グループ数の欄を出すか（指定が効かない分析方式では出さない） */
+  showClusterSettings?: boolean;
 }) {
   const [csvError, setCsvError] = useState<string | null>(null);
   const loadVersion = useRef(0);
@@ -126,14 +129,16 @@ export function CsvFileTab({
           onAttributeChange={setSelectedAttributeColumns}
         />
 
-        <ClusterSettingsSection
-          clusterLv1={clusterSettings.clusterLv1}
-          clusterLv2={clusterSettings.clusterLv2}
-          recommendedClusters={clusterSettings.recommendedClusters}
-          autoAdjusted={clusterSettings.autoAdjusted}
-          onLv1Change={clusterSettings.handleLv1Change}
-          onLv2Change={clusterSettings.handleLv2Change}
-        />
+        {showClusterSettings && (
+          <ClusterSettingsSection
+            clusterLv1={clusterSettings.clusterLv1}
+            clusterLv2={clusterSettings.clusterLv2}
+            recommendedClusters={clusterSettings.recommendedClusters}
+            autoAdjusted={clusterSettings.autoAdjusted}
+            onLv1Change={clusterSettings.handleLv1Change}
+            onLv2Change={clusterSettings.handleLv2Change}
+          />
+        )}
       </VStack>
     </Tabs.Content>
   );

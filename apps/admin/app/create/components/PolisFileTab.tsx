@@ -53,12 +53,15 @@ export function PolisFileTab({
   selectedAttributes,
   onAttributesChange,
   clusterSettings,
+  showClusterSettings = true,
 }: {
   data: PolisImport | null;
   onDataChange: (data: PolisImport | null) => void;
   selectedAttributes: string[];
   onAttributesChange: (attributes: string[]) => void;
   clusterSettings: ReturnType<typeof useClusterSettings>;
+  /** 意見グループ数の欄を出すか（指定が効かない分析方式では出さない） */
+  showClusterSettings?: boolean;
 }) {
   const [files, setFiles] = useState<PolisFiles>({ comments: null, votes: null, history: null });
   const [loading, setLoading] = useState(false);
@@ -156,7 +159,7 @@ export function PolisFileTab({
             )}
           </Box>
         )}
-        {data && data.comments.length > 0 && (
+        {showClusterSettings && data && data.comments.length > 0 && (
           <ClusterSettingsSection
             clusterLv1={clusterSettings.clusterLv1}
             clusterLv2={clusterSettings.clusterLv2}
