@@ -6,7 +6,9 @@
 import json
 
 import polars as pl
+import pytest
 
+from analysis_core.steps import extraction as extraction_step
 from analysis_core.steps.hierarchical_aggregation import hierarchical_aggregation
 
 
@@ -15,17 +17,14 @@ def _write_report(
     comments_csv: str,
     args: list[tuple[str, str]],
     relations: list[tuple[str, str]],
-    arg_properties: dict[str, list[str]] | None = None,
 ):
     inputs = tmp_path / "inputs"
     report = tmp_path / "outputs" / "report"
     inputs.mkdir(parents=True)
     report.mkdir(parents=True)
     (inputs / "input.csv").write_text(comments_csv, encoding="utf-8")
-    # hidden_properties に使う属性列は、抽出ステップが args.csv にも書き出す
-    pl.DataFrame(
-        {"arg-id": [a for a, _ in args], "argument": [t for _, t in args], **(arg_properties or {})}
-    ).write_csv(report / "args.csv")
+    # 抽出ステップと同じく、入力 CSV の属性列は args.csv に書かない
+    pl.DataFrame({"arg-id": [a for a, _ in args], "argument": [t for _, t in args]}).write_csv(report / "args.csv")
     (report / "relations.csv").write_text(
         "arg-id,comment-id\n" + "".join(f"{a},{c}\n" for a, c in relations), encoding="utf-8"
     )
@@ -93,8 +92,55 @@ def test_comments_are_published_only_when_enabled(tmp_path):
 
 
 def test_hidden_property_comments_are_not_published(tmp_path):
-    report, config = _write_report(tmp_path, COMMENTS, ARGS, RELATIONS, arg_properties={"age": ["20s", "30s"]})
+    report, config = _write_report(tmp_path, COMMENTS, ARGS, RELATIONS)
     config["enable_original_comments"] = True
     config["hierarchical_aggregation"]["hidden_properties"] = {"age": ["30s"]}
     result = _run(report, config)
     assert result["comments"] == {"001": {"comment": "first body"}}
+
+
+@pytest.mark.parametrize(
+    ("hidden", "published"),
+    [
+        ([0, 999], ["003", "004"]),  # 設定ファイルに数値で書いても、CSV の値と一致させる
+        (["0", "999"], ["003", "004"]),
+        (0, ["002", "003", "004"]),  # リストにし忘れた値
+        ([""], ["001", "002", "003"]),  # 空欄
+    ],
+)
+def test_hidden_values_match_the_csv_text(tmp_path, hidden, published):
+    comments = "comment-id,comment-body,age\n001,a,0\n002,b,999\n003,c,30\n004,d,\n"
+    ids = ["001", "002", "003", "004"]
+    report, config = _write_report(tmp_path, comments, [(f"A{i}_0", i) for i in ids], [(f"A{i}_0", i) for i in ids])
+    config["enable_original_comments"] = True
+    config["hierarchical_aggregation"]["hidden_properties"] = {"age": hidden}
+    result = _run(report, config)
+    assert sorted(result["comments"]) == published
+    # 隠すのは本文だけ。意見は残り、どの意見が当たるかは属性表から分からない
+    assert len(result["arguments"]) == 4
+    assert result["propertyMap"] == {}
+
+
+def test_unknown_hidden_column_fails_instead_of_publishing(tmp_path):
+    report, config = _write_report(tmp_path, COMMENTS, ARGS, RELATIONS)
+    config["enable_original_comments"] = True
+    config["hierarchical_aggregation"]["hidden_properties"] = {"agee": ["30s"]}
+    with pytest.raises(ValueError, match="agee"):
+        hierarchical_aggregation(config)
+    assert not (report / "hierarchical_result.json").exists()
+
+
+def test_hidden_property_works_with_the_args_written_by_extraction(tmp_path, monkeypatch):
+    """抽出が実際に書いた args.csv / relations.csv を集計に渡す（手で作った args.csv では列の食い違いに気づけない）"""
+    report, config = _write_report(tmp_path, COMMENTS, ARGS, RELATIONS)
+    config |= {"provider": "openai", "enable_original_comments": True}
+    config["extraction"] |= {"model": "m", "prompt": "p", "workers": 1, "properties": ["age"]}
+    config["hierarchical_aggregation"]["hidden_properties"] = {"age": ["30s"]}
+    monkeypatch.setattr(extraction_step, "update_progress", lambda *args, **kwargs: None)
+    monkeypatch.setattr(extraction_step, "extract_batch", lambda *args, **kwargs: [["first"], ["second"], []])
+
+    extraction_step.extraction(config)
+    result = _run(report, config)
+
+    assert result["comments"] == {"001": {"comment": "first body"}}
+    assert [argument["arg_id"] for argument in result["arguments"]] == ["A001_0", "A002_0"]
