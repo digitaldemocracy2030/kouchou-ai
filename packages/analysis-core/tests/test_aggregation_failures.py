@@ -40,7 +40,7 @@ def write_report(tmp_path, overview=True):
         "model": "m",
         "_input_base_dir": str(inputs),
         "_output_base_dir": str(tmp_path / "outputs"),
-        "hierarchical_aggregation": {"hidden_properties": {}},
+        "hierarchical_aggregation": {"hide_original_comments_where": {}},
         "extraction": {"limit": 10, "categories": {}},
         "intro": "intro",
         "is_pubcom": False,
@@ -65,7 +65,7 @@ def test_missing_input_raises(tmp_path):
 
 def test_missing_hidden_property_column_raises(tmp_path):
     _, config = write_report(tmp_path)
-    config["hierarchical_aggregation"]["hidden_properties"] = {"age": ["10代"]}
+    config["hierarchical_aggregation"]["hide_original_comments_where"] = {"age": ["10代"]}
     with pytest.raises(ValueError, match="age"):
         aggregation.hierarchical_aggregation(config)
 
@@ -87,7 +87,7 @@ def test_workflow_marks_run_failed(tmp_path):
     from analysis_core.orchestrator import PipelineOrchestrator
 
     report, config = write_report(tmp_path)
-    config["hierarchical_aggregation"]["hidden_properties"] = {"age": ["10代"]}
+    config["hierarchical_aggregation"]["hide_original_comments_where"] = {"age": ["10代"]}
     config["plan"] = [{"step": name, "run": False} for name in AGGREGATION_PLAN] + [
         {"step": "hierarchical_aggregation", "run": True}
     ]

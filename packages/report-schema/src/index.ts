@@ -340,7 +340,10 @@ export type OverviewConfig = {
  * 集約設定
  */
 export type AggregationConfig = {
-  hidden_properties: Record<string, string[]>;
+  /** 元コメントの本文を隠す条件（列名 → 値） */
+  hide_original_comments_where?: Record<string, string[]>;
+  /** hide_original_comments_where の旧名（以前の結果ファイル） */
+  hidden_properties?: Record<string, string[]>;
   source_code: string;
 };
 

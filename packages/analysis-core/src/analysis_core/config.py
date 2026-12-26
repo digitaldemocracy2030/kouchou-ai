@@ -94,3 +94,28 @@ def validate_clustering_seed(value: Any, step: str) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < 2**32:
         raise ValueError(f"{step}.random_seed must be an integer between 0 and {2**32 - 1} or null, got {value!r}")
     return value
+
+
+# 元コメントの本文を公開しない条件（列名 → 隠す値のリスト）。hierarchical_aggregation のオプション。
+HIDE_COMMENTS_OPTION = "hide_original_comments_where"
+# 旧名。属性や意見まで隠すように読めるので改名した（#1180）。既存の設定・実行記録・結果ファイルに残っている。
+OLD_HIDE_COMMENTS_OPTION = "hidden_properties"
+
+
+def rename_old_aggregation_options(aggregation: Any) -> Any:
+    """hierarchical_aggregation の設定にある旧名を、新しい名前に直した写しを返す（旧名が無ければそのまま）。
+
+    新旧に違う条件が書かれていたら、どちらを隠すつもりか分からないのでエラーにする。
+    """
+    if not isinstance(aggregation, dict) or OLD_HIDE_COMMENTS_OPTION not in aggregation:
+        return aggregation
+    renamed = dict(aggregation)
+    old = renamed.pop(OLD_HIDE_COMMENTS_OPTION)
+    new = renamed.get(HIDE_COMMENTS_OPTION)
+    if old and new and old != new:
+        raise ValueError(
+            f"hierarchical_aggregation に {HIDE_COMMENTS_OPTION} と旧名の {OLD_HIDE_COMMENTS_OPTION} が"
+            f"違う内容で書かれています。{HIDE_COMMENTS_OPTION} だけにまとめてください。"
+        )
+    renamed[HIDE_COMMENTS_OPTION] = new or old or {}
+    return renamed

@@ -67,14 +67,14 @@ def _plan_with_previous(tmp_path, config, previous, specs):
 
 
 class TestParamChangesAreDetected:
-    """#6: input / question / intro / properties / hidden_properties changes must trigger a rerun."""
+    """#6: input / question / intro / properties / hide_original_comments_where changes must trigger a rerun."""
 
     @pytest.mark.parametrize(
         ("override", "expected_step"),
         [
             ({"input": "other_comments"}, "extraction"),
             ({"extraction": {"properties": ["age"]}}, "extraction"),
-            ({"hierarchical_aggregation": {"hidden_properties": {"age": ["10"]}}}, "hierarchical_aggregation"),
+            ({"hierarchical_aggregation": {"hide_original_comments_where": {"age": ["10"]}}}, "hierarchical_aggregation"),
             ({"hierarchical_aggregation": {"sampling_num": 10}}, "hierarchical_aggregation"),
             ({"question": "Another?"}, "hierarchical_aggregation"),
             ({"intro": "new intro"}, "hierarchical_aggregation"),

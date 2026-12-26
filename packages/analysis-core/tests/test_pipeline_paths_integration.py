@@ -83,7 +83,7 @@ class TestPipelinePathsIntegration:
                 "model": "text-embedding-3-small",
             },
             "hierarchical_aggregation": {
-                "hidden_properties": {},
+                "hide_original_comments_where": {},
             },
         }
 

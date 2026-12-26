@@ -127,6 +127,6 @@ def pipeline_config(temp_dirs, api_key):
             "model": "gpt-5.6-luna",
         },
         "hierarchical_aggregation": {
-            "hidden_properties": {},
+            "hide_original_comments_where": {},
         },
     }

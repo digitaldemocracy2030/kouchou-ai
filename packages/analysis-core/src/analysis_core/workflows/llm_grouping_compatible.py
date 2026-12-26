@@ -54,7 +54,7 @@ def create_llm_grouping_workflow(include_visualization: bool = True) -> Workflow
             plugin="analysis.hierarchical_aggregation",
             depends_on=["extraction", "llm_grouping", "overview"],
             config={
-                "hidden_properties": "${config.hierarchical_aggregation.hidden_properties}",
+                "hide_original_comments_where": "${config.hierarchical_aggregation.hide_original_comments_where}",
             },
         ),
     ]

@@ -12,6 +12,7 @@ from typing import Any, TypedDict
 import numpy as np
 import polars as pl
 
+from analysis_core.config import HIDE_COMMENTS_OPTION, rename_old_aggregation_options
 from analysis_core.core.utils import atomic_output_path, read_input_csv
 from analysis_core.opinion_sources import CommentReferences, comment_source_fields
 from analysis_core.public_result import write_result_files
@@ -149,7 +150,8 @@ def hierarchical_aggregation(config) -> bool:
         clusters = read_clusters(f"{output_base_dir}/{config['output_dir']}/hierarchical_clusters.csv")
         labels = read_merge_labels(f"{output_base_dir}/{config['output_dir']}/hierarchical_merge_labels.csv")
 
-        hidden_values = _hidden_values_by_column(comments, config["hierarchical_aggregation"]["hidden_properties"])
+        aggregation_config = rename_old_aggregation_options(config["hierarchical_aggregation"])
+        hidden_values = _hidden_values_by_column(comments, aggregation_config[HIDE_COMMENTS_OPTION])
 
         results["arguments"] = _build_arguments(clusters, comments, relation_df, config)
         # 無効化した後に前回の分類結果が残っていても混ぜない
@@ -604,26 +606,26 @@ def _matches_hidden_value(cell: str | None, hidden: Any) -> bool:
 
 
 def _hidden_values_by_column(
-    comments: pl.DataFrame, hidden_properties: dict[str, Any] | None
+    comments: pl.DataFrame, hide_original_comments_where: dict[str, Any] | None
 ) -> dict[str, set[str | None]]:
-    """hidden_properties を「列名 → 本文を隠す CSV の値の集合」に直す。
+    """hide_original_comments_where を「列名 → 本文を隠す CSV の値の集合」に直す。
 
     入力 CSV に無い列は、何も隠さずに公開しないようエラーにする。1 件も当たらない値は、
     別のデータと共通の設定ならありうるので、警告に留める。
     """
-    hidden_properties = hidden_properties or {}
-    missing = [column for column in hidden_properties if column not in comments.columns]
+    hide_original_comments_where = hide_original_comments_where or {}
+    missing = [column for column in hide_original_comments_where if column not in comments.columns]
     if missing:
-        raise ValueError(f"hidden_properties に指定した列 {missing} が入力 CSV にありません。列: {comments.columns}")
+        raise ValueError(f"hide_original_comments_where に指定した列 {missing} が入力 CSV にありません。列: {comments.columns}")
     hidden_cells: dict[str, set[str | None]] = {}
-    for column, values in hidden_properties.items():
+    for column, values in hide_original_comments_where.items():
         cells = comments[column].unique().to_list()
         hidden_cells[column] = set()
         for value in values if isinstance(values, list) else [values]:
             matched = {cell for cell in cells if _matches_hidden_value(cell, value)}
             if not matched:
                 logging.warning(
-                    "hidden_properties の %s に指定した値 %r に当たるコメントは 1 件もありません。"
+                    "hide_original_comments_where の %s に指定した値 %r に当たるコメントは 1 件もありません。"
                     "書き方が入力 CSV と合っているか確かめてください。",
                     column,
                     value,
@@ -641,7 +643,7 @@ def _build_comments_value(
 
     - 意見（argument）に紐づいたコメントだけを入れる。抽出で意見が出なかったコメントは公開しない
     - comment-id は入力 CSV の文字列のまま使う（"001" のような先頭ゼロや数値精度外の ID を崩さない）
-    - hidden_properties で非公開にした属性値を持つコメントは、本文も出さない
+    - hide_original_comments_where で非公開にした属性値を持つコメントは、本文も出さない
     """
     comment_dict: dict[str, dict[str, str]] = {}
     if "comment-id" not in relation_df.columns:

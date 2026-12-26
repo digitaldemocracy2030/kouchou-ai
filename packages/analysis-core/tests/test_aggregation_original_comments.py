@@ -62,7 +62,7 @@ def _write_report(
         "is_pubcom": False,
         "enable_source_link": False,
         "extraction": {"limit": 1000, "categories": {}},
-        "hierarchical_aggregation": {"hidden_properties": {}},
+        "hierarchical_aggregation": {"hide_original_comments_where": {}},
     }
     return report, config
 
@@ -98,7 +98,7 @@ def test_comments_are_published_only_when_enabled(tmp_path):
 def test_hidden_property_comments_are_not_published(tmp_path):
     report, config = _write_report(tmp_path, COMMENTS, ARGS, RELATIONS)
     config["enable_original_comments"] = True
-    config["hierarchical_aggregation"]["hidden_properties"] = {"age": ["30s"]}
+    config["hierarchical_aggregation"]["hide_original_comments_where"] = {"age": ["30s"]}
     result = _run(report, config)
     assert result["comments"] == {"001": {"comment": "first body"}}
 
@@ -117,7 +117,7 @@ def test_hidden_values_match_the_csv_text(tmp_path, hidden, published):
     ids = ["001", "002", "003", "004"]
     report, config = _write_report(tmp_path, comments, [(f"A{i}_0", i) for i in ids], [(f"A{i}_0", i) for i in ids])
     config["enable_original_comments"] = True
-    config["hierarchical_aggregation"]["hidden_properties"] = {"age": hidden}
+    config["hierarchical_aggregation"]["hide_original_comments_where"] = {"age": hidden}
     result = _run(report, config)
     assert sorted(result["comments"]) == published
     # 隠すのは本文だけ。意見は残り、どの意見が当たるかは属性表から分からない
@@ -145,7 +145,7 @@ def test_hidden_numbers_match_by_value_and_strings_match_exactly(tmp_path, caplo
     comments = f'comment-id,comment-body,code\n1,secret,"{cell}"\n2,open,other\n'
     report, config = _write_report(tmp_path, comments, [("A1_0", "a"), ("A2_0", "b")], [("A1_0", "1"), ("A2_0", "2")])
     config["enable_original_comments"] = True
-    config["hierarchical_aggregation"]["hidden_properties"] = {"code": [hidden]}
+    config["hierarchical_aggregation"]["hide_original_comments_where"] = {"code": [hidden]}
     with caplog.at_level(logging.WARNING):
         result = _run(report, config)
     assert ("1" not in result["comments"]) is is_hidden
@@ -157,7 +157,7 @@ def test_hidden_numbers_match_by_value_and_strings_match_exactly(tmp_path, caplo
 def test_unknown_hidden_column_fails_instead_of_publishing(tmp_path):
     report, config = _write_report(tmp_path, COMMENTS, ARGS, RELATIONS)
     config["enable_original_comments"] = True
-    config["hierarchical_aggregation"]["hidden_properties"] = {"agee": ["30s"]}
+    config["hierarchical_aggregation"]["hide_original_comments_where"] = {"agee": ["30s"]}
     with pytest.raises(ValueError, match="agee"):
         hierarchical_aggregation(config)
     assert not (report / "hierarchical_result.json").exists()
@@ -168,7 +168,7 @@ def test_hidden_property_works_with_the_args_written_by_extraction(tmp_path, mon
     report, config = _write_report(tmp_path, COMMENTS, ARGS, RELATIONS)
     config |= {"provider": "openai", "enable_original_comments": True}
     config["extraction"] |= {"model": "m", "prompt": "p", "workers": 1, "properties": ["age"]}
-    config["hierarchical_aggregation"]["hidden_properties"] = {"age": ["30s"]}
+    config["hierarchical_aggregation"]["hide_original_comments_where"] = {"age": ["30s"]}
     monkeypatch.setattr(extraction_step, "update_progress", lambda *args, **kwargs: None)
     monkeypatch.setattr(extraction_step, "extract_batch", lambda *args, **kwargs: [["first"], ["second"], []])
 
