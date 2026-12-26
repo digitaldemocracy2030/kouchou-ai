@@ -21,16 +21,17 @@ PR #868 (2026-05-29 merge、v4.1.0 に含まれる) から PR #1136 の修正ま
     python check_report_secret_leak.py path/to/hierarchical_result.json
     python check_report_secret_leak.py --report-dir path/to/outputs  # result と status の両方
 
-キーは先頭と末尾の数文字だけを表示する。漏洩が 1 件でも見つかれば終了コード 1 を返す。
+キーは先頭と末尾の数文字だけを表示する。漏洩が 1 件でも見つかれば終了コード 1、
+漏洩は無いが読めなかった対象（--all の一覧を含む）があれば 2 を返す。
 """
 
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import sys
-import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -84,6 +85,10 @@ def scan_html(html: str, finding: Finding) -> None:
         finding.internal_paths.append(("html:_base_dir", m.group(1)))
 
 
+# 読めなかった対象として数える例外。接続の切断・途中で切れた応答・不正な URL や文字コードも含む
+READ_ERRORS = (OSError, http.client.HTTPException, ValueError)
+
+
 def http_get(url: str, headers: dict[str, str] | None = None, timeout: float = 30) -> tuple[str, str]:
     req = urllib.request.Request(url, headers={"User-Agent": "kouchou-ai-leak-check/1.0", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as res:
@@ -95,7 +100,7 @@ def check_url(url: str) -> Finding:
     finding = Finding(target=url)
     try:
         body, content_type = http_get(url)
-    except (urllib.error.URLError, TimeoutError) as e:
+    except READ_ERRORS as e:
         finding.error = str(e)
         return finding
     if "json" in content_type:
@@ -114,21 +119,26 @@ def check_api_report(api_base: str, api_key: str, slug: str) -> Finding:
     try:
         body, _ = http_get(url, headers={"x-api-key": api_key})
         scan_json(json.loads(body), finding)
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+    except READ_ERRORS as e:
         finding.error = str(e)
     return finding
 
 
-def list_api_reports(api_base: str, api_key: str) -> list[str]:
-    body, _ = http_get(f"{api_base.rstrip('/')}/reports", headers={"x-api-key": api_key})
-    return [r["slug"] for r in json.loads(body)]
+def list_api_reports(api_base: str, api_key: str) -> tuple[list[str], Finding | None]:
+    """公開レポートの slug の一覧を返す。取得できなければ、空の一覧とエラーの Finding を返す。"""
+    url = f"{api_base.rstrip('/')}/reports"
+    try:
+        body, _ = http_get(url, headers={"x-api-key": api_key})
+        return [r["slug"] for r in json.loads(body)], None
+    except (*READ_ERRORS, KeyError, TypeError) as e:
+        return [], Finding(target=url, error=f"レポートの一覧を取得できません: {e}")
 
 
 def check_file(path: Path) -> Finding:
     finding = Finding(target=str(path))
     try:
         scan_json(json.loads(path.read_text(encoding="utf-8")), finding)
-    except (OSError, json.JSONDecodeError) as e:
+    except READ_ERRORS as e:
         finding.error = str(e)
     return finding
 
@@ -173,7 +183,10 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--api-base には --api-key が必要です")
         slugs = list(args.targets)
         if args.all:
-            slugs += [s for s in list_api_reports(args.api_base, args.api_key) if s not in slugs]
+            listed, list_error = list_api_reports(args.api_base, args.api_key)
+            slugs += [s for s in listed if s not in slugs]
+            if list_error:
+                findings.append(list_error)
         findings += [check_api_report(args.api_base, args.api_key, s) for s in slugs]
     else:
         for target in args.targets:

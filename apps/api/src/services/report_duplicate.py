@@ -14,7 +14,11 @@ from src.config import settings
 from src.schemas.admin_report import ReportDuplicateOverrides, ReportDuplicateRequest
 from src.schemas.report_config import ReportConfig
 from src.services import report_status
-from src.services.analysis_config import preserve_llm_grouping_sample_size, prune_config_for_mode
+from src.services.analysis_config import (
+    carry_over_embedded_fields,
+    preserve_llm_grouping_sample_size,
+    prune_config_for_mode,
+)
 from src.services.model_catalog import EMBEDDING_KIND, models_for_provider
 from src.services.report_launcher import disable_umap_model_saving, launch_report_generation_from_config
 from src.services.report_status import add_new_report_to_status_from_config, delete_report_from_status, slug_exists
@@ -220,22 +224,8 @@ def _build_analysis_core_config_from_embedded_config(embedded_config: dict) -> d
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Invalid source embedded config: {e}") from e
 
-    config = parsed.model_dump()
-
-    # Keep enable_source_link if available (analysis-core supports it, but our ReportConfig schema may ignore it).
-    enable_source_link = embedded_config.get("enable_source_link")
-    if isinstance(enable_source_link, bool):
-        config["enable_source_link"] = enable_source_link
-
-    # Keep the source embedding model (ReportConfig has no embedding field, so model_dump() drops it).
-    # 引き継がないと複製先が既定モデルで embeddings を再生成し、異なるベクトル空間になる。
-    # model だけ取り出し、normalize 済みの source_code サブフィールドは再導入しない
-    # （analysis-core の step 別オプション検証で弾かれるため）。
-    embedding = embedded_config.get("embedding")
-    if isinstance(embedding, dict) and isinstance(embedding.get("model"), str):
-        config["embedding"] = {"model": embedding["model"]}
-
-    return config
+    # model_dump() は ReportConfig に無いフィールドを落とすので、埋め込み config から戻す
+    return carry_over_embedded_fields(embedded_config, parsed.model_dump())
 
 
 def _write_input_csv_from_arguments(arguments: list, output_path: Path) -> int:

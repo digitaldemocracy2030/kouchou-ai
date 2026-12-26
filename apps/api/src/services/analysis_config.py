@@ -97,3 +97,19 @@ def prune_config_for_mode(config: dict[str, Any]) -> dict[str, Any]:
             pruned.pop(section, None)
 
     return pruned
+
+
+def carry_over_embedded_fields(embedded_config: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """結果ファイルに埋め込まれた設定のうち、ReportConfig に無い出典リンクと埋め込みモデルを ``config`` に戻す（in-place）。"""
+    enable_source_link = embedded_config.get("enable_source_link")
+    if isinstance(enable_source_link, bool):
+        config["enable_source_link"] = enable_source_link
+
+    # 引き継がないと、既定モデルで embeddings を再生成し、異なるベクトル空間になる。
+    # model だけ取り出し、normalize 済みの source_code サブフィールドは再導入しない
+    # （analysis-core の step 別オプション検証で弾かれるため）。
+    embedding = embedded_config.get("embedding")
+    if isinstance(embedding, dict) and isinstance(embedding.get("model"), str):
+        config["embedding"] = {"model": embedding["model"]}
+
+    return config
