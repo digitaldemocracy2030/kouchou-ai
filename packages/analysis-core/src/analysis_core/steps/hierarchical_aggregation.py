@@ -120,6 +120,8 @@ def hierarchical_aggregation(config) -> bool:
         - input: input file name (without .csv extension)
         - pipeline_dir: (optional) base directory for pipeline operations
     """
+    # 結果ファイルに残す設定も、新しい名前にそろえる
+    config = {**config, "hierarchical_aggregation": rename_old_aggregation_options(config["hierarchical_aggregation"])}
     try:
         # Get base directories from config
         output_base_dir = config.get("_output_base_dir", "outputs")
@@ -150,8 +152,7 @@ def hierarchical_aggregation(config) -> bool:
         clusters = read_clusters(f"{output_base_dir}/{config['output_dir']}/hierarchical_clusters.csv")
         labels = read_merge_labels(f"{output_base_dir}/{config['output_dir']}/hierarchical_merge_labels.csv")
 
-        aggregation_config = rename_old_aggregation_options(config["hierarchical_aggregation"])
-        hidden_values = _hidden_values_by_column(comments, aggregation_config[HIDE_COMMENTS_OPTION])
+        hidden_values = _hidden_values_by_column(comments, config["hierarchical_aggregation"][HIDE_COMMENTS_OPTION])
 
         results["arguments"] = _build_arguments(clusters, comments, relation_df, config)
         # 無効化した後に前回の分類結果が残っていても混ぜない

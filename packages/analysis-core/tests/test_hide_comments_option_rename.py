@@ -92,6 +92,9 @@ def test_aggregation_hides_the_body_with_either_name(tmp_path, name, through_wor
         assert result.success, result.error
     else:
         hierarchical_aggregation(config)
+    recorded = json.loads((report / "hierarchical_result.json").read_text(encoding="utf-8"))["config"]
+    assert recorded["hierarchical_aggregation"][NEW] == HIDDEN
+    assert OLD not in recorded["hierarchical_aggregation"]
     for filename in ("hierarchical_result.json", "public_result.json"):
         assert set(json.loads((report / filename).read_text(encoding="utf-8"))["comments"]) == {"2"}
 
