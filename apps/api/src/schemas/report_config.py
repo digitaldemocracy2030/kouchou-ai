@@ -1,3 +1,5 @@
+from typing import Any
+
 from src.schemas.base import SchemaBaseModel
 
 
@@ -39,6 +41,10 @@ class LLMGroupingConfig(SchemaBaseModel):
     discovery_prompt: str | None = None
     assignment_prompt: str | None = None
     workers: int | None = None  # 割当バッチの LLM 並列呼び出し数
+    # 指定カテゴリ分類の枠。CLI で作った設定（ラベルの文字列だけの書き方など）も変えずに読み書きするため、
+    # ここでは中身を検査しない。検査は作成・複製の要求（admin_report.LLMGroupingOptions）で行う
+    predefined_groups: list[dict[str, Any] | str] | None = None
+    other_group_label: str | None = None
 
 
 class ReportConfig(SchemaBaseModel):

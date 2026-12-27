@@ -288,7 +288,7 @@ def reuse_env(monkeypatch, tmp_path):
     return env
 
 
-def _create_source_report(analysis_mode: str):
+def _create_source_report(analysis_mode: str, llm_grouping: dict | None = None):
     """管理画面からの新規作成と同じく、API の書き出し処理で複製元の設定と入力 CSV を作る"""
     from src.schemas.admin_report import Comment, Prompt, ReportInput
     from src.services.report_launcher import save_config_file, save_input_file
@@ -304,6 +304,7 @@ def _create_source_report(analysis_mode: str):
         comments=[Comment(id=str(i), comment=f"comment {i}") for i in range(COMMENT_COUNT)],
         provider="openai",
         analysis_mode=analysis_mode,
+        llm_grouping=llm_grouping,
     )
     save_input_file(report_input)
     return save_config_file(report_input)
@@ -437,6 +438,33 @@ def test_duplicate_with_reuse_reruns_only_changed_steps(
 
     plan = _plan(reuse_env, new_config_path)
     assert [step for step, decision in plan.items() if decision["run"]] == expected_run
+
+
+SOURCE_GROUPS = [{"id": "traffic", "label": "交通"}, {"label": "福祉", "description": "介護と子育て"}]
+
+
+@pytest.mark.parametrize(
+    ("override", "expected_groups", "grouping_reruns"),
+    [
+        pytest.param(None, SOURCE_GROUPS, False, id="inherit"),
+        pytest.param([{"label": "教育"}], [{"label": "教育"}], True, id="replace"),
+        pytest.param([], [], True, id="back-to-automatic"),
+    ],
+)
+def test_duplicate_inherits_or_replaces_predefined_groups(reuse_env, override, expected_groups, grouping_reruns):
+    """複製は指定カテゴリを引き継ぎ、上書きすれば入れ替える。空の配列なら自動グルーピングに戻る"""
+    options = {"predefined_groups": SOURCE_GROUPS, "other_group_label": "そのほか"}
+    _run_analysis_core(reuse_env, _create_source_report("llm_grouping", options))
+
+    overrides = None if override is None else {"llm_grouping": {"predefined_groups": override}}
+    new_config_path = _duplicate_with_reuse(reuse_env, overrides)
+
+    llm_grouping = json.loads(new_config_path.read_text(encoding="utf-8"))["llm_grouping"]
+    assert llm_grouping["predefined_groups"] == expected_groups
+    assert llm_grouping["other_group_label"] == "そのほか"
+    plan = _plan(reuse_env, new_config_path)
+    assert plan["llm_grouping"]["run"] is grouping_reruns
+    assert plan["extraction"]["run"] is False
 
 
 def test_duplicate_with_reuse_reruns_extraction_when_input_is_rebuilt(reuse_env):

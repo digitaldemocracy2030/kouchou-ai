@@ -273,6 +273,58 @@ def test_update_json_llm_grouping_report_does_not_poison_config(tmp_path, monkey
     _validate_with_analysis_core(written)
 
 
+@pytest.mark.parametrize("embedded", [False, True], ids=["config-file", "embedded-config"])
+@pytest.mark.parametrize(
+    "groups",
+    [
+        [{"id": "traffic", "label": "交通", "description": "道路と鉄道"}, {"label": "福祉"}],
+        ["交通", "福祉"],
+        [{"id": 1, "label": "交通"}],
+    ],
+    ids=["objects", "strings", "numeric-id"],
+)
+def test_update_json_keeps_predefined_groups(tmp_path, monkeypatch, embedded, groups):
+    """題名の編集で書き戻しても、指定カテゴリが消えたり、省略した項目が null で足されたりしない。
+
+    configs/<slug>.json が無い旧レポートは、結果ファイルに埋め込まれた設定を ReportConfig で読み直す。
+    """
+    from src.repositories.config_repository import ConfigRepository
+    from src.schemas.report_config import ReportConfigUpdate
+
+    monkeypatch.setattr("src.repositories.config_repository.settings.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("src.repositories.config_repository.settings.REPORT_DIR", tmp_path / "outputs")
+    slug = "predefined"
+    config = prune_config_for_mode(_llm_grouping_report_config().model_dump())
+    config["llm_grouping"] |= {"predefined_groups": groups, "other_group_label": "そのほか"}
+    if embedded:
+        result_path = tmp_path / "outputs" / slug / "hierarchical_result.json"
+        result_path.parent.mkdir(parents=True)
+        result_path.write_text(json.dumps({"config": config}), encoding="utf-8")
+    else:
+        (tmp_path / f"{slug}.json").write_text(json.dumps(config), encoding="utf-8")
+
+    assert ConfigRepository(slug).update_json(ReportConfigUpdate(question="new title")) is True
+
+    written = json.loads((tmp_path / f"{slug}.json").read_text(encoding="utf-8"))
+    assert written["question"] == "new title"
+    assert written["llm_grouping"]["predefined_groups"] == groups
+    assert written["llm_grouping"]["other_group_label"] == "そのほか"
+    _validate_with_analysis_core(written)
+
+
+def test_duplicate_embedded_config_keeps_predefined_groups():
+    from src.services.report_duplicate import _build_analysis_core_config_from_embedded_config
+
+    embedded = _llm_grouping_report_config().model_dump()
+    options = {"predefined_groups": ["交通", {"label": "福祉"}], "other_group_label": "そのほか"}
+    embedded["llm_grouping"] |= options
+
+    built = prune_config_for_mode(_build_analysis_core_config_from_embedded_config(embedded))
+
+    assert {key: built["llm_grouping"][key] for key in options} == options
+    _validate_with_analysis_core(built)
+
+
 def test_update_json_normalizes_legacy_config_without_analysis_mode(tmp_path, monkeypatch):
     from src.repositories.config_repository import ConfigRepository
     from src.schemas.report_config import ReportConfigUpdate
