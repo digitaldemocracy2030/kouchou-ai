@@ -13,7 +13,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from analysis_core.config import DEFAULT_CHAT_MODEL, validate_clustering_seed
+from analysis_core.config import (
+    DEFAULT_CHAT_MODEL,
+    HIDE_COMMENTS_OPTION,
+    OLD_HIDE_COMMENTS_OPTION,
+    rename_old_aggregation_options,
+    same_hide_comments_condition,
+    validate_clustering_seed,
+)
 from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids, write_json_atomic
 from analysis_core.env_file import load_env_file
 from analysis_core.services.error_summary import redact_secrets
@@ -479,7 +486,10 @@ def validate_config(config: dict[str, Any], specs: list[dict[str, Any]] | None =
         valid_options = list(step_spec.get("options", {}).keys())
         if step_spec.get("use_llm"):
             valid_options = valid_options + ["prompt", "model", "prompt_file"]
-        for key in config.get(step_spec["step"], {}):
+        section = config.get(step_spec["step"], {})
+        if step_spec["step"] == "hierarchical_aggregation":
+            section = rename_old_aggregation_options(section)
+        for key in section:
             if key not in valid_options:
                 raise Exception(f"Unknown option '{key}' for step '{step_spec['step']}' in config")
 
@@ -576,11 +586,12 @@ def validate_input_file(config: dict[str, Any], input_base_dir: Path, plan: list
         )
 
     # 列名の誤りを、LLM を呼び終えた後の集計で初めて知らせることのないよう、ここで止める
-    hidden_columns = config.get("hierarchical_aggregation", {}).get("hidden_properties") or {}
+    aggregation = rename_old_aggregation_options(config.get("hierarchical_aggregation", {}))
+    hidden_columns = aggregation.get(HIDE_COMMENTS_OPTION) or {}
     missing_hidden = [column for column in hidden_columns if column not in comments.columns]
     if missing_hidden:
         raise RuntimeError(
-            f"Input CSV is missing hierarchical_aggregation.hidden_properties columns {missing_hidden}. "
+            f"Input CSV is missing hierarchical_aggregation.{HIDE_COMMENTS_OPTION} columns {missing_hidden}. "
             f"Available columns: {comments.columns}"
         )
 
@@ -642,6 +653,9 @@ def decide_what_to_run(
         if not match:
             return []
         prev = match["params"]
+        if step["step"] == "hierarchical_aggregation":
+            # 改名しただけで、変わっていない設定の集計をやり直さない
+            prev = rename_old_aggregation_options(prev)
         next_params = config.get(step["step"], {})
         defaults = step.get("options", {})
 
@@ -649,7 +663,13 @@ def decide_what_to_run(
             # A key missing from an older record was at its default value back then.
             return key not in prev and key in defaults and next_params.get(key, None) == defaults[key]
 
-        diff = [key for key in keys if prev.get(key, None) != next_params.get(key, None) and not unchanged_default(key)]
+        def changed(key: str) -> bool:
+            before, after = prev.get(key), next_params.get(key)
+            if key == HIDE_COMMENTS_OPTION:
+                return not same_hide_comments_condition(before, after)
+            return before != after
+
+        diff = [key for key in keys if changed(key) and not unchanged_default(key)]
         for key in diff:
             print(
                 f"(!) {step['step']} step parameter '{key}' changed from '{prev.get(key)}' to '{next_params.get(key)}'"
@@ -990,6 +1010,10 @@ def initialization(
 
     # Validate config
     validate_config(config, specs)
+    if "hierarchical_aggregation" in config:
+        if config["hierarchical_aggregation"].get(OLD_HIDE_COMMENTS_OPTION):
+            print(f"Note: '{OLD_HIDE_COMMENTS_OPTION}' was renamed to '{HIDE_COMMENTS_OPTION}'. The old name still works.")
+        config["hierarchical_aggregation"] = rename_old_aggregation_options(config["hierarchical_aggregation"])
     step_names = [step_spec["step"] for step_spec in specs]
     if only and only not in step_names:
         raise ValueError(f"Unknown step for --only: '{only}'. Valid steps: {', '.join(step_names)}")

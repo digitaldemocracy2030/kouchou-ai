@@ -974,11 +974,11 @@ class TestValidateInputFile:
         from analysis_core.core.orchestration import validate_input_file
 
         (tmp_path / "demo.csv").write_text("comment-id,comment-body,age\n1,hello,10\n", encoding="utf-8")
-        config = {"input": "demo", "hierarchical_aggregation": {"hidden_properties": {"age": [10]}}}
+        config = {"input": "demo", "hierarchical_aggregation": {"hide_original_comments_where": {"age": [10]}}}
         validate_input_file(config, tmp_path)
 
-        config["hierarchical_aggregation"]["hidden_properties"] = {"agee": [10]}
-        with pytest.raises(RuntimeError, match="hidden_properties columns \\['agee'\\]"):
+        config["hierarchical_aggregation"]["hide_original_comments_where"] = {"agee": [10]}
+        with pytest.raises(RuntimeError, match="hide_original_comments_where columns \\['agee'\\]"):
             validate_input_file(config, tmp_path)
 
     def test_validate_input_file_accepts_mixed_type_property_column(self, tmp_path):

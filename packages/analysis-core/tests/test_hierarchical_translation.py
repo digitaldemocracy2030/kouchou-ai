@@ -286,7 +286,7 @@ def _aggregation_config(tmp_path):
         "provider": "openai",
         "is_pubcom": False,
         "extraction": {"limit": 10, "categories": {}},
-        "hierarchical_aggregation": {"hidden_properties": {}},
+        "hierarchical_aggregation": {"hide_original_comments_where": {}},
         "_output_base_dir": str(outputs.parent),
         "_input_base_dir": str(inputs),
     }

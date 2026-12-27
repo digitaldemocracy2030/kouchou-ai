@@ -103,7 +103,8 @@ def test_editing_a_legacy_report_creates_a_config_with_the_original_settings(dir
     assert ConfigRepository(SLUG).read_from_json().question == "新しいタイトル"
 
 
-def test_editing_a_legacy_report_keeps_settings_outside_the_schema(dirs):
+@pytest.mark.parametrize("hide_option", ["hide_original_comments_where", "hidden_properties"])
+def test_editing_a_legacy_report_keeps_settings_outside_the_schema(dirs, hide_option):
     """ReportConfig に無い設定（出典リンク・埋め込みモデル・非公開にした属性など）も、編集で消さない"""
     config_path, result_path = dirs
     source_code = {"source_code": "def step(): ..."}  # 結果ファイルには実行時の情報も混ざっている
@@ -117,7 +118,7 @@ def test_editing_a_legacy_report_keeps_settings_outside_the_schema(dirs):
             "categories": {"地域": {"東": "東側"}},
             **source_code,
         },
-        hierarchical_aggregation={"sampling_num": 30, "hidden_properties": hidden, **source_code},
+        hierarchical_aggregation={"sampling_num": 30, hide_option: hidden, **source_code},
         output_dir=SLUG,
         user_api_key="sk-leaked",
     )
@@ -131,7 +132,7 @@ def test_editing_a_legacy_report_keeps_settings_outside_the_schema(dirs):
     assert saved["embedding"] == {"model": "text-embedding-3-large"}
     assert saved["extraction"]["properties"] == ["年代", "地域"]
     assert saved["extraction"]["categories"] == {"地域": {"東": "東側"}}
-    assert saved["hierarchical_aggregation"]["hidden_properties"] == hidden
+    assert saved["hierarchical_aggregation"][hide_option] == hidden
     # 実行時の情報とキーは設定ファイルに持ち込まない
     assert not {"output_dir", "user_api_key"} & saved.keys()
     assert "source_code" not in config_path.read_text(encoding="utf-8")

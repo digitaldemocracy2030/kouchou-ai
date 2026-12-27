@@ -36,11 +36,11 @@
 1. 正本の `hierarchical_result.json` から、`build_public_result()` で毎回作る（`public_result.json` の無い古いレポートも同じ）
 2. 返す前に、レポートの公開範囲 `visibility` と、可視化設定があれば `visualizationConfig` を足す
 
-隣の `public_result.json`（写し）は読みません。写しが正本と食い違っていないことを確かめる手段が無いためです。2 つは同時に書かれますが、ストレージからファイル単位で復元・同期されると、古い写しの方が新しい更新日時を持つことがあります。正本から作れば、たとえば後から `hidden_properties` に足した属性の列が古い写しから漏れることはありません。読む量は従来（正本をそのまま返していたとき）と同じです。正本が無く写しだけがある場合は、従来どおり「レポートが無い」（404）として扱います。
+隣の `public_result.json`（写し）は読みません。写しが正本と食い違っていないことを確かめる手段が無いためです。2 つは同時に書かれますが、ストレージからファイル単位で復元・同期されると、古い写しの方が新しい更新日時を持つことがあります。正本から作れば、たとえば後から `hide_original_comments_where` に足した属性の列が古い写しから漏れることはありません。読む量は従来（正本をそのまま返していたとき）と同じです。正本が無く写しだけがある場合は、従来どおり「レポートが無い」（404）として扱います。
 
 写しは、正本を持たない配信先（第 3 段の分割読み込みや静的書き出し）に渡すためのものです。写しを直接配るようになったら、正本との食い違いを検出する手段（書き出し時の指紋など）をあわせて入れます。
 
-ホワイトリストにない項目（再分析用の設定、実行状態、`hidden_properties` に指定した属性の列など）は返しません。公開ビューアと静的書き出し（ビルド時に公開 API から取得する）はこの応答を読みます。管理画面の JSON ダウンロード（`/admin/reports/{slug}/json`）は従来どおり `hierarchical_result.json` を返します。
+ホワイトリストにない項目（再分析用の設定、実行状態、`hide_original_comments_where` に指定した属性の列など）は返しません。公開ビューアと静的書き出し（ビルド時に公開 API から取得する）はこの応答を読みます。管理画面の JSON ダウンロード（`/admin/reports/{slug}/json`）は従来どおり `hierarchical_result.json` を返します。
 
 ## 形（schema_version 2）
 
@@ -69,7 +69,7 @@
 | `arguments[]` | object | 意見。`arg_id` / `argument` / `comment_id` / `comment_ids` / `x` / `y` / `p` / `cluster_ids` / `attributes` / `url` のみ。`attributes` は自由形式（元データの `attribute_*` 列と、意見ごとの分類・スコア）。`url` はホスト名のある http / https の URL だけを入れ、それ以外は `null` にする（`report.html` の出典リンクと同じ判定） |
 | `clusters[]` | object | クラスタ。`level` / `id` / `label` / `takeaway` / `value` / `parent` / `density_rank_percentile` のみ |
 | `comments` | object | 出典ID → `{ "comment": 本文 }`。元コメントの公開設定（`config.enable_original_comments`）が `true` のとき、公開意見から参照される本文を入れる。それ以外は `{}` |
-| `propertyMap` | object | 属性名 → （`arg_id` → 値）。`hierarchical_aggregation.hidden_properties` に指定した属性は列ごと含めない |
+| `propertyMap` | object | 属性名 → （`arg_id` → 値）。`hierarchical_aggregation.hide_original_comments_where` に指定した属性は列ごと含めない |
 | `translations` | object | 言語コード → 訳。各言語の `overview` / `question` / `intro` / `clusters` / `arguments` は省略可能。生成に使ったモデル等の `meta` は含めない |
 | `overview` | string | 全体概要 |
 | `comment_num` | int | 入力コメント数。正本に整数で入っているときだけ含める。旧形式のレポートには無く、公開ビューアはその場合コメント数を表示しない |
@@ -120,7 +120,7 @@
 - 秘密と内部情報：`user_api_key`、`_` 始まりのランタイムキー（サーバー内部パス）、`local_llm_address`、タイムアウト等の実行環境
 - 実行状態：`status` / `start_time` / `completed_jobs` / `lock_until` / `current_job` / `current_job_started` / `previous`（これらは `hierarchical_status.json` の領分。古いレポートの `config` には混ざっていることがある）
 - 内部の識別子：`name` / `input` / `output_dir`
-- 「何を隠したか」と隠した属性の値：`hierarchical_aggregation.hidden_properties` の中身（どの属性のどの値を隠す設定にしたか）と、指定した属性の列そのもの。
+- 「何を隠したか」と隠した属性の値：`hierarchical_aggregation.hide_original_comments_where` の中身（どの属性のどの値を隠す設定にしたか）と、指定した属性の列そのもの。
   集計はこの設定に当たるコメントの元コメント本文を `comments` から除き、指定した属性を `propertyMap` に書かない（以前の `hierarchical_result.json` には値が入っているので、`public_result.json` を作るときにも列ごと外す）。隠すのは本文だけで、当たるコメントから抽出した意見（`arguments`）は残る（[#1180](https://github.com/digitaldemocracy2030/kouchou-ai/issues/1180)）
 - 表示に使っていないもの：`hierarchical_visualization.replacements`、翻訳の `meta`
 

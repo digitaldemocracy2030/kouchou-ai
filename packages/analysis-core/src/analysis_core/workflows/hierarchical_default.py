@@ -139,7 +139,7 @@ def create_hierarchical_workflow(
                 "overview",
             ],
             config={
-                "hidden_properties": "${config.hierarchical_aggregation.hidden_properties}",
+                "hide_original_comments_where": "${config.hierarchical_aggregation.hide_original_comments_where}",
             },
         ),
     ]

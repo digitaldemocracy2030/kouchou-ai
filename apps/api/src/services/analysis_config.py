@@ -102,7 +102,7 @@ def prune_config_for_mode(config: dict[str, Any]) -> dict[str, Any]:
 # ReportConfig に無い、コメントの属性（入力 CSV の列）についての設定
 ATTRIBUTE_OPTIONS = {
     "extraction": ("properties", "categories"),
-    "hierarchical_aggregation": ("hidden_properties",),
+    "hierarchical_aggregation": ("hide_original_comments_where", "hidden_properties"),
 }
 
 
@@ -130,7 +130,7 @@ def carry_over_embedded_fields(embedded_config: dict[str, Any], config: dict[str
     if isinstance(embedding, dict) and isinstance(embedding.get("model"), str):
         config["embedding"] = {"model": embedding["model"]}
 
-    # hidden_properties が消えると、非公開にした属性値のコメントが再集計や複製で公開される
+    # hide_original_comments_where（旧名 hidden_properties）が消えると、非公開にした属性値のコメントが再集計や複製で公開される
     for section, options in ATTRIBUTE_OPTIONS.items():
         for option in options:
             if value := embedded_config[section].get(option):

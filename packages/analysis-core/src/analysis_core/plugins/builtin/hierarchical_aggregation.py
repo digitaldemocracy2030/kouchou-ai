@@ -6,6 +6,7 @@ Aggregates all results into a final JSON output file.
 
 from typing import Any
 
+from analysis_core.config import HIDE_COMMENTS_OPTION, rename_old_aggregation_options
 from analysis_core.plugin import (
     StepContext,
     StepInputs,
@@ -36,20 +37,20 @@ def hierarchical_aggregation_plugin(
     structured JSON file ready for visualization.
 
     Config options:
-        - hidden_properties: Properties to hide in output
+        - hide_original_comments_where: Column values whose original comment bodies are not published
     """
     from analysis_core.steps.hierarchical_aggregation import (
         hierarchical_aggregation as aggregation_impl,
     )
 
-    step_config = config.get("hierarchical_aggregation", config)
+    step_config = rename_old_aggregation_options(config.get("hierarchical_aggregation", config))
 
     legacy_config = inputs.config.copy() if inputs.config else {}
     legacy_config.update(
         build_legacy_runtime_config(ctx, inputs, include_input=True)
     )
     legacy_config["hierarchical_aggregation"] = {
-        "hidden_properties": step_config.get("hidden_properties", {}),
+        HIDE_COMMENTS_OPTION: step_config.get(HIDE_COMMENTS_OPTION, {}),
     }
 
     # Ensure required fields exist

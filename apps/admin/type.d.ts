@@ -162,7 +162,8 @@ type Config = {
     model: string; // 使用するモデル
   };
   hierarchical_aggregation: {
-    hidden_properties: Record<string, string[]>; // 非表示プロパティ情報
+    hide_original_comments_where?: Record<string, string[]>; // 元コメントの本文を隠す条件
+    hidden_properties?: Record<string, string[]>; // 上の旧名（以前の結果ファイル）
     source_code: string; // 集約スクリプト
   };
   hierarchical_visualization: {

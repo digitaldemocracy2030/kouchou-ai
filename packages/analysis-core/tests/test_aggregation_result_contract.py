@@ -82,7 +82,7 @@ def _write_report(tmp_path, *, is_pubcom=True, translation=None):
         "enable_source_link": True,
         "enable_original_comments": True,
         "extraction": {"limit": 1000, "categories": {"sentiment": {"pos": "賛成", "neg": "反対"}}},
-        "hierarchical_aggregation": {"hidden_properties": {"age": ["30s"]}},
+        "hierarchical_aggregation": {"hide_original_comments_where": {"age": ["30s"]}},
     }
     if translation is not None:
         config["translation"] = translation

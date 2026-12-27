@@ -50,7 +50,7 @@ def _write_report(tmp_path, comments: str, args: list[tuple[str, str]], relation
         "is_pubcom": False,
         "enable_source_link": True,
         "extraction": {"limit": 1000, "categories": {}},
-        "hierarchical_aggregation": {"hidden_properties": {}},
+        "hierarchical_aggregation": {"hide_original_comments_where": {}},
     }
     return report, config
 

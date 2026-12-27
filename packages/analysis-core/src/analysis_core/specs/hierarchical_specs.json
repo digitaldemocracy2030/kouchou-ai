@@ -177,7 +177,7 @@
         "dependencies": {
             "params": [
                 "sampling_num",
-                "hidden_properties"
+                "hide_original_comments_where"
             ],
             "global_params": [
                 "input",
@@ -203,7 +203,7 @@
         },
         "options": {
             "sampling_num": 5000,
-            "hidden_properties": {}
+            "hide_original_comments_where": {}
         }
     },
     {

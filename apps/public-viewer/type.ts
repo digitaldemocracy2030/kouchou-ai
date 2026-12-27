@@ -157,7 +157,7 @@ export type Comments = Record<string, { comment: string }>; // コメントIDを
 
 /**
  * 公開 API が返す config。公開用レポート結果（public_result.json）の契約にある、表示に使う項目だけ。
- * name / input / output_dir / status / previous、hidden_properties、replacements などは含まれない。
+ * name / input / output_dir / status / previous、hide_original_comments_where、replacements などは含まれない。
  * 契約: docs/development/public-result.md
  */
 export type Config = {

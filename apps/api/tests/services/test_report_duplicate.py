@@ -692,7 +692,8 @@ def test_duplicate_from_embedded_config_does_not_save_umap_model(monkeypatch, tm
     assert written["hierarchical_clustering"] == {"cluster_nums": [2, 4], "save_umap_model": False}
 
 
-def test_duplicate_from_embedded_config_keeps_hidden_attributes(monkeypatch, tmp_path):
+@pytest.mark.parametrize("hide_option", ["hide_original_comments_where", "hidden_properties"])
+def test_duplicate_from_embedded_config_keeps_hidden_attributes(monkeypatch, tmp_path, hide_option):
     """設定ファイルの無い旧レポートの複製でも、非公開にした属性などの設定を引き継ぐ。
 
     消えると、隠していた属性値のコメントが複製先で公開される。
@@ -709,7 +710,7 @@ def test_duplicate_from_embedded_config_keeps_hidden_attributes(monkeypatch, tmp
         "extraction": {"prompt": "p", "limit": 2, **attributes, **source_code},
         "hierarchical_clustering": {"cluster_nums": [2, 4]},
         "hierarchical_overview": {"prompt": "ov"},
-        "hierarchical_aggregation": {"hidden_properties": hidden, **source_code},
+        "hierarchical_aggregation": {hide_option: hidden, **source_code},
     }
     report_duplicate, env = _setup_umap_saving_env(monkeypatch, tmp_path, embedded_config=embedded)
 
@@ -718,7 +719,7 @@ def test_duplicate_from_embedded_config_keeps_hidden_attributes(monkeypatch, tmp
     config_text = (env.configs / "copy.json").read_text(encoding="utf-8")
     written = json.loads(config_text)
     assert written["enable_original_comments"] is True
-    assert written["hierarchical_aggregation"]["hidden_properties"] == hidden
+    assert written["hierarchical_aggregation"][hide_option] == hidden
     assert {key: written["extraction"][key] for key in attributes} == attributes
     assert "source_code" not in config_text
 
