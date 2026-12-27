@@ -26,6 +26,23 @@ def read_input_csv(path: str | Path, **kwargs: Any) -> pl.DataFrame:
     return pl.read_csv(path, **kwargs)
 
 
+def reject_duplicate_comment_ids(comments: pl.DataFrame) -> None:
+    """同じ comment-id の行が 2 つ以上あれば、LLM を呼ぶ前に止める。
+
+    回答は comment-id で引くので、重複したまま進めると、前の行の回答が黙って分析から消える。
+    """
+    ids = comments["comment-id"]
+    duplicated = ids.filter(ids.is_duplicated()).unique(maintain_order=True).to_list()
+    if not duplicated:
+        return
+    examples = "、".join("（空欄）" if value is None else str(value) for value in duplicated[:5])
+    raise RuntimeError(
+        f"入力 CSV の comment-id に、同じ値の行が複数あります（{len(duplicated)} 種類。例: {examples}）。"
+        "このまま分析すると一部の回答が失われるため、中断しました。行ごとに異なる値を付けてください。"
+        "管理画面で作ったレポートの複製の場合は、元のデータから新しく作り直してください。"
+    )
+
+
 @contextmanager
 def atomic_output_path(path: str | Path) -> Iterator[Path]:
     """同じディレクトリの一時ファイルのパスを渡し、ブロックが正常に終われば os.replace で差し替える。

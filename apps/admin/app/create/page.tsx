@@ -34,6 +34,7 @@ import type { InputType } from "./types";
 import { DEFAULT_LLM_GROUPING, isValidLLMGrouping, toLLMGroupingOptions } from "./types/llmGrouping";
 import { toAttributeKey } from "./utils/attributeKey";
 import { showErrorToast } from "./utils/error-handler";
+import { ensureUniqueCommentIds } from "./utils/uniqueCommentIds";
 import { validateFormValues } from "./utils/validation";
 
 /**
@@ -172,6 +173,7 @@ export default function Page() {
     }
 
     let comments: CsvData[] = [];
+    let idsRenumbered = false;
     try {
       if (isPolisInput && polisData) {
         comments = polisData.comments.map((row) => {
@@ -206,6 +208,7 @@ export default function Page() {
 
           return comment;
         });
+        ({ comments, renumbered: idsRenumbered } = ensureUniqueCommentIds(comments, parsed, "csv"));
       } else if (inputData.inputType === "spreadsheet" && inputData.spreadsheetImported) {
         comments = inputData.spreadsheetData.map((row, index) => {
           const rowData = row as unknown as Record<string, unknown>;
@@ -229,6 +232,11 @@ export default function Page() {
 
           return comment;
         });
+        ({ comments, renumbered: idsRenumbered } = ensureUniqueCommentIds(
+          comments,
+          inputData.spreadsheetData,
+          "spreadsheet",
+        ));
       } else if (inputData.inputType.startsWith("plugin:")) {
         // プラグインからのインポートデータを使用
         const pluginId = inputData.inputType.replace("plugin:", "");
@@ -266,6 +274,7 @@ export default function Page() {
 
           return comment;
         });
+        ({ comments, renumbered: idsRenumbered } = ensureUniqueCommentIds(comments, pluginState.data, "plugin"));
       }
     } catch (e) {
       showErrorToast(toaster, e, "データの読み込みに失敗しました");
@@ -322,6 +331,7 @@ export default function Page() {
       inputLabel: isPolisInput ? "Polis" : undefined,
       commentColumn,
       attributeColumns: [...attributeColumns],
+      idsRenumbered,
       pricing: aiSettings.selectedPrices,
     });
     setLoading(false);

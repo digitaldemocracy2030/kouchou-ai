@@ -15,6 +15,8 @@ export type PreparedReport = {
   inputLabel?: string;
   commentColumn: string;
   attributeColumns: string[];
+  /** 回答の ID に重複があり、番号を振り直したか */
+  idsRenumbered?: boolean;
   /** 選択中のチャット / 埋め込みモデルの単価（カタログ由来、100万トークンあたり USD）。不明なら null。 */
   pricing: { chat: ModelOption["price"]; embedding: ModelOption["price"] };
 };
@@ -183,6 +185,14 @@ export function CreateReportConfirmation({
               </Text>
               <Text>並列数：{request.workers}</Text>
             </Box>
+            {prepared.idsRenumbered && (
+              <Box p="3" bg="blue.50" borderRadius="md">
+                <Text>
+                  回答のID（id・comment-id
+                  列）に同じ値が複数あったため、番号を自動で振り直しました。同じIDの回答も、それぞれ別の回答として分析します。
+                </Text>
+              </Box>
+            )}
             {usesClusterNums && nonEmptyCount < request.cluster[1] && (
               <Box role="alert" p="3" bg="orange.50" borderRadius="md">
                 <Text>

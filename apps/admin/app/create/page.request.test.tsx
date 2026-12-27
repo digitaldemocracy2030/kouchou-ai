@@ -241,3 +241,54 @@ it.each([
   const [[first], [second]] = jest.mocked(createReport).mock.calls;
   expect(second).toEqual(first);
 });
+
+describe("回答の ID が重複する入力", () => {
+  const notice = /番号を自動で振り直しました/;
+  const csvInput = (csv: string) => ({
+    inputType: "file",
+    csv: new File([csv], "a.csv", { type: "text/csv" }),
+    getInputType: () => "file",
+    selectedAttributeColumns: ["id"],
+  });
+
+  it("CSV では番号を振り直して全件を送り、元の id は属性に残し、確認画面で知らせる", async () => {
+    mockInput(csvInput("id,comment\n7,意見1\n7,意見2\n8,意見3"));
+    await openPage();
+    change("ID", "my-report");
+    fireEvent.click(button("作成前の確認へ"));
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    const { comments } = await create();
+    expect(comments).toMatchObject([
+      { id: "csv-1", comment: "意見1", attribute_id: "7" },
+      { id: "csv-2", comment: "意見2", attribute_id: "7" },
+      { id: "csv-3", comment: "意見3", attribute_id: "8" },
+    ]);
+  });
+
+  it("スプレッドシートでも番号を振り直す", async () => {
+    mockInput({
+      spreadsheetData: [
+        { id: "7", comment: "意見1" },
+        { id: "7", comment: "意見2" },
+      ],
+    });
+    await openPage();
+    change("ID", "my-report");
+    const { comments } = await create();
+    expect(comments).toMatchObject([
+      { id: "spreadsheet-1", comment: "意見1" },
+      { id: "spreadsheet-2", comment: "意見2" },
+    ]);
+  });
+
+  it("重複がなければ元の id を送り、知らせも出さない", async () => {
+    mockInput(csvInput("id,comment\n7,意見1\n8,意見2"));
+    await openPage();
+    change("ID", "my-report");
+    fireEvent.click(button("作成前の確認へ"));
+    await screen.findByText("未確認のまま作成を開始", { selector: "button" });
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    const { comments } = await create();
+    expect(comments).toMatchObject([{ id: "7" }, { id: "8" }]);
+  });
+});

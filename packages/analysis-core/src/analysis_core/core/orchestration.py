@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from analysis_core.config import DEFAULT_CHAT_MODEL, validate_clustering_seed
-from analysis_core.core.utils import read_input_csv, write_json_atomic
+from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids, write_json_atomic
 from analysis_core.env_file import load_env_file
 from analysis_core.services.error_summary import redact_secrets
 from analysis_core.services.timeouts import openai_flex_timeout_from_env
@@ -583,6 +583,10 @@ def validate_input_file(config: dict[str, Any], input_base_dir: Path, plan: list
             f"Input CSV is missing hierarchical_aggregation.hidden_properties columns {missing_hidden}. "
             f"Available columns: {comments.columns}"
         )
+
+    # 既に重複を含むレポートでも、抽出が動かない再集計（ラベルの編集など）は止めない
+    if plan_runs_step(plan, "extraction"):
+        reject_duplicate_comment_ids(read_input_csv(input_path, columns=["comment-id"]))
 
     return input_path
 
