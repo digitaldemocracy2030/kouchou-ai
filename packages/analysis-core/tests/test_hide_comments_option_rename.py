@@ -114,6 +114,26 @@ def test_a_report_recorded_with_the_old_name_reruns_only_when_the_values_changed
     assert next(step for step in plan if step["step"] == "hierarchical_aggregation")["run"] is reruns
 
 
+@pytest.mark.parametrize("recorded_name", [NEW, OLD])
+@pytest.mark.parametrize(
+    ("before", "after", "reruns"),
+    [(True, 1, True), (1, True, True), (False, 0, True), (1, 1, False), (True, True, False)],
+)
+def test_switching_between_boolean_and_number_reruns(tmp_path, recorded_name, before, after, reruns):
+    """true は CSV の "true"、1 は "1" に当たる別の条件なので、書き換えたら集計をやり直して新しい条件で隠す。"""
+    specs = load_specs(get_specs_path_for_mode("hierarchical"))
+    config = _initialize(tmp_path, {NEW: {"flag": [after]}})
+    previous = _completed_status(config, specs)
+    record = next(job for job in previous["completed_jobs"] if job["step"] == "hierarchical_aggregation")
+    del record["params"][NEW]
+    record["params"][recorded_name] = {"flag": [before]}
+    _touch_artifacts(tmp_path, config, specs)
+
+    plan = decide_what_to_run({**config, "previous": previous}, previous, specs, tmp_path / "outputs")
+
+    assert next(step for step in plan if step["step"] == "hierarchical_aggregation")["run"] is reruns
+
+
 @pytest.mark.parametrize(
     "section", [{NEW: {"source": ["x"]}}, {OLD: {"source": ["x"]}}, {NEW: {}, OLD: {"source": ["x"]}}]
 )

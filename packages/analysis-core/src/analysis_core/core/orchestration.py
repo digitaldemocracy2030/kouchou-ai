@@ -18,6 +18,7 @@ from analysis_core.config import (
     HIDE_COMMENTS_OPTION,
     OLD_HIDE_COMMENTS_OPTION,
     rename_old_aggregation_options,
+    same_hide_comments_condition,
     validate_clustering_seed,
 )
 from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids, write_json_atomic
@@ -662,7 +663,13 @@ def decide_what_to_run(
             # A key missing from an older record was at its default value back then.
             return key not in prev and key in defaults and next_params.get(key, None) == defaults[key]
 
-        diff = [key for key in keys if prev.get(key, None) != next_params.get(key, None) and not unchanged_default(key)]
+        def changed(key: str) -> bool:
+            before, after = prev.get(key), next_params.get(key)
+            if key == HIDE_COMMENTS_OPTION:
+                return not same_hide_comments_condition(before, after)
+            return before != after
+
+        diff = [key for key in keys if changed(key) and not unchanged_default(key)]
         for key in diff:
             print(
                 f"(!) {step['step']} step parameter '{key}' changed from '{prev.get(key)}' to '{next_params.get(key)}'"

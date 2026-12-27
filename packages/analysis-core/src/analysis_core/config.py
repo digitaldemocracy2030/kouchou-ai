@@ -102,6 +102,11 @@ HIDE_COMMENTS_OPTION = "hide_original_comments_where"
 OLD_HIDE_COMMENTS_OPTION = "hidden_properties"
 
 
+def same_hide_comments_condition(a: Any, b: Any) -> bool:
+    """隠す条件が同じか。Python では True == 1 だが、隠す値としては別物なので、JSON の表記で比べる。"""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
 def rename_old_aggregation_options(aggregation: Any) -> Any:
     """hierarchical_aggregation の設定にある旧名を、新しい名前に直した写しを返す（旧名が無ければそのまま）。
 
@@ -112,8 +117,7 @@ def rename_old_aggregation_options(aggregation: Any) -> Any:
     renamed = dict(aggregation)
     old = renamed.pop(OLD_HIDE_COMMENTS_OPTION)
     new = renamed.get(HIDE_COMMENTS_OPTION)
-    # Python では True == 1 だが、隠す値としては別物なので、JSON の表記で比べる
-    if old and new and json.dumps(old, sort_keys=True) != json.dumps(new, sort_keys=True):
+    if old and new and not same_hide_comments_condition(old, new):
         raise ValueError(
             f"hierarchical_aggregation に {HIDE_COMMENTS_OPTION} と旧名の {OLD_HIDE_COMMENTS_OPTION} が"
             f"違う内容で書かれています。{HIDE_COMMENTS_OPTION} だけにまとめてください。"
