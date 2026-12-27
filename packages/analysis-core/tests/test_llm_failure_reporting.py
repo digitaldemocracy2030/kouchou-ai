@@ -702,6 +702,14 @@ def test_extraction_batch_error_has_hint_only_for_azure(monkeypatch, azure_hint,
     assert redact_secrets(messages["azure"]).endswith(hint)
 
 
+def test_azure_chat_hint_does_not_suppress_embedding_hint(azure_hint, caplog):
+    """設定する環境変数が違うので、チャットの案内を出した後でも埋め込みの案内は出す。"""
+    for prefix in ("AZURE_CHATCOMPLETION", "AZURE_EMBEDDING"):
+        azure_hint.log_azure_config_hint(_azure_error("NotFoundError", 404), prefix)
+    assert "AZURE_CHATCOMPLETION_VERSION" in caplog.text
+    assert "AZURE_EMBEDDING_VERSION" in caplog.text
+
+
 def test_extraction_batch_error_has_no_hint_for_other_azure_failures():
     error = extraction.ExtractionBatchError({0: "AuthenticationError", 1: "APITimeoutError"}, provider="azure")
     assert "API バージョン" not in str(error)
