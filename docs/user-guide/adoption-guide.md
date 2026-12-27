@@ -39,7 +39,7 @@
 | --- | --- | --- |
 | OpenAI（既定） | OpenAI の API | 要 API キー |
 | Google Gemini | Google の API | チャットと埋め込みの両方に利用可。要 API キー |
-| Azure OpenAI | 契約した Azure OpenAI リソース | 自組織の Azure 契約先に送信 |
+| Azure OpenAI | 契約した Azure OpenAI リソース | 自組織の Azure 契約先に送信。国内で処理するには[デプロイの種別の選択](../self-hosting/azure-openai-japan.md)が必要 |
 | OpenRouter | OpenRouter 経由の各モデル | 要 API キー |
 | ローカル LLM | 手元のサーバー（Ollama / LM Studio など） | 外部送信なし（下記参照） |
 

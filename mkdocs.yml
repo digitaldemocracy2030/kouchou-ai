@@ -99,6 +99,7 @@ nav:
       - Linuxセットアップ: self-hosting/linux-setup.md
       - APIの課金と429エラー（残高不足・レート制限）: self-hosting/api-billing-and-rate-limits.md
       - Amazon Bedrock（東京リージョン）で動かす: self-hosting/amazon-bedrock.md
+      - Azure OpenAI を国内で処理する設定で使う: self-hosting/azure-openai-japan.md
       - ローカルLLMのモデル選び（品質の測定結果）: self-hosting/local-llm-models.md
       - ローカルLLMで動かす PC の目安（時間とメモリ）: self-hosting/local-llm-pc-requirements.md
       - セキュリティ情報:
