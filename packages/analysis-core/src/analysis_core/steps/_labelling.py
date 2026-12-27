@@ -10,7 +10,7 @@ import openai
 from pydantic import ValidationError
 
 from analysis_core.services.error_summary import summarize_exception
-from analysis_core.services.llm import token_usage_of_rejected_response
+from analysis_core.services.llm import LLMRefusalError, raise_if_json_refusal, token_usage_of_rejected_response
 
 _usage_lock = Lock()
 # 形式不正・途中切れの応答を受けたときに、同じクラスタを送り直す回数の上限（初回を含む）。
@@ -35,11 +35,14 @@ class LabellingBatchError(RuntimeError):
 def parse_label(response):
     try:
         data = json.loads(response) if isinstance(response, str) else response
+        raise_if_json_refusal(data)
         if not isinstance(data, dict) or any(
             not isinstance(data.get(key), str) or not data[key].strip() for key in ("label", "description")
         ):
             raise ValueError
         return data
+    except LLMRefusalError:
+        raise  # ValueError の子クラスなので、形式不正に包まれないように先に通す
     except (ValueError, TypeError) as exc:
         raise InvalidLabelResponse("ラベル応答の形式が不正です") from exc
 

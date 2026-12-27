@@ -52,7 +52,7 @@ class LLMResponseBlockedError(ValueError):
 
 
 class LLMRefusalError(LLMResponseBlockedError):
-    """モデルが回答を拒否した（OpenAI 系の message.refusal）。"""
+    """モデルが回答を拒否した（OpenAI 系の message.refusal、または拒否だけを書いた JSON の本文）。"""
 
 
 class LLMSafetyBlockError(LLMResponseBlockedError):
@@ -84,6 +84,18 @@ def _raise_if_openai_response_blocked(response: Any, provider_label: str) -> Non
         raise LLMRefusalError(f"{provider_label}: the model refused to answer (message.refusal is set)")
     if getattr(choice, "finish_reason", None) == "content_filter" and not getattr(message, "content", None):
         raise _response_blocked_error(provider_label)
+
+
+def raise_if_json_refusal(data: Any) -> None:
+    """本文の JSON が拒否だけを伝えるもの（{"error": "..."} や {"refusal": "..."}）なら LLMRefusalError にする。
+
+    構造化出力（parse）を使わない経路では、拒否が JSON の形の本文で返ることがある。ほかのキーが混ざるもの、
+    値がすべて空のもの、空の {} は、拒否と言い切れないので何もしない。
+    """
+    if not isinstance(data, dict) or not data.keys() <= {"error", "refusal"}:
+        return
+    if any(value.strip() if isinstance(value, str) else value for value in data.values()):
+        raise LLMRefusalError("the model refused to answer (the JSON response has only error / refusal)")
 
 
 def _response_blocked_error(provider_label: str) -> LLMSafetyBlockError:

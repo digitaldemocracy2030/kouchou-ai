@@ -12,7 +12,12 @@ from tqdm import tqdm
 from analysis_core.core import update_progress
 from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids
 from analysis_core.services.error_summary import summarize_exception
-from analysis_core.services.llm import LLMSafetyBlockError, request_to_chat_ai, token_usage_of_rejected_response
+from analysis_core.services.llm import (
+    LLMRefusalError,
+    LLMSafetyBlockError,
+    request_to_chat_ai,
+    token_usage_of_rejected_response,
+)
 from analysis_core.services.parse_json_list import parse_extraction_response
 from analysis_core.services.timeouts import DEFAULT_REQUEST_TIMEOUT_SECONDS, resolve_timeout
 from analysis_core.steps._pool import iter_pool_completed
@@ -347,7 +352,8 @@ def extract_arguments(
     拒否・コンテンツフィルタは経路によって返り方が違う。OpenAI・Azure・OpenRouter の構造化出力
     （parse）経路では内容なし（None）か SDK の例外で返り、OpenRouter の JSON fallback 経路と
     ローカル LLM 経路では本文（「I'm sorry...」など）や空文字列で返る。後者は JSON の括弧を
-    含まない本文として見分ける（_looks_like_json_attempt）。送り直した分のトークンも課金されて
+    含まない本文として見分ける（_looks_like_json_attempt）。{"error": "..."} のような JSON の形の
+    拒否は LLMRefusalError になる（raise_if_json_refusal）。送り直した分のトークンも課金されて
     いるので合計に含める。
     """
     messages = [
@@ -384,6 +390,10 @@ def extract_arguments(
         total_tokens += token_total
         try:
             items = parse_extraction_response(response)
+        except LLMRefusalError as error:
+            # JSON の形をした拒否（{"error": "..."} など）。送り直しても変わらない
+            _attach_usage(error, total_input, total_output, total_tokens)
+            raise
         except ValueError as error:
             # 内容が無い応答や、JSON を書こうとしていない本文（拒否・コンテンツフィルタの空応答）は
             # 送り直しても変わらないので、再試行しない

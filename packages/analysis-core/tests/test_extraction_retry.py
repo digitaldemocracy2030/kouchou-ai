@@ -145,6 +145,60 @@ def test_text_refusals_without_json_are_not_retried(monkeypatch, content):
     assert responder.calls == 1
 
 
+REFUSAL_TEXT = "拒否の文面"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param('{"error": "%s"}' % REFUSAL_TEXT, id="error"),
+        pytest.param('{"refusal": "%s"}' % REFUSAL_TEXT, id="refusal"),
+        pytest.param('{"error": {"message": "%s"}, "refusal": null}' % REFUSAL_TEXT, id="both-keys"),
+    ],
+)
+def test_json_refusals_are_sent_once_and_recorded_as_refusal(monkeypatch, caplog, content):
+    """JSON の形で返る拒否は形式不正ではないので送り直さず、失敗の種類を拒否として残す（#1181）。"""
+    responder = _Responder(content)
+    monkeypatch.setattr(extraction, "request_to_chat_ai", responder)
+    config: dict = {}
+
+    with pytest.raises(extraction.ExtractionBatchError, match="モデルが回答を拒否しました") as error:
+        extraction.extract_batch(["回答"], "p", "m", 1, config=config)
+
+    assert responder.calls == 1
+    assert error.value.failures == {0: "LLMRefusalError"}
+    assert (config["token_usage_input"], config["token_usage_output"], config["total_token_usage"]) == (2, 1, 3)
+    assert REFUSAL_TEXT not in str(error.value)
+    assert REFUSAL_TEXT not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param('{"refusal": null}', id="null-refusal"),
+        pytest.param('{"error": " "}', id="blank-error"),
+        pytest.param('{"error": "x", "opinions": ["意見"]}', id="other-keys"),
+    ],
+)
+def test_json_that_is_not_clearly_a_refusal_is_still_retried(monkeypatch, content):
+    responder = _Responder(content, VALID)
+    monkeypatch.setattr(extraction, "request_to_chat_ai", responder)
+
+    items, *_ = extraction.extract_arguments("回答", "p", "m")
+
+    assert items == ["意見"]
+    assert responder.calls == 2
+
+
+def test_opinions_are_kept_when_an_error_key_is_also_present(monkeypatch):
+    responder = _Responder('{"extractedOpinionList": ["意見"], "error": "x"}')
+    monkeypatch.setattr(extraction, "request_to_chat_ai", responder)
+
+    items, *_ = extraction.extract_arguments("回答", "p", "m")
+
+    assert items == ["意見"]
+
+
 class _FakeOpenAIClient:
     """llm.OpenAI の代役。chat.completions.create の呼び出し回数を数え、決まった本文を返す。"""
 
