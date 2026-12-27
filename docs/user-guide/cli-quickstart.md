@@ -539,7 +539,7 @@ export GEMINI_API_KEY="your-key"
 ```json
 {
   "provider": "gemini",
-  "model": "gemini-2.5-flash"
+  "model": "gemini-3.5-flash-lite"
 }
 ```
 

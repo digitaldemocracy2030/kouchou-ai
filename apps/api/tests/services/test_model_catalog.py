@@ -49,6 +49,29 @@ def test_first_selectable_openai_model_is_the_default():
     assert first["value"] == DEFAULT_CHAT_MODEL
 
 
+def test_first_selectable_gemini_model_is_the_connection_check_default(client):
+    """管理画面の初期値（先頭の選択可能なモデル）と、モデルを省略した接続確認で使うモデルを揃える。"""
+    from src.routers.admin_report import verify_admin_api_key
+
+    first = next(row for row in models_for_provider("gemini", "chat") if row["available"])
+    assert first["value"] == "gemini-3.5-flash-lite"
+
+    client.app.dependency_overrides[verify_admin_api_key] = lambda: "test"
+    try:
+        with patch("analysis_core.services.llm.request_to_chat_ai", return_value=("ok", 0, 0, 0)) as request:
+            assert client.get("/admin/environment/verify?provider=gemini").status_code == 200
+    finally:
+        client.app.dependency_overrides.pop(verify_admin_api_key, None)
+    assert request.call_args.kwargs["model"] == first["value"]
+
+
+def test_gemini_2_5_flash_is_retired_even_if_discovery_returns_it():
+    """Google が別モデルへ転送している 2.5 Flash は、提供元の一覧に出てきても選べない。行は再選択の案内のために残す。"""
+    rows = enrich_models("gemini", [{"value": "models/gemini-2.5-flash", "label": "Gemini 2.5 Flash"}])
+    row = next(r for r in rows if r["value"] == "gemini-2.5-flash")
+    assert (row["available"], row["deprecated"]) == (False, True)
+
+
 def test_requested_gemini_models_are_selectable_but_unverified(monkeypatch):
     # 単価には適用期限 (valid_until) があるので、単価を確認した日に固定して実行日に依存させない
     monkeypatch.setattr("src.services.model_catalog.date", _fixed_today(2026, 9, 8))

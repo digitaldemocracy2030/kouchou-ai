@@ -68,6 +68,13 @@ OpenAI が GPT-4o・GPT-4o mini などの提供を **2027 年 1 月 14 日に終
 - CLI で `config.json` に `"model": "gpt-4o-mini"` などと書いている場合は、終了日までに書き換えてください。
 - GPT-5.6 Luna は、OpenAI の Flex（料金が安い代わりに応答が遅い処理）で動きます。以前より時間がかかることがあります。急ぐ時は、環境変数 `OPENAI_USE_FLEX=false` で標準の処理に切り替えられます（料金は上がります）。
 
+## Gemini 2.5 Flash が選べなくなりました
+
+Google が Gemini 2.5 Flash を非推奨にし、**2026 年 12 月 1 日から、2.5 Flash への要求を Gemini 3.5 Flash-Lite に自動で転送している**ため（[Google の案内](https://aistudio.google.com/docs/deprecations)）、新しく選べないようにしました。管理画面で **Gemini 3.5 Flash-Lite** などの別のモデルを選び直してください。すでに作ったレポートはそのまま見られます。
+
+- 前に Gemini 2.5 Flash を選んでいた場合は、レポートの作成・複製の画面に再選択の案内が出ます。
+- CLI で `config.json` に `"model": "gemini-2.5-flash"` と書いている場合も、実際には Gemini 3.5 Flash-Lite で処理されます。使ったモデルの記録と実際が食い違わないよう、`"gemini-3.5-flash-lite"` への書き換えをおすすめします。
+
 ## ChatGPT Plus に加入していれば使えますか？ 「429」エラーが出ました
 
 **ChatGPT Plus（ChatGPT の月額プラン）と OpenAI API は別の契約**で、Plus に加入していても API は使えません。広聴AIで OpenAI のモデルを使うには、OpenAI Platform で支払い方法を登録し、残高（クレジット）を用意しておく必要があります（新しく始めるアカウントは前払い方式で、クレジットの購入が必要です）。

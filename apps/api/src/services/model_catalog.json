@@ -94,13 +94,33 @@
   },
   {
     "provider": "gemini",
+    "value": "gemini-3.5-flash-lite",
+    "label": "Gemini 3.5 Flash-Lite",
+    "description": "Gemini 3.5 Flash-Lite",
+    "verified": false,
+    "verification_source": null,
+    "available": true,
+    "deprecated": false,
+    "price": {
+      "input": 0.3,
+      "output": 2.5,
+      "source": "https://aistudio.google.com/docs/pricing",
+      "checked_at": "2026-12-28",
+      "conditions": "通常のテキスト入出力単価による概算。キャッシュ割引・追加サービスは含まない。"
+    },
+    "verification_issue": "https://github.com/digitaldemocracy2030/kouchou-ai/issues/913",
+    "unverified_label": "動作未確認",
+    "structured_outputs": true
+  },
+  {
+    "provider": "gemini",
     "value": "gemini-2.5-flash",
     "label": "Gemini 2.5 Flash",
     "description": "Gemini 2.5 Flash",
     "verified": false,
     "verification_source": null,
-    "available": true,
-    "deprecated": false,
+    "available": false,
+    "deprecated": true,
     "price": {
       "input": 0.3,
       "output": 2.5,
@@ -159,26 +179,6 @@
       "checked_at": "2026-09-08",
       "conditions": "通常のテキスト入出力単価による概算。キャッシュ割引・追加サービスは含まない。",
       "valid_until": "2026-12-31"
-    },
-    "verification_issue": "https://github.com/digitaldemocracy2030/kouchou-ai/issues/913",
-    "unverified_label": "動作未確認",
-    "structured_outputs": true
-  },
-  {
-    "provider": "gemini",
-    "value": "gemini-3.5-flash-lite",
-    "label": "Gemini 3.5 Flash-Lite",
-    "description": "Gemini 3.5 Flash-Lite",
-    "verified": false,
-    "verification_source": null,
-    "available": true,
-    "deprecated": false,
-    "price": {
-      "input": 0.3,
-      "output": 2.5,
-      "source": "https://ai.google.dev/gemini-api/docs/pricing",
-      "checked_at": "2026-09-08",
-      "conditions": "通常のテキスト入出力単価による概算。キャッシュ割引・追加サービスは含まない。"
     },
     "verification_issue": "https://github.com/digitaldemocracy2030/kouchou-ai/issues/913",
     "unverified_label": "動作未確認",

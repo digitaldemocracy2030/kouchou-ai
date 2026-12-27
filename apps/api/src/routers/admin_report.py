@@ -661,7 +661,7 @@ async def verify_api_key(
             "openai": DEFAULT_CHAT_MODEL,
             "azure": "gpt-4o-mini",
             "openrouter": "openai/gpt-4o-mini-2024-07-18",
-            "gemini": "gemini-2.5-flash",
+            "gemini": "gemini-3.5-flash-lite",
         }
         model = model or model_map.get(provider, DEFAULT_CHAT_MODEL)
 
