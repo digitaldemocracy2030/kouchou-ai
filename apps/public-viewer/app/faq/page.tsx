@@ -23,7 +23,7 @@ export default async function Page() {
     return (
       <>
         <Header />
-        <Box className="container" bg="#EFF6FF" pb="24">
+        <Box as="main" className="container" bg="#EFF6FF" pb="24">
           <Box mx="auto" maxW="1024px">
             <Faq />
             <Contact />
@@ -35,6 +35,10 @@ export default async function Page() {
   } catch (e) {
     const apiUrl = getApiBaseUrl();
     const errorMessage = e instanceof Error ? e.message : String(e);
-    return <ApiConnectionError apiUrl={apiUrl} errorMessage={errorMessage} isServerSide={true} />;
+    return (
+      <main>
+        <ApiConnectionError apiUrl={apiUrl} errorMessage={errorMessage} isServerSide={true} />
+      </main>
+    );
   }
 }

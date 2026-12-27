@@ -22,7 +22,7 @@ export default function ErrorPage({ error, reset }: Props) {
   const fromServer = Boolean(error.digest);
 
   return (
-    <>
+    <main>
       {fromServer ? (
         <ApiConnectionError apiUrl={apiUrl} errorMessage={error.message} isServerSide />
       ) : (
@@ -31,6 +31,6 @@ export default function ErrorPage({ error, reset }: Props) {
       <Box textAlign="center" mb={8}>
         <Button onClick={reset}>リトライする</Button>
       </Box>
-    </>
+    </main>
   );
 }

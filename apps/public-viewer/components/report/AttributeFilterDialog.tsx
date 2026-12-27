@@ -198,7 +198,7 @@ export function AttributeFilterDialog({
   // --- UI ---
   return (
     <DialogRoot lazyMount open onOpenChange={onClose}>
-      <DialogContent width="80vw" maxWidth="1200px">
+      <DialogContent aria-label={messages.filter} width="80vw" maxWidth="1200px">
         <DialogBody>
           <Box mb={6} mt={4}>
             <Heading as="h3" size="md" mb={2}>

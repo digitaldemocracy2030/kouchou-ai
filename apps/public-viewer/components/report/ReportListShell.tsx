@@ -64,7 +64,7 @@ export function ReportListShell() {
 
   if (state.status === "loading") {
     return (
-      <Box className="container" textAlign="center" py={24}>
+      <Box as="main" className="container" textAlign="center" py={24}>
         <Spinner />
       </Box>
     );

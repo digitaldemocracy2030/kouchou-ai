@@ -23,7 +23,7 @@ export function ReportListView({
   return (
     <>
       <Header />
-      <Box className="container">
+      <Box as="main" className="container">
         <Box mx={"auto"} maxW={"1024px"} mb={10} mt="8">
           <Box mb="12">{reporter}</Box>
           <Heading textAlign={"left"} fontSize={"xl"} mb={8}>

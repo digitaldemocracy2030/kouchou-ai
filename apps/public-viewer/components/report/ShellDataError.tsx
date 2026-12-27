@@ -10,7 +10,7 @@ import { Box, Heading, Text } from "@chakra-ui/react";
  */
 export function ShellDataError({ url, message }: { url: string; message: string }) {
   return (
-    <Box className="container" mt="8" maxW={"750px"} mx={"auto"} py={16}>
+    <Box as="main" className="container" mt="8" maxW={"750px"} mx={"auto"} py={16}>
       <Heading fontSize={"xl"} mb={4}>
         レポートデータを読み込めませんでした
       </Heading>
