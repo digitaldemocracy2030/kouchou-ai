@@ -15,6 +15,7 @@ on:
       - 'apps/admin/**/*.jsx'
       - 'apps/admin/package.json'
       - 'apps/admin/jest.config.js'
+      - '.github/workflows/client-admin-jest.yml'
       # apps/admin/app/utils/__tests__ の Azure 経路のテストが読む
       - 'Makefile'
       - '.env.example'
@@ -32,6 +33,7 @@ on:
       - 'apps/admin/**/*.jsx'
       - 'apps/admin/package.json'
       - 'apps/admin/jest.config.js'
+      - '.github/workflows/client-admin-jest.yml'
       # apps/admin/app/utils/__tests__ の Azure 経路のテストが読む
       - 'Makefile'
       - '.env.example'

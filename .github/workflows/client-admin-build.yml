@@ -12,6 +12,7 @@ on:
       - 'apps/shared/**'
       - 'apps/admin/**'
       - '!apps/admin/**/*.md'
+      - '.github/workflows/client-admin-build.yml'
   pull_request:
     branches: [main]
     paths:
@@ -23,6 +24,7 @@ on:
       - 'apps/shared/**'
       - 'apps/admin/**'
       - '!apps/admin/**/*.md'
+      - '.github/workflows/client-admin-build.yml'
   workflow_dispatch:
 
 jobs:
