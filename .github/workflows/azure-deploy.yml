@@ -91,7 +91,12 @@ jobs:
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
             --query properties.configuration.ingress.fqdn -o tsv)" >> $GITHUB_ENV
 
+      # レポートの正本は公開 API ではなく Blob Storage にある。公開 API の取得では非公開・限定公開の
+      # レポートを確かめられないので、ストレージの読み書きと report_status.json の読み戻しを基準にする。
+      # 失敗したらデプロイを止める。詳細: docs/deployment/storage-snapshot-operations.md
       - name: Blob Storage health check
+        env:
+          STORAGE_TYPE: azure_blob  # 未指定だと local になり、Blob Storage を確認しない
         run: |
           cd apps/api
           python scripts/test_storage.py
