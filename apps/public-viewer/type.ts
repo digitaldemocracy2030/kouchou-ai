@@ -209,6 +209,10 @@ export type Config = {
   hierarchical_visualization: {
     source_code: string; // 可視化スクリプト
   };
+  opinion_classification?: {
+    enabled?: boolean; // 意見の分類ラベルを付けたかどうか
+    labels?: (string | { id: string; name: string; includes: string; excludes?: string })[] | null; // 既定ラベルの ID か利用者定義のラベル。省略時は既定ラベル
+  };
   plan?: {
     step: string; // ステップ名
     run: boolean | string; // 実行すべきか（真偽値 or 文字列）

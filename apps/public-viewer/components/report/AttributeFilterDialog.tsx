@@ -62,6 +62,8 @@ export function parseNumericRangeInputs(
 
 type AttributeFilterDialogProps = {
   attributes: AttributeMeta[];
+  /** 属性名 → 見出しに出す名前。無い属性は属性名のまま出す */
+  displayNames?: Map<string, string>;
   initialFilters?: AttributeFilters;
   initialNumericRanges?: NumericRangeFilters;
   initialEnabledRanges?: Record<string, boolean>;
@@ -116,6 +118,7 @@ const ValueCheckbox = React.memo(function ValueCheckbox({
 
 export function AttributeFilterDialog({
   attributes = [], // デフォルト空配列でTypeError防止
+  displayNames,
   onClose,
   onApplyFilters,
   initialFilters = {},
@@ -230,7 +233,7 @@ export function AttributeFilterDialog({
                   <Box key={attr.name} mb={4}>
                     <Flex align="center" mb={2}>
                       <Heading size="sm" mb={0} mr={3}>
-                        {attr.name}
+                        {displayNames?.get(attr.name) ?? attr.name}
                       </Heading>
                       {isNumeric && attr.values.length > 0 && (
                         <Checkbox

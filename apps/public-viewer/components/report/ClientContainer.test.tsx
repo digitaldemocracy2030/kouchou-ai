@@ -571,3 +571,33 @@ describe("管理画面と共有する表示の一覧（#1312）", () => {
     spy.mockRestore();
   });
 });
+
+describe("意見の分類ラベルの属性フィルター", () => {
+  it("見出しにラベルの名前を出し、ID の属性で絞り込む", async () => {
+    const args = (structuredClone(fixture) as unknown as Result).arguments.map((arg, i) => ({
+      ...arg,
+      attributes: { safety: i === 0 ? "yes" : "no" },
+    }));
+    await renderViewer({
+      arguments: args,
+      config: {
+        ...fixture.config,
+        opinion_classification: {
+          enabled: true,
+          labels: [{ id: "safety", name: "安全上の指摘", includes: "事故につながりうる点" }],
+        },
+      } as unknown as Result["config"],
+      visualizationConfig: { version: "1", enabledCharts: ["hierarchyList"], defaultChart: "hierarchyList" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "フィルタ" }));
+    await flush();
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("heading", { name: "安全上の指摘" })).toBeInTheDocument();
+    expect(dialog.queryByText("safety")).not.toBeInTheDocument();
+
+    fireEvent.click(dialog.getByRole("checkbox", { name: "yes" }));
+    fireEvent.click(dialog.getByRole("button", { name: "設定を適用" }));
+    await flush();
+    expect(screen.getByTestId("hierarchy-list")).toHaveAttribute("data-filtered-opinions", args[0].arg_id);
+  });
+});

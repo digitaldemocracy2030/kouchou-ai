@@ -281,6 +281,8 @@ export type Config = {
   hierarchical_aggregation: AggregationConfig;
   /** 可視化設定 */
   hierarchical_visualization: VisualizationConfig;
+  /** 意見の分類ラベル設定 */
+  opinion_classification?: OpinionClassificationConfig;
   /** 実行計画 */
   plan: PlanStep[];
   /** 現在のステータス */
@@ -353,6 +355,15 @@ export type AggregationConfig = {
 export type VisualizationConfig = {
   replacements: Record<string, string[]>;
   source_code: string;
+};
+
+/**
+ * 意見の分類ラベル設定
+ */
+export type OpinionClassificationConfig = {
+  enabled?: boolean;
+  /** 既定ラベルの ID か利用者定義のラベル。省略時は既定ラベル */
+  labels?: (string | { id: string; name: string; includes: string; excludes?: string })[] | null;
 };
 
 /**
