@@ -11,6 +11,7 @@ from tqdm import tqdm
 
 from analysis_core.core import update_progress
 from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids
+from analysis_core.services.azure_hint import CHAT_ENV_PREFIX, CONFIG_FAILURE_NAMES, azure_config_hint
 from analysis_core.services.error_summary import summarize_exception
 from analysis_core.services.llm import LLMSafetyBlockError, request_to_chat_ai, token_usage_of_rejected_response
 from analysis_core.services.parse_json_list import parse_extraction_response
@@ -47,17 +48,18 @@ FAILURE_EXPLANATIONS = {
 class ExtractionBatchError(RuntimeError):
     """A batch contains failed responses and must not reach downstream analysis."""
 
-    def __init__(self, failures, comment_ids=None):
+    def __init__(self, failures, comment_ids=None, provider=None):
         self.failures = failures
         identifiers = {comment_ids[i] if comment_ids is not None else i: reason for i, reason in failures.items()}
         reasons = "、".join(
             f"{name}（{FAILURE_EXPLANATIONS[name]}）" if name in FAILURE_EXPLANATIONS else name
             for name in sorted(set(failures.values()))
         )
+        needs_azure_hint = provider == "azure" and not CONFIG_FAILURE_NAMES.isdisjoint(failures.values())
         super().__init__(
             f"意見抽出に失敗した回答が{len(failures)}件あります。分析を中断しました。理由: {reasons}。"
             f" ({'回答ID' if comment_ids is not None else 'batch index'} / error: {identifiers})"
-            " 詳しい理由は分析ログにあります。"
+            " 詳しい理由は分析ログにあります。" + (azure_config_hint(CHAT_ENV_PREFIX) if needs_azure_hint else "")
         )
 
 
@@ -325,7 +327,7 @@ def extract_batch(
         if config is not None:
             config["extraction_blocked_comment_ids"] = blocked_ids
     if failures:
-        raise ExtractionBatchError(failures, comment_ids)
+        raise ExtractionBatchError(failures, comment_ids, provider)
     return results
 
 
