@@ -42,6 +42,46 @@ def _load_validated_report_result(slug: str) -> dict:
     return report_result
 
 
+def list_public_reports() -> list[PublicReport]:
+    """一般公開しているレポートの一覧を返す。公開 API と静的サイトの書き出しで共用する。"""
+    # 公開用の項目だけに絞る（複製元の slug や管理用の情報を返さない）
+    return [
+        PublicReport.from_report(report)
+        for report in load_status_as_reports()
+        if report.status == ReportStatus.READY and report.is_publicly_visible
+    ]
+
+
+def load_public_report_body(slug: str, visibility: ReportVisibility) -> dict:
+    """公開用レポート結果に、公開範囲と可視化設定を添えて返す。公開 API と静的サイトの書き出しで共用する。
+
+    公開してよいレポートかどうかは、呼び出し側で確かめておく。
+    """
+    report_result = _load_validated_report_result(slug)
+
+    # レポートにvisibilityを追加
+    report_result["visibility"] = visibility.value
+
+    # 可視化設定をマージ（存在する場合）
+    # snake_case JSONをpydanticで検証し、camelCaseに変換して返す
+    visualization_config_path = settings.REPORT_DIR / slug / "visualization_config.json"
+    if visualization_config_path.exists():
+        try:
+            with open(visualization_config_path, encoding="utf-8") as f:
+                raw_config = json.load(f)
+            # pydanticで検証（snake_case/camelCase両対応、populate_by_name=True）
+            validated_config = parse_saved_visualization_config(raw_config)
+            # camelCaseで出力（by_alias=True）
+            report_result["visualizationConfig"] = validated_config.model_dump(by_alias=True)
+        except (json.JSONDecodeError, OSError) as e:
+            logger.warning(f"Failed to load visualization config for {slug}: {e}")
+        except ValidationError as e:
+            logger.warning(f"Invalid visualization config for {slug}, using default: {e}")
+            report_result["visualizationConfig"] = DEFAULT_REPORT_DISPLAY_CONFIG.model_dump(by_alias=True)
+
+    return report_result
+
+
 async def verify_public_api_key(api_key: str = Security(api_key_header)):
     if not api_key or api_key != settings.PUBLIC_API_KEY:
         raise HTTPException(status_code=401, detail="Invalid API key")
@@ -50,13 +90,7 @@ async def verify_public_api_key(api_key: str = Security(api_key_header)):
 
 @router.get("/reports", dependencies=[Depends(verify_public_api_key)])
 async def reports() -> list[PublicReport]:
-    all_reports = load_status_as_reports()
-    # 公開用の項目だけに絞る（複製元の slug や管理用の情報を返さない）
-    return [
-        PublicReport.from_report(report)
-        for report in all_reports
-        if report.status == ReportStatus.READY and report.is_publicly_visible
-    ]
+    return list_public_reports()
 
 
 @router.get("/reports/{slug}")
@@ -79,29 +113,7 @@ async def report(slug: str, api_key: str = Depends(verify_public_api_key)) -> di
     if not (report_dir / "hierarchical_result.json").exists():
         raise HTTPException(status_code=404, detail="Report not found")
 
-    report_result = _load_validated_report_result(slug)
-
-    # レポートにvisibilityを追加
-    report_result["visibility"] = target_report_status.visibility.value
-
-    # 可視化設定をマージ（存在する場合）
-    # snake_case JSONをpydanticで検証し、camelCaseに変換して返す
-    visualization_config_path = settings.REPORT_DIR / slug / "visualization_config.json"
-    if visualization_config_path.exists():
-        try:
-            with open(visualization_config_path, encoding="utf-8") as f:
-                raw_config = json.load(f)
-            # pydanticで検証（snake_case/camelCase両対応、populate_by_name=True）
-            validated_config = parse_saved_visualization_config(raw_config)
-            # camelCaseで出力（by_alias=True）
-            report_result["visualizationConfig"] = validated_config.model_dump(by_alias=True)
-        except (json.JSONDecodeError, OSError) as e:
-            logger.warning(f"Failed to load visualization config for {slug}: {e}")
-        except ValidationError as e:
-            logger.warning(f"Invalid visualization config for {slug}, using default: {e}")
-            report_result["visualizationConfig"] = DEFAULT_REPORT_DISPLAY_CONFIG.model_dump(by_alias=True)
-
-    return report_result
+    return load_public_report_body(slug, target_report_status.visibility)
 
 
 @router.get("/test-error")

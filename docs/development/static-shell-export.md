@@ -1,6 +1,6 @@
 # shell配布物の組み立て
 
-shell方式は画面をリリース時に一度ビルドし、レポート出力時には共通assetsと公開用JSONから配布物を作ります。従来の`static-site-builder`の`/build`は変更していません。この方式は明示的に選んで使うもので、FastAPIのダウンロード経路への接続は#885の後続作業です。
+shell方式は画面をリリース時に一度ビルドし、レポート出力時には共通assetsと公開用JSONから配布物を作ります。従来の`static-site-builder`の`/build`は変更していません。この方式は明示的に選んで使うもので、FastAPIの[書き出しAPI](#fastapi)からも使えます。管理画面のダウンロードをこのAPIに切り替えるのは#885の後続作業です。
 
 ## 画面の事前ビルド（開発・リリース時）
 
@@ -37,6 +37,22 @@ Python標準ライブラリだけで動作し、組立時のNodeやAPIキーは�
 - 限定公開には`noindex, nofollow`を最初から含めます。公開には`index, follow`を設定します。
 - 限定公開は配布物内の一覧にも載せません。privateや公開状態の不整合はエラーにします。
 - ブラウザで一覧・詳細を移動した場合も同じタイトルとrobotsを設定します。検索除外はJavaScriptの実行だけには依存しません。
+
+## FastAPIから書き出す {#fastapi}
+
+`POST /admin/reports/static-export`は、公開中（readyかつpublic）のレポートを組み立ててzipで返します。APIの環境変数`STATIC_SHELL_ASSETS_DIR`に、事前ビルドした共通assetsの場所を設定してください。
+
+```sh
+curl -X POST http://localhost:8000/admin/reports/static-export \
+  -H "x-api-key: $ADMIN_API_KEY" -H "Content-Type: application/json" \
+  -d '{"slugs": ["example"]}' -o kouchou-ai.zip
+```
+
+- `slugs`を空にすると、公開中の全レポートを書き出します。限定公開・非公開のレポートは、指定しても含めません。
+- 一覧と本文は公開APIと同じ内容です。
+- `meta/`の画像は、共通assetsをビルドした時点のものではなく、書き出す時点の`apps/api/public/meta`のものを使います（`custom`を優先し、見本の`reporter.png`は含めません）。
+- 該当するレポートがなければ404、`STATIC_SHELL_ASSETS_DIR`が未設定か共通assetsがなければ503、`metadata.json`に`reporter`がない、共通assetsに以前のデータが残っているなど、組み立てられない状態なら409を返します。
+- 選んだレポートに結果を読めないものが1件でもあれば、zipは作らず、そのslugを添えて500を返します。
 
 ## 閲覧・公開
 
