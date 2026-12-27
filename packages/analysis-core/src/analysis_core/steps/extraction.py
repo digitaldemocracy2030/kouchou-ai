@@ -90,6 +90,11 @@ def filter_empty_comments(comments: pl.DataFrame) -> pl.DataFrame:
     return _filter_empty_comments(comments)
 
 
+def extraction_diagnostics_path(output_base_dir: str, dataset: str) -> Path:
+    """抽出診断（原文を含む非公開ファイル）のパスを返す。公開する outputs の外に置く。"""
+    return Path(output_base_dir).resolve().parent / "diagnostics" / f"{Path(dataset).name}-extraction.jsonl"
+
+
 def extraction(config):
     """Extract arguments from comments using LLM, skipping empty/whitespace-only entries."""
     dataset = config["output_dir"]
@@ -136,9 +141,8 @@ def extraction(config):
     update_progress(config, total=len(comment_ids))
 
     # Keep original comments outside the published outputs tree.
-    diagnostics_dir = Path(output_base_dir).resolve().parent / "diagnostics"
-    diagnostics_dir.mkdir(parents=True, exist_ok=True)
-    diagnostics_path = diagnostics_dir / f"{Path(dataset).name}-extraction.jsonl"
+    diagnostics_path = extraction_diagnostics_path(output_base_dir, dataset)
+    diagnostics_path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(diagnostics_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.close(fd)
     logging.info("抽出診断（原文を含む非公開ファイル）: %s", diagnostics_path)
