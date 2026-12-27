@@ -73,6 +73,12 @@ test("スマホは一覧を初期表示し明示設定を尊重する", async ({
       }),
     )
     .toBeLessThanOrEqual(1);
+  // 図の下の一行の説明は、図を縮めずに枠の外へ出す（#1212）
+  const caption = page.getByText("縦軸・横軸に意味はありません。", { exact: false });
+  await expect(caption).toBeVisible();
+  const plotBox = await plot.boundingBox();
+  const captionBox = await caption.boundingBox();
+  expect(captionBox?.y).toBeGreaterThanOrEqual((plotBox?.y ?? 0) + (plotBox?.height ?? 0) - 1);
 });
 
 test("描画更新後もクラウド送信を表示せず階層クリックと説明が同期する", async ({ page }) => {

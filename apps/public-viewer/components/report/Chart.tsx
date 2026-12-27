@@ -6,7 +6,7 @@ import { LanguageToggle } from "@/components/report/LanguageToggle";
 import { Switch } from "@/components/ui/switch";
 import { useMessages } from "@/lib/i18n/LanguageContext";
 import type { ChartType, Result } from "@/type";
-import { Box, Center, Dialog, Portal } from "@chakra-ui/react";
+import { Box, Center, Dialog, Portal, Text } from "@chakra-ui/react";
 
 // Ensure plugins are loaded
 ensurePluginsLoaded();
@@ -132,6 +132,14 @@ export function Chart({
       plugin?.render(renderContext)
     );
 
+  // 図の枠の中に置くと、その分だけ図が縮む（スマホでは正方形が崩れる）ので、枠の外に置く。
+  // 全画面は会場で投影されることがあり、見ている人は「?」を開けないので、字を大きくして出す（#1212）
+  const scatterCaption = isScatter && (
+    <Text flexShrink={0} px={3} py={1} textAlign="center" color="gray.600" fontSize={isFullscreen ? "md" : "xs"}>
+      {messages.scatterCaption}
+    </Text>
+  );
+
   if (isFullscreen) {
     return (
       <Dialog.Root size="full" open={isFullscreen} onOpenChange={onExitFullscreen}>
@@ -166,6 +174,7 @@ export function Chart({
                 <Box w="100%" flex="1" minH={0} overflow={flowLayout ? "auto" : "hidden"}>
                   {chartContent}
                 </Box>
+                {scatterCaption}
               </Box>
             </Dialog.Content>
           </Dialog.Positioner>
@@ -190,6 +199,7 @@ export function Chart({
       >
         {chartContent}
       </Box>
+      {scatterCaption}
     </Box>
   );
 }

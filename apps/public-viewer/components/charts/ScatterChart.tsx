@@ -900,10 +900,6 @@ export function ScatterChart({
           onClick={handlePlotClick}
         />
       </Box>
-      {/* 全画面は会場で投影されることがあり、見ている人は「?」を開けないので、字を大きくして出す（#1212） */}
-      <Text flexShrink={0} px={3} py={1} textAlign="center" color="gray.600" fontSize={isFullscreen ? "md" : "xs"}>
-        {messages.scatterCaption}
-      </Text>
       {(densityContextTrace || (parentAttribution && parentAttribution.groups.length > 0)) && (
         <Box flexShrink={0} px={3} py={2} borderTop="1px solid #eee" maxH="140px" overflowY="auto" bg="#fafafa">
           {densityContextTrace && (
