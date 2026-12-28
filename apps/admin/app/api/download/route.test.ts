@@ -161,6 +161,19 @@ describe("STATIC_EXPORT_BACKEND=api", () => {
     expect(JSON.parse(received)).toEqual({ slugs: expected });
   });
 
+  it("書き出さなかった slug の知らせを、そのまま渡す", async () => {
+    process.env.API_BASEPATH = await startBuilder((_req, res) => {
+      res.writeHead(200, { "Content-Type": "application/zip", "X-Skipped-Slugs": "b,%E3%81%82" });
+      res.end("PK");
+    });
+
+    const res = await POST(downloadRequest("a,b,あ"));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Skipped-Slugs")).toBe("b,%E3%81%82");
+    await res.text();
+  });
+
   it("API が返したステータスと理由をそのまま返す", async () => {
     process.env.API_BASEPATH = await startBuilder((_req, res) => {
       res.writeHead(404, { "Content-Type": "application/json" });
@@ -179,7 +192,9 @@ describe("STATIC_EXPORT_BACKEND=api", () => {
       res.write('{"detail":');
     });
 
+    const started = Date.now();
     const res = await POST(downloadRequest());
+    expect(Date.now() - started).toBeLessThan(8000);
 
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ message: "Build failed" });

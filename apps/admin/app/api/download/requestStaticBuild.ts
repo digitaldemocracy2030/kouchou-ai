@@ -1,4 +1,4 @@
-import http from "node:http";
+import http, { type IncomingHttpHeaders } from "node:http";
 import https from "node:https";
 import { Readable } from "node:stream";
 
@@ -19,7 +19,7 @@ export function staticBuildTimeoutMs(): number {
 }
 
 /**
- * 書き出しの担当（static-site-builder か API）に POST し、応答のステータスと本文（Web の ReadableStream）を返す。
+ * 書き出しの担当（static-site-builder か API）に POST し、応答のステータスとヘッダー、本文（Web の ReadableStream）を返す。
  *
  * global fetch（undici）は応答ヘッダーを既定で 300 秒（headersTimeout）しか待たず、5 分を超えるビルドの
  * ZIP を受け取れなかった。undici の Agent を差し込むには依存を足す必要があるので、node:http(s) で呼び、
@@ -31,7 +31,7 @@ export function requestStaticBuild(
   url: string,
   body: string,
   { timeoutMs, signal, headers }: { timeoutMs: number; signal?: AbortSignal; headers?: Record<string, string> },
-): Promise<{ status: number; body: ReadableStream<Uint8Array> }> {
+): Promise<{ status: number; headers: IncomingHttpHeaders; body: ReadableStream<Uint8Array> }> {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
     const client = target.protocol === "https:" ? https : http;
@@ -46,6 +46,7 @@ export function requestStaticBuild(
     req.on("response", (res) => {
       resolve({
         status: res.statusCode ?? 500,
+        headers: res.headers,
         body: Readable.toWeb(res) as ReadableStream<Uint8Array>,
       });
     });

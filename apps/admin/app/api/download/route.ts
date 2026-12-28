@@ -98,11 +98,15 @@ export async function POST(req: NextRequest) {
     .replace(/:/g, "-");
   const ZIP_FILE_NAME = `kouchou-ai-${nowDateTime}.zip`;
 
+  // 指定のうち書き出さなかった slug（API だけが付ける）
+  const skippedSlugs = buildRes.headers["x-skipped-slugs"];
+
   return new Response(buildRes.body, {
     status: 200,
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename=${ZIP_FILE_NAME}`,
+      ...(typeof skippedSlugs === "string" && { "X-Skipped-Slugs": skippedSlugs }),
     },
   });
 }
