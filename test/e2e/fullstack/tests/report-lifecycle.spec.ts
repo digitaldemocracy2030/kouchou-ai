@@ -82,6 +82,7 @@ test("CSV からレポートを作り、公開し、公開画面で読み、非�
     // 集計のやり直しが終わる前から開き続ける。古い本文がキャッシュに残ると、5 分ほど直らない
     await expect(async () => {
       await viewer.goto(`${VIEWER}/${slug}/`);
+      await viewer.waitForLoadState("networkidle");
       await expect(viewer.getByText(intro)).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 90_000 });
   });
