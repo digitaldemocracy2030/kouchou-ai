@@ -113,7 +113,7 @@
 
 （注: 初版で挙げた `dev` script と `src/index.ts` の不一致は解消済み。現在の `dev` は `tsx watch src/index.ts`。）
 
-レポートのデータに依存しない shell ビルド（public-viewer の `build:shell`）と、Python 標準ライブラリだけで配布物を組み立てる `apps/api/src/services/shell_export.py`（`package_shell`）が main に入っている（手順は [static-shell-export.md](./static-shell-export.md)）。ただし admin の `/api/download` は今も上記の `/build` を中継しており、`package_shell` はまだ FastAPI のダウンロード経路につながっていない。
+レポートのデータに依存しない shell ビルド（public-viewer の `build:shell`）と、Python 標準ライブラリだけで配布物を組み立てる `apps/api/src/services/shell_export.py`（`package_shell`）が main に入っている（手順は [static-shell-export.md](./static-shell-export.md)）。ただし admin の `/api/download` は今も上記の `/build` を中継しており、FastAPI の書き出し API（`POST /admin/reports/static-export`）にはまだ切り替えていない。
 
 ---
 
