@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     CONFIG_DIR: Path = TOOL_DIR / "pipeline" / "configs"
     INPUT_DIR: Path = TOOL_DIR / "pipeline" / "inputs"
     DATA_DIR: Path = BASE_DIR / "data"
+    # 静的サイトの書き出しに使う、public-viewer の build:shell の出力の場所。未設定なら書き出しは 503 を返す
+    STATIC_SHELL_ASSETS_DIR: Path | None = None
 
     # ストレージ設定
     STORAGE_TYPE: StorageType = Field(env="STORAGE_TYPE", default="local")
