@@ -130,6 +130,10 @@ def carry_over_embedded_fields(embedded_config: dict[str, Any], config: dict[str
     if isinstance(embedding, dict) and isinstance(embedding.get("model"), str):
         config["embedding"] = {"model": embedding["model"]}
 
+    # 消えると、抽出し直しが先頭からになり、集計の「無作為に選んだ○件」も「先頭○件」と誤って書かれる
+    if (sample_seed := embedded_config["extraction"].get("sample_seed")) is not None:
+        config["extraction"]["sample_seed"] = sample_seed
+
     # hide_original_comments_where（旧名 hidden_properties）が消えると、非公開にした属性値のコメントが再集計や複製で公開される
     for section, options in ATTRIBUTE_OPTIONS.items():
         for option in options:

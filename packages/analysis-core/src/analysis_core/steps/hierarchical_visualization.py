@@ -147,6 +147,7 @@ def build_html(
         title=html.escape(title),
         question=html.escape(question),
         overview=_paragraph(overview),
+        intro=html.escape((cfg.get("intro") or "").strip()),
         n_comments=f"{n_comments:,}",
         n_args=f"{n_args:,}",
         plotly_cdn=PLOTLY_CDN,
@@ -431,6 +432,7 @@ _TEMPLATE = """<!DOCTYPE html>
   .arg-count .icon {{ font-size: 18px; }}
   .arg-count .breakdown {{ font-size: 13px; color: var(--muted); font-weight: 400; }}
   .overview-text p {{ margin: 8px 0; line-height: 1.7; }}
+  .intro {{ margin: 8px 0; line-height: 1.7; white-space: pre-line; }}
 
   .chart-section {{ max-width: 1200px; margin: 32px auto 24px; }}
   .chart-controls {{ display: flex; gap: 16px; align-items: center; margin: 0 auto 8px; max-width: 1200px; font-size: 13px; color: var(--muted); }}
@@ -505,6 +507,7 @@ _TEMPLATE = """<!DOCTYPE html>
     <span class="breakdown">(from {n_comments} comments)</span>
   </p>
   <div class="overview-text">{overview}</div>
+  <p class="intro">{intro}</p>
 </section>
 
 <aside aria-label="レポートの読み方" style="border:1px solid #cbd5e1;border-radius:8px;padding:16px;margin:16px 0;background:#f8fafc;color:#1e293b;line-height:1.7">

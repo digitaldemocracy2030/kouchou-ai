@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import os
@@ -97,6 +98,20 @@ def filter_empty_comments(comments: pl.DataFrame) -> pl.DataFrame:
     return _filter_empty_comments(comments)
 
 
+def select_comments(non_empty_comments: pl.DataFrame, limit: int, sample_seed: int | None = None) -> pl.DataFrame:
+    """空でない回答から、分析する limit 件を入力の順で返す。種があれば無作為に、無ければ先頭から選ぶ。
+
+    抽出と集計（件数の表示・外れた回答の一覧）で、同じ回答を選ぶために共有する。
+    種と comment-id のハッシュの順に選ぶので、行を並べ替えても選ばれる回答は変わらず、
+    同じ種で件数を増やすと前に選んだ回答を含む。
+    """
+    if sample_seed is None or len(non_empty_comments) <= limit:
+        return non_empty_comments[:limit]
+    ids = non_empty_comments["comment-id"].to_list()
+    order = sorted(range(len(ids)), key=lambda i: hashlib.sha256(f"{sample_seed}:{ids[i]}".encode()).digest())
+    return non_empty_comments[sorted(order[:limit])]
+
+
 def extraction_diagnostics_path(output_base_dir: str, dataset: str) -> Path:
     """抽出診断（原文を含む非公開ファイル）のパスを返す。公開する outputs の外に置く。"""
     return Path(output_base_dir).resolve().parent / "diagnostics" / f"{Path(dataset).name}-extraction.jsonl"
@@ -112,6 +127,7 @@ def extraction(config):
     prompt = config["extraction"]["prompt"]
     workers = config["extraction"]["workers"]
     limit = config["extraction"]["limit"]
+    sample_seed = config["extraction"].get("sample_seed")
     property_columns = config["extraction"]["properties"]
     timeout_seconds = resolve_timeout(config["extraction"].get("timeout_seconds"))
     user_api_key = config.get("user_api_key") or os.getenv("USER_API_KEY")
@@ -131,17 +147,19 @@ def extraction(config):
     # 空文字列・空白のみのコメントを除外する (#583)
     comments = _filter_empty_comments(comments)
 
-    comment_ids = comments["comment-id"].to_list()[:limit]
+    comment_ids = select_comments(comments, limit, sample_seed)["comment-id"].to_list()
     if len(comments) > len(comment_ids):
         # 切り詰めた残りの回答は分析されない。CLI で limit を省略すると spec の既定値（1000）が使われるので、
         # 黙って落とさずに件数を知らせる（管理画面からの実行は limit=入力件数なので起きない）。
         logging.warning(
-            "空でない回答 %d件のうち、先頭の %d件だけを分析します（extraction.limit=%d）。"
+            "空でない回答 %d件のうち、%s %d件だけを分析します（extraction.limit=%d%s）。"
             "残りの %d件は分析されません。全件を分析するには extraction.limit を回答数以上に設定してください"
             "（省略時の既定値は 1000）。",
             len(comments),
+            "先頭の" if sample_seed is None else "無作為に選んだ",
             len(comment_ids),
             limit,
+            "" if sample_seed is None else f", sample_seed={sample_seed}",
             len(comments) - len(comment_ids),
         )
     comments_lookup = {row["comment-id"]: row for row in comments.iter_rows(named=True)}

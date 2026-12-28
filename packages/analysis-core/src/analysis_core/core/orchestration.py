@@ -20,6 +20,7 @@ from analysis_core.config import (
     rename_old_aggregation_options,
     same_hide_comments_condition,
     validate_clustering_seed,
+    validate_sample_seed,
 )
 from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids, write_json_atomic
 from analysis_core.env_file import load_env_file
@@ -500,6 +501,7 @@ def validate_config(config: dict[str, Any], specs: list[dict[str, Any]] | None =
     # 型を誤ると実行の途中（抽出・埋め込みの後）で止まるオプションは、ここで先に検査する
     for step in ("hierarchical_clustering", "llm_grouping"):
         validate_clustering_seed(config.get(step, {}).get("random_seed"), step)
+    validate_sample_seed(config.get("extraction", {}))
 
     for step, options in _BOOLEAN_STEP_OPTIONS.items():
         step_config = config.get(step)

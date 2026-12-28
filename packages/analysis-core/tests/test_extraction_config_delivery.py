@@ -19,6 +19,7 @@ SETTINGS = {
     "limit": 7,
     "workers": 2,
     "timeout_seconds": 77,
+    "sample_seed": 42,
     "properties": ["age"],
     "prompt": "custom prompt",
     "model": "custom-model",
@@ -83,7 +84,10 @@ def test_every_extraction_option_reaches_the_step(tmp_path, monkeypatch, mode, e
 
 @pytest.mark.parametrize("mode", ["hierarchical", "llm_grouping"])
 @pytest.mark.parametrize("entrypoint", ["from_config", "from_dict", "constructor"])
-def test_missing_timeout_still_runs_with_the_default(tmp_path, monkeypatch, mode, entrypoint):
-    settings = {key: value for key, value in SETTINGS.items() if key != "timeout_seconds"}
+def test_missing_optional_settings_still_run_with_the_defaults(tmp_path, monkeypatch, mode, entrypoint):
+    settings = {key: value for key, value in SETTINGS.items() if key not in ("timeout_seconds", "sample_seed")}
 
-    assert _run_extraction(tmp_path, monkeypatch, mode, entrypoint, settings)["timeout_seconds"] is None
+    received = _run_extraction(tmp_path, monkeypatch, mode, entrypoint, settings)
+
+    assert received["timeout_seconds"] is None
+    assert received["sample_seed"] is None

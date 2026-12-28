@@ -40,6 +40,7 @@ def extraction_plugin(
         - prompt: System prompt for extraction
         - workers: Number of parallel workers
         - limit: Maximum comments to process
+        - sample_seed (optional): Pick the ``limit`` comments at random with this seed instead of from the top
         - properties: Additional property columns to include
         - timeout_seconds (optional): Per-request timeout
     """
@@ -55,6 +56,7 @@ def extraction_plugin(
         "prompt": step_config.get("prompt", ""),
         "workers": step_config.get("workers", 1),
         "limit": step_config.get("limit", 1000),
+        "sample_seed": step_config.get("sample_seed", full_extraction.get("sample_seed")),
         "properties": step_config.get("properties", []),
         "timeout_seconds": step_config.get("timeout_seconds", full_extraction.get("timeout_seconds")),
     }
