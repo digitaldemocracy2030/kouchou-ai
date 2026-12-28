@@ -82,6 +82,8 @@ const ja = {
   scatterHelpButton: "散布図の見方と操作方法を表示",
   /** 散布図の見方（#1212）。点・距離・軸・件数を取り違えないための説明 */
   scatterReadingTitle: "散布図の見方",
+  /** 散布図の下に常に出す一行（#1212）。「?」に気づかない人や、投影された画面を見るだけの人にも読めるようにする */
+  scatterCaption: "縦軸・横軸に意味はありません",
   scatterReadingItems: [
     "・点 1 つが、抽出した意見 1 件です（人やコメントの数ではありません）",
     "・縦軸・横軸そのものに意味はありません。近くにある点ほど、内容が似た意見です",
@@ -328,6 +330,7 @@ const en: Messages = {
 
   scatterHelpButton: "Show how to read and use the scatter plot",
   scatterReadingTitle: "How to read the scatter plot",
+  scatterCaption: "The axes have no meaning",
   scatterReadingItems: [
     "• Each point is one extracted opinion (not a person or a comment)",
     "• The axes themselves have no meaning. Points close to each other are opinions with similar content",
@@ -560,6 +563,7 @@ const ko: Messages = {
 
   scatterHelpButton: "산점도 보는 법과 조작 방법 보기",
   scatterReadingTitle: "산점도 보는 법",
+  scatterCaption: "세로축·가로축에는 의미가 없습니다",
   scatterReadingItems: [
     "• 점 하나가 추출한 의견 1건입니다(사람이나 댓글의 수가 아닙니다)",
     "• 세로축·가로축 자체에는 의미가 없습니다. 가까이 있는 점일수록 내용이 비슷한 의견입니다",

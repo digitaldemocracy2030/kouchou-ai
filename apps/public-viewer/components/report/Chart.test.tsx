@@ -166,3 +166,59 @@ describe("全画面ツールバーの言語切替", () => {
     expect(screen.queryByRole("button", { name: "詳細クラスタ" })).not.toBeInTheDocument();
   });
 });
+
+describe("散布図の下の一行の説明（#1212）", () => {
+  const CAPTION = "縦軸・横軸に意味はありません";
+  const result = structuredClone(fixture) as unknown as Result;
+
+  afterEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it.each(["scatterAll", "scatterDetail", "scatterDensity"])(
+    "%s では「?」を開かなくても、軸に意味がないことが読める",
+    async (selectedChart) => {
+      await renderFullscreen({ result, selectedChart, isFullscreen: false });
+      expect(screen.getByText(CAPTION)).toBeVisible();
+    },
+  );
+
+  it("操作する人以外も見る全画面でも出す", async () => {
+    await renderFullscreen({ result });
+    expect(screen.getByText(CAPTION)).toBeVisible();
+  });
+
+  it("絞り込みの結果が 0 件でも出す", async () => {
+    await renderFullscreen({ result: { ...result, filteredArgumentIds: [] }, isFullscreen: false });
+    expect(screen.getByText(CAPTION)).toBeVisible();
+  });
+
+  it("散布図でない図には出さない", async () => {
+    await renderFullscreen({ result, selectedChart: "treemap", isFullscreen: false });
+    expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
+  });
+
+  it("英語表示では英語で出す", async () => {
+    window.history.replaceState(null, "", "/report-1?lang=en");
+    render(
+      <Provider>
+        <LanguageProvider>
+          <Chart
+            result={result}
+            selectedChart="scatterAll"
+            isFullscreen={false}
+            onExitFullscreen={() => {}}
+            showClusterLabels
+            onToggleClusterLabels={() => {}}
+            showConvexHull
+            treemapLevel="0"
+            onTreeZoom={() => {}}
+          />
+        </LanguageProvider>
+      </Provider>,
+    );
+    await flush();
+    expect(screen.getByText("The axes have no meaning")).toBeVisible();
+  });
+});
