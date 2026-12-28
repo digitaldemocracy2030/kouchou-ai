@@ -57,12 +57,6 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Python依存関係のインストール
-        run: |
-          python -m pip install --upgrade pip
-          pip install requests==2.34.2 python-dotenv==1.2.4  # apps/api/requirements.lock と同じ版
-          pip install -r apps/api/requirements.lock
-
       - name: 環境変数ファイルの準備
         run: |
           # .env.azureファイルの作成（Makefileで使用）
@@ -90,16 +84,6 @@ jobs:
           echo "STATIC_SITE_BUILDER_DOMAIN=$(az containerapp show --name static-site-builder \
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
             --query properties.configuration.ingress.fqdn -o tsv)" >> $GITHUB_ENV
-
-      # レポートの正本は公開 API ではなく Blob Storage にある。公開 API の取得では非公開・限定公開の
-      # レポートを確かめられないので、ストレージの読み書きと report_status.json の読み戻しを基準にする。
-      # 失敗したらデプロイを止める。詳細: docs/deployment/storage-snapshot-operations.md
-      - name: Blob Storage health check
-        env:
-          STORAGE_TYPE: azure_blob  # 未指定だと local になり、Blob Storage を確認しない
-        run: |
-          cd apps/api
-          python scripts/test_storage.py
 
       - name: Azure環境のデプロイ
         run: |

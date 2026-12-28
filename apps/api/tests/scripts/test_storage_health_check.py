@@ -1,4 +1,4 @@
-"""scripts/test_storage.py（デプロイ前のストレージ確認）のテスト。実際のストレージには接続しない。"""
+"""scripts/test_storage.py（手動のストレージ確認）のテスト。実際のストレージには接続しない。"""
 
 import importlib.util
 import json

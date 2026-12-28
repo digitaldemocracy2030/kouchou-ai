@@ -27,7 +27,7 @@ rye run python scripts/test_storage.py
 - 保存済みの `status/report_status.json` を読み戻し、JSON として読めるか確認する（書き換えはしない。中身はログに出さない）
 
 結果:
-- すべて通れば終了コード 0、失敗すれば 1 を返す。Azure へのデプロイの workflow は、失敗するとデプロイの前で止まる
+- すべて通れば終了コード 0、失敗すれば 1 を返す
 - `report_status.json` もレポートの出力（`outputs/`）も無い場合は新しい環境とみなし、警告だけを出して成功とする
 - レポートの出力があるのに `report_status.json` が無い場合は、一覧が失われているので失敗とする
 - `STORAGE_TYPE=azure_blob` でない場合は、確認できていないので失敗とする
@@ -35,7 +35,7 @@ rye run python scripts/test_storage.py
 前提:
 - `.env` または環境変数で `ADMIN_API_KEY`, `PUBLIC_API_KEY`, `OPENAI_API_KEY`, `STORAGE_TYPE`, `AZURE_BLOB_STORAGE_ACCOUNT_NAME`, `AZURE_BLOB_STORAGE_CONTAINER_NAME` を与える
 
-これは health check です。レポート全件の退避や復元には使いません。
+これは手動で使う health check です。確かめるのは実行した人（または ID）の権限での読み書きで、API コンテナの権限ではありません。Azure へのデプロイの workflow では実行しません。レポート全件の退避や復元には使いません。
 
 ### 2. Storage からローカルへ復元
 
