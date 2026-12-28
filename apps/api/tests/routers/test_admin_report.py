@@ -241,7 +241,7 @@ class TestVerifyApiKey:
             mock_request.assert_called_once()
             _, kwargs = mock_request.call_args
             assert kwargs["provider"] == "gemini"
-            assert kwargs["model"] == "gemini-2.5-flash"
+            assert kwargs["model"] == "gemini-3.5-flash-lite"
 
     @pytest.mark.parametrize(
         ("error", "expected_type"),
