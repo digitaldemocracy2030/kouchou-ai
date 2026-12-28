@@ -243,9 +243,9 @@ import numpy as np
 - `arguments`: 意見一覧
 - `clusters`: クラスタ一覧
 - `comment_num`: 元コメント数
-- `comments`: 元コメント本文（`comment-id` → `{ "comment": 本文 }`）。`config.enable_original_comments = true` のときだけ入り、既定では空。意見に紐づいたコメントだけを含み、`hidden_properties` で非公開にした属性値を持つコメントは除く
+- `comments`: 元コメント本文（`comment-id` → `{ "comment": 本文 }`）。`config.enable_original_comments = true` のときだけ入り、既定では空。意見に紐づいたコメントだけを含み、`hide_original_comments_where` で非公開にした属性値を持つコメントは除く（そのコメントから抽出した意見は `arguments` に残る）
 - `overview`: 概要文
-- `propertyMap`: 属性マップ（必要な場合のみ）
+- `propertyMap`: 属性マップ（必要な場合のみ）。`hide_original_comments_where` に指定した列は載せない
 - `translations`: 翻訳データ（`kouchou-translate` で後から追加。言語コードごとに `clusters` / `overview` / `question` / `intro` / `arguments` の訳。形は `packages/analysis-core/README.md` を参照）
 - `config`: 実行時設定
 - `generator`: 書いたプログラムと時刻。`name`（`kouchou-ai-analysis-core`）・`version`（analysis-core の版）・`generated_at`（集計が結果を書いた時刻。UTC・タイムゾーン付き）。ラベル編集などで集計をやり直すと更新され、レイアウト生成や翻訳での書き足しでは変わらない。この記録より前に作ったレポートには無い
@@ -305,6 +305,31 @@ import numpy as np
 | `category` | level=1クラスタラベル |
 | `source` / `url` | 入力CSVに存在する場合のみ追加 |
 | `attribute_*` | 入力CSVに存在する属性カラム |
+
+**追加出力（条件付き）: `comments_without_opinions.csv`**
+
+`config.is_pubcom = true` の場合、意見が 1 件も結び付かなかった入力行を、入力の順にすべて書き出します。`final_result_with_comments.csv` は取り出した意見を起点に作るので、意見の無い行は出てきません。その見落としを人が確かめるためのファイルです。該当する行が無いときは、ヘッダだけのファイルになります。
+
+| カラム名 | 説明 |
+|---|---|
+| `comment-id` | 元コメントID |
+| `original-comment` | 元コメント本文 |
+| `reason` | 意見が無い理由（下の表） |
+| `source` / `url` | 入力CSVに存在する場合のみ追加 |
+| `attribute_*` | 入力CSVに存在する属性カラム |
+
+| `reason` | 意味 |
+|---|---|
+| `本文が空` | 本文が空か、空白だけ |
+| `件数の上限により対象外` | 空でない行のうち、`extraction.limit` より後ろにあり、分析していない |
+| `コンテンツフィルタにより除外` | プロバイダのコンテンツフィルタに止められた |
+| `要確認：意見が取り出されなかった` | 上のどれでもない。質問などが落ちた場合も、本当に意見が無い場合もあるので、人が本文を読んで確かめる |
+
+- 数式の始まりの文字で始まる値には、`final_result_with_comments.csv` と同じ規則で先頭に `'` を付けます。
+- 元コメントの原文が入るので、公開物に含めないでください。
+- コンテンツフィルタによる除外は、[抽出の診断ファイル](extraction-diagnostics.md)の `status=blocked` で見分けます。診断ファイルが無いまま集計をやり直すと、その行は「要確認」になります。診断ファイルを削除した後や、抽出の結果を再利用してレポートを複製したとき（診断ファイルは引き継がれません）が当たります。診断ファイルは開発者が抽出の失敗を調べるためのもので、上限で外れた行と本文が空の行は載りません。
+- 書き出しに失敗したときは、`final_result_with_comments.csv` と同じく集計をエラーにします。
+- Web 版では、管理画面からのダウンロードの対象にしていません。レポートの作成が終わると、サーバーのレポートディレクトリからは削除されます。外部ストレージを設定している場合は、ほかの中間ファイルと一緒にアップロードされます。
 
 ---
 

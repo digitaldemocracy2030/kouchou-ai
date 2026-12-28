@@ -31,6 +31,8 @@ API サーバーのコンテナ（作業ディレクトリ apps/api）で実行�
 注意:
 - ストレージを使う構成では、起動時にストレージからレポートをダウンロードする。
   --sync-storage を付けないと、再起動時に修正前のファイルで上書きされる。
+- --sync-storage は、修正が要らなかったファイルも含めて対象をすべて上書きする。付け忘れたときや、
+  アップロードに失敗して [ERROR] が出たときは、付けて再実行すればストレージも直る。
 - 静的書き出し（ZIP）や管理画面からダウンロード済みの JSON は、このスクリプトでは直せない。
 - 漏れたキーそのものは、利用者に無効化・再発行してもらう必要がある。
 - --revalidate は公開ビューアの応答（HTTP 200）を確かめ、失敗したら [ERROR] として終了コード 1 を返す。
@@ -177,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="実際に書き換える（省略時は確認のみ）")
     parser.add_argument("--backup-dir", type=Path, help="--apply 時の元ファイル退避先（レポートディレクトリの外）")
     parser.add_argument("--no-backup", action="store_true", help="退避せずに書き換える")
-    parser.add_argument("--sync-storage", action="store_true", help="修正後のファイルを API のストレージへ上書き")
+    parser.add_argument("--sync-storage", action="store_true", help="対象のファイルをすべて API のストレージへ上書き")
     parser.add_argument("--revalidate", action="store_true", help="公開ビューアのキャッシュを破棄（REVALIDATE_URL）")
     args = parser.parse_args(argv)
 
@@ -234,31 +236,43 @@ def main(argv: list[str] | None = None) -> int:
             failed += 1
             continue
         cleaned, removed = SCRUBBERS[name](data)
-        if not removed:
+        if removed:
+            affected += 1
+            has_key = any(p.endswith(".user_api_key") for p in removed)
+            label = "LEAK " if has_key else "PATH "
+            print(f"[{label}] {target}: {', '.join(removed)}")
+        else:
             print(f"[OK]    {target}")
-            continue
-        affected += 1
-        has_key = any(p.endswith(".user_api_key") for p in removed)
-        label = "LEAK " if has_key else "PATH "
-        print(f"[{label}] {target}: {', '.join(removed)}")
         if not args.apply:
             continue
-        try:
-            if not args.no_backup:
-                dest = backup_root / slug / name
-                dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                shutil.copy2(path, dest)
-                os.chmod(dest, 0o600)
-            _atomic_write_json(path, cleaned)
+        if removed:
+            try:
+                if not args.no_backup:
+                    dest = backup_root / slug / name
+                    dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    shutil.copy2(path, dest)
+                    os.chmod(dest, 0o600)
+                _atomic_write_json(path, cleaned)
+            except Exception as e:
+                print(f"[ERROR] {target}: {e}")
+                failed += 1
+                continue
             print("          -> 修正済み")
-            if storage is not None:
-                remote = f"{REMOTE_REPORT_DIR_PREFIX}/{slug}/{name}"
+        if storage is not None:
+            # 前回アップロードに失敗した・--sync-storage を付けずに直した場合、ストレージにだけキーが残っている。
+            # ローカルのファイルからは見分けられないので、修正が要らなかったファイルも上書きする
+            remote = f"{REMOTE_REPORT_DIR_PREFIX}/{slug}/{name}"
+            try:
                 if storage.upload_file(str(path), remote) is False:
-                    raise RuntimeError(f"ストレージへのアップロードに失敗: {remote}")
+                    raise RuntimeError("アップロードできませんでした")
                 print(f"          -> ストレージへ反映: {remote}")
-        except Exception as e:
-            print(f"[ERROR] {target}: {e}")
-            failed += 1
+            except Exception as e:
+                print(
+                    f"[ERROR] {target}: ストレージへの反映に失敗（修正前のファイルが残っている可能性があります。"
+                    f"--sync-storage を付けて再実行してください）: {remote}: {e}"
+                )
+                failed += 1
+        if not removed:
             continue
         if args.revalidate and name == RESULT_FILE:
             try:

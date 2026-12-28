@@ -5,7 +5,7 @@ const SAMPLE_CONFIG = {
   input: "test-report",
   question: "E2E Test Report",
   intro: "E2Eテスト用レポート",
-  model: "gpt-4o-mini",
+  model: "gpt-5.6-luna",
   provider: "openai",
   is_pubcom: false,
   is_embedded_at_local: false,

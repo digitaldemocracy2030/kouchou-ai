@@ -172,7 +172,7 @@ describeWithMake("make azure-config-update の .env の確認", () => {
 
 describeWithMake("ビルド・デプロイを含むターゲットは、どの確認でも docker を呼ぶ前に止まる", () => {
   // azure-setup-all・azure-update-deployment は、環境変数の設定より前にイメージのビルド・push・
-  // 外部公開のデプロイを行う。azure-fix-admin は ADMIN_API_KEY を admin の画像に焼いて push する。
+  // 外部公開のデプロイを行う。azure-fix-admin は admin のイメージを作り直して push する。
   // どの確認も、それより前に効いていることを 1 つずつ見る
   // azure-build・azure-deploy は docs/deployment/azure.md の「手動ステップバイステップのデプロイ」で個別に呼ぶ
   const targets = ["azure-setup-all", "azure-update-deployment", "azure-fix-admin", "azure-build", "azure-deploy"];
@@ -192,9 +192,13 @@ describeWithMake("ビルド・デプロイを含むターゲットは、どの�
     expect(dockerCalls).toBe("");
   });
 
-  it("azure-fix-admin は値を設定していれば、これまでどおり鍵を渡して admin を作り直す", () => {
+  it("azure-fix-admin は値を設定していれば admin を作り直し、鍵はビルド時に渡さない", () => {
     const { status, dockerCalls } = runMake("azure-fix-admin", validEnv);
     expect(status).toBe(0);
-    expect(dockerCalls).toContain("--build-arg NEXT_PUBLIC_ADMIN_API_KEY=a-random-admin-key-for-test");
+    expect(dockerCalls).toMatch(/^build .*azurecr\.io\/admin:latest/m);
+    // 鍵は admin のサーバー側が実行時の環境変数から読む。build-arg にするとイメージの設定に残る
+    expect(dockerCalls).not.toContain(validEnv.ADMIN_API_KEY);
+    // 値の無い --build-arg（環境変数から取る書き方）が戻っても気づけるよう、名前でも確かめる
+    expect(dockerCalls).not.toMatch(/--build-arg (NEXT_PUBLIC_)?ADMIN_API_KEY/);
   });
 });

@@ -110,7 +110,9 @@ export function useAISettings() {
   useEffect(() => {
     // Empty means a new selection. Never overwrite restored/deprecated settings.
     if (!model && chatModels.length) {
-      setModel(chatModels.find((candidate) => candidate.available !== false)?.value || "");
+      const initial = chatModels.find((candidate) => candidate.available !== false)?.value || "";
+      // この effect が動く前に再利用元のモデルが入っていることがあるので、反映する時点でも未選択か確かめる
+      setModel((current) => current || initial);
     }
   }, [chatModels, model]);
   useEffect(() => {

@@ -270,7 +270,6 @@ azure-build:
 			-t $(AZURE_ACR_NAME).azurecr.io/public-viewer:latest . && \
 		docker build --platform linux/amd64 --no-cache \
 			--build-arg NEXT_PUBLIC_CLIENT_BASEPATH="$(NEXT_PUBLIC_CLIENT_BASEPATH)" \
-			--build-arg NEXT_PUBLIC_ADMIN_API_KEY="$(NEXT_PUBLIC_ADMIN_API_KEY)" \
 			--build-arg NEXT_PUBLIC_API_BASEPATH="$(NEXT_PUBLIC_API_BASEPATH)" \
 			--build-arg CLIENT_STATIC_BUILD_BASEPATH="$(CLIENT_STATIC_BUILD_BASEPATH)" \
 			--build-arg NEXT_PUBLIC_LOCAL_LLM_ADDRESS="$(NEXT_PUBLIC_LOCAL_LLM_ADDRESS)" \
@@ -295,7 +294,6 @@ azure-build:
 			-t $(AZURE_ACR_NAME).azurecr.io/public-viewer:latest .; \
 		docker build --platform linux/amd64 \
 			--build-arg NEXT_PUBLIC_CLIENT_BASEPATH="$(NEXT_PUBLIC_CLIENT_BASEPATH)" \
-			--build-arg NEXT_PUBLIC_ADMIN_API_KEY="$(NEXT_PUBLIC_ADMIN_API_KEY)" \
 			--build-arg NEXT_PUBLIC_API_BASEPATH="$(NEXT_PUBLIC_API_BASEPATH)" \
 			--build-arg CLIENT_STATIC_BUILD_BASEPATH="$(CLIENT_STATIC_BUILD_BASEPATH)" \
 			--build-arg NEXT_PUBLIC_LOCAL_LLM_ADDRESS="$(NEXT_PUBLIC_LOCAL_LLM_ADDRESS)" \
@@ -464,7 +462,6 @@ azure-fix-admin: azure-check-deploy-env
 	@echo ">>> 環境変数を設定し、キャッシュを無効化してadminを再ビルド..."
 	docker build --platform linux/amd64 --no-cache \
 	  --build-arg NEXT_PUBLIC_API_BASEPATH=https://$(API_DOMAIN) \
-	  --build-arg NEXT_PUBLIC_ADMIN_API_KEY=$(ADMIN_API_KEY) \
 	  --build-arg NEXT_PUBLIC_CLIENT_BASEPATH=https://$(PUBLIC_VIEWER_DOMAIN) \
 	  --build-arg CLIENT_STATIC_BUILD_BASEPATH=https://$(STATIC_SITE_BUILDER_DOMAIN) \
 	  -t $(AZURE_ACR_NAME).azurecr.io/admin:latest ./apps/admin

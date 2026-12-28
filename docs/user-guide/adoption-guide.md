@@ -39,7 +39,7 @@
 | --- | --- | --- |
 | OpenAI（既定） | OpenAI の API | 要 API キー |
 | Google Gemini | Google の API | チャットと埋め込みの両方に利用可。要 API キー |
-| Azure OpenAI | 契約した Azure OpenAI リソース | 自組織の Azure 契約先に送信 |
+| Azure OpenAI | 契約した Azure OpenAI リソース | 自組織の Azure 契約先に送信。国内で処理するには[デプロイの種別の選択](../self-hosting/azure-openai-japan.md)が必要 |
 | OpenRouter | OpenRouter 経由の各モデル | 要 API キー |
 | ローカル LLM | 手元のサーバー（Ollama / LM Studio など） | 外部送信なし（下記参照） |
 
@@ -109,6 +109,7 @@
 
 ### 関連ページ
 
+- [広聴AIの活用事例](https://dd2030.org/kouchou-ai/case) — 自治体・選挙・企業・市民活動などでの使われ方（公式サイト、出典つき）。多くは、試して結果を公開した段階の事例です
 - [レポートの読み方](report-reading-guide.md) — 出力（散布図・クラスタ）の読み方
 - [CLI クイックスタート](cli-quickstart.md) — 分析者・研究者向けの実行方法
 - [ライセンスと結果の公開](license.md) — AGPL-3.0 と、分析結果・HTML を公開するときの注意

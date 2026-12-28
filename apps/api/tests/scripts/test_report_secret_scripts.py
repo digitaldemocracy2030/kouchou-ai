@@ -317,7 +317,12 @@ def test_scrub_sync_storage_and_revalidate_with_report_dir(report_dir_with_statu
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "ModuleNotFoundError" not in proc.stderr
     uploaded = (cwd / "uploads.log").read_text(encoding="utf-8").split()
-    assert sorted(uploaded) == ["outputs/leaked/hierarchical_result.json", "outputs/leaked/hierarchical_status.json"]
+    # 前回の反映に失敗してストレージにだけキーが残っている場合があるので、修正が要らなかった clean の分も上げる
+    assert sorted(uploaded) == [
+        f"outputs/{slug}/{name}"
+        for slug in ("clean", "leaked")
+        for name in ("hierarchical_result.json", "hierarchical_status.json")
+    ]
     # キャッシュ破棄は公開される結果ファイルの分だけ
     assert [r["tag"] for r in seen] == ["report-leaked"]
     assert "エラー 0 件" in proc.stdout

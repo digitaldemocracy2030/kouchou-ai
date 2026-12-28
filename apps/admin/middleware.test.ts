@@ -6,8 +6,8 @@ import { middleware } from "./middleware";
 
 const basic = (credentials: string) => `Basic ${Buffer.from(credentials).toString("base64")}`;
 
-const request = (authorization?: string) =>
-  new NextRequest("http://localhost:4000/", {
+const request = (authorization?: string, path = "/") =>
+  new NextRequest(`http://localhost:4000${path}`, {
     headers: authorization === undefined ? {} : { authorization },
   });
 
@@ -44,11 +44,36 @@ describe("admin middleware の Basic 認証", () => {
   );
 
   it("Authorization ヘッダーがなければ 401 にする", () => {
-    expect(middleware(request()).status).toBe(401);
+    const res = middleware(request());
+    expect(res.status).toBe(401);
+    // このヘッダーがないと、ブラウザは資格情報の入力欄を出さず、正しい利用者も入れない
+    expect(res.headers.get("WWW-Authenticate")).toMatch(/^Basic realm=/);
   });
 
-  it("BASIC_AUTH が未設定なら素通しする", () => {
-    process.env.BASIC_AUTH_USERNAME = "";
+  it("ユーザー名だけが違う資格情報は 401 にする", () => {
+    expect(middleware(request(basic("other:p@ss:word"))).status).toBe(401);
+  });
+
+  it("中身が正しくても、スキームが Basic でなければ 401 にする", () => {
+    const credentials = basic("admin:p@ss:word").replace("Basic", "Bearer");
+    expect(middleware(request(credentials)).status).toBe(401);
+  });
+
+  it("死活監視だけを資格情報なしで通し、似たパスや他の API は通さない", () => {
+    expect(middleware(request(undefined, "/api/healthcheck")).headers.get("x-middleware-next")).toBe("1");
+    for (const path of ["/api/healthcheck/x", "/api/admin/models", "/api/download"]) {
+      expect(middleware(request(undefined, path)).status).toBe(401);
+    }
+  });
+
+  it.each([
+    ["BASIC_AUTH_USERNAME", ""],
+    ["BASIC_AUTH_PASSWORD", ""],
+    ["BASIC_AUTH_USERNAME", undefined],
+    ["BASIC_AUTH_PASSWORD", undefined],
+  ])("%s が %p なら素通しする", (name, value) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
     expect(middleware(request()).headers.get("x-middleware-next")).toBe("1");
   });
 });

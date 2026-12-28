@@ -33,6 +33,8 @@ import type { PolisImport } from "./polisImport";
 import type { InputType } from "./types";
 import { DEFAULT_LLM_GROUPING, isValidLLMGrouping, toLLMGroupingOptions } from "./types/llmGrouping";
 import { toAttributeKey } from "./utils/attributeKey";
+import { showErrorToast } from "./utils/error-handler";
+import { ensureUniqueCommentIds } from "./utils/uniqueCommentIds";
 import { validateFormValues } from "./utils/validation";
 
 /**
@@ -56,19 +58,21 @@ export default function Page() {
   const aiSettings = useAISettings();
   const [llmGrouping, setLLMGrouping] = useState(DEFAULT_LLM_GROUPING);
   const isGroupingValid = aiSettings.analysisMode !== "llm_grouping" || isValidLLMGrouping(llmGrouping);
+  // LLM 直接グルーピングでは、API がグループ数の指定を使わない
+  const showClusterSettings = aiSettings.analysisMode !== "llm_grouping";
   const inputData = useInputData(clusterSettings.setRecommended);
   const { getInputType } = inputData;
   const { setRecommended } = clusterSettings;
-  // 取り込み中に別の入力（Polis など）へ切り替えていたら、クラスタ数をそちらの値のまま残す。
+  // 取り込み中に別の入力（Polis や別のプラグインなど）へ切り替えていたら、クラスタ数をそちらの値のまま残す。
   // プラグインのタブに戻った時に handleTabValueChange が取り込んだ件数から決め直す
   const handlePluginDataLoaded = useCallback(
-    (commentCount: number) => {
-      if (getInputType().startsWith("plugin:")) setRecommended(commentCount);
+    (pluginId: string, commentCount: number) => {
+      if (getInputType() === `plugin:${pluginId}`) setRecommended(commentCount);
     },
     [getInputType, setRecommended],
   );
-  const pluginData = usePluginData(handlePluginDataLoaded);
   const activePluginId = inputData.inputType.startsWith("plugin:") ? inputData.inputType.replace("plugin:", "") : null;
+  const pluginData = usePluginData(handlePluginDataLoaded, activePluginId);
   const activePluginState = activePluginId ? pluginData.getPluginState(activePluginId) : undefined;
 
   /**
@@ -169,6 +173,7 @@ export default function Page() {
     }
 
     let comments: CsvData[] = [];
+    let idsRenumbered = false;
     try {
       if (isPolisInput && polisData) {
         comments = polisData.comments.map((row) => {
@@ -203,6 +208,7 @@ export default function Page() {
 
           return comment;
         });
+        ({ comments, renumbered: idsRenumbered } = ensureUniqueCommentIds(comments, parsed, "csv"));
       } else if (inputData.inputType === "spreadsheet" && inputData.spreadsheetImported) {
         comments = inputData.spreadsheetData.map((row, index) => {
           const rowData = row as unknown as Record<string, unknown>;
@@ -226,6 +232,11 @@ export default function Page() {
 
           return comment;
         });
+        ({ comments, renumbered: idsRenumbered } = ensureUniqueCommentIds(
+          comments,
+          inputData.spreadsheetData,
+          "spreadsheet",
+        ));
       } else if (inputData.inputType.startsWith("plugin:")) {
         // プラグインからのインポートデータを使用
         const pluginId = inputData.inputType.replace("plugin:", "");
@@ -263,13 +274,10 @@ export default function Page() {
 
           return comment;
         });
+        ({ comments, renumbered: idsRenumbered } = ensureUniqueCommentIds(comments, pluginState.data, "plugin"));
       }
     } catch (e) {
-      toaster.create({
-        type: "error",
-        title: "データの読み込みに失敗しました",
-        description: e as string,
-      });
+      showErrorToast(toaster, e, "データの読み込みに失敗しました");
       setLoading(false);
       return;
     }
@@ -323,6 +331,7 @@ export default function Page() {
       inputLabel: isPolisInput ? "Polis" : undefined,
       commentColumn,
       attributeColumns: [...attributeColumns],
+      idsRenumbered,
       pricing: aiSettings.selectedPrices,
     });
     setLoading(false);
@@ -433,6 +442,7 @@ export default function Page() {
                   selectedAttributeColumns={inputData.selectedAttributeColumns}
                   setSelectedAttributeColumns={inputData.setSelectedAttributeColumns}
                   clusterSettings={clusterSettings}
+                  showClusterSettings={showClusterSettings}
                 />
 
                 {/* スプレッドシートタブ */}
@@ -450,6 +460,7 @@ export default function Page() {
                   selectedAttributeColumns={inputData.selectedAttributeColumns}
                   setSelectedAttributeColumns={inputData.setSelectedAttributeColumns}
                   clusterSettings={clusterSettings}
+                  showClusterSettings={showClusterSettings}
                   onImport={() => inputData.importSpreadsheet(basicInfo.input)}
                   onClearData={inputData.clearSpreadsheetData}
                 />
@@ -461,6 +472,7 @@ export default function Page() {
                   selectedAttributes={polisAttributes}
                   onAttributesChange={setPolisAttributes}
                   clusterSettings={clusterSettings}
+                  showClusterSettings={showClusterSettings}
                 />
 
                 {/* プラグインタブの内容 */}
@@ -483,7 +495,7 @@ export default function Page() {
                   </Presence>
                 ))}
 
-                {inputData.inputType.startsWith("plugin:") && activePluginState?.imported && (
+                {showClusterSettings && inputData.inputType.startsWith("plugin:") && activePluginState?.imported && (
                   <ClusterSettingsSection
                     clusterLv1={clusterSettings.clusterLv1}
                     clusterLv2={clusterSettings.clusterLv2}
@@ -561,16 +573,16 @@ export default function Page() {
           {/* 警告メッセージ */}
           <WarningSection />
 
-          <VStack mt="11" gap="6">
+          <VStack mt="11" gap="6" w="full">
             {/* 送信ボタン */}
-            <HStack gap="4">
-              <Button variant="outline" size={"2xl"} w={"140px"} asChild>
+            <HStack gap="4" flexDir={{ base: "column", sm: "row" }} w={{ base: "full", sm: "auto" }}>
+              <Button variant="outline" size="2xl" w={{ base: "full", sm: "140px" }} asChild>
                 <Link href="/">キャンセル</Link>
               </Button>
               <Button
-                className={"gradientBg shadow"}
-                size={"2xl"}
-                w={"300px"}
+                className="gradientBg shadow"
+                size="2xl"
+                w={{ base: "full", sm: "300px" }}
                 onClick={onSubmit}
                 loading={loading}
                 disabled={!isGroupingValid || promptLoaderBusy}

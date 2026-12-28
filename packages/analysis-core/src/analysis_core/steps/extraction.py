@@ -10,9 +10,15 @@ from pydantic import BaseModel, Field, ValidationError
 from tqdm import tqdm
 
 from analysis_core.core import update_progress
-from analysis_core.core.utils import read_input_csv
+from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids
+from analysis_core.services.azure_hint import CHAT_ENV_PREFIX, CONFIG_FAILURE_NAMES, azure_config_hint
 from analysis_core.services.error_summary import summarize_exception
-from analysis_core.services.llm import LLMSafetyBlockError, request_to_chat_ai, token_usage_of_rejected_response
+from analysis_core.services.llm import (
+    LLMRefusalError,
+    LLMSafetyBlockError,
+    request_to_chat_ai,
+    token_usage_of_rejected_response,
+)
 from analysis_core.services.parse_json_list import parse_extraction_response
 from analysis_core.services.timeouts import DEFAULT_REQUEST_TIMEOUT_SECONDS, resolve_timeout
 from analysis_core.steps._pool import iter_pool_completed
@@ -47,17 +53,18 @@ FAILURE_EXPLANATIONS = {
 class ExtractionBatchError(RuntimeError):
     """A batch contains failed responses and must not reach downstream analysis."""
 
-    def __init__(self, failures, comment_ids=None):
+    def __init__(self, failures, comment_ids=None, provider=None):
         self.failures = failures
         identifiers = {comment_ids[i] if comment_ids is not None else i: reason for i, reason in failures.items()}
         reasons = "、".join(
             f"{name}（{FAILURE_EXPLANATIONS[name]}）" if name in FAILURE_EXPLANATIONS else name
             for name in sorted(set(failures.values()))
         )
+        needs_azure_hint = provider == "azure" and not CONFIG_FAILURE_NAMES.isdisjoint(failures.values())
         super().__init__(
             f"意見抽出に失敗した回答が{len(failures)}件あります。分析を中断しました。理由: {reasons}。"
             f" ({'回答ID' if comment_ids is not None else 'batch index'} / error: {identifiers})"
-            " 詳しい理由は分析ログにあります。"
+            " 詳しい理由は分析ログにあります。" + (azure_config_hint(CHAT_ENV_PREFIX) if needs_azure_hint else "")
         )
 
 
@@ -90,6 +97,11 @@ def filter_empty_comments(comments: pl.DataFrame) -> pl.DataFrame:
     return _filter_empty_comments(comments)
 
 
+def extraction_diagnostics_path(output_base_dir: str, dataset: str) -> Path:
+    """抽出診断（原文を含む非公開ファイル）のパスを返す。公開する outputs の外に置く。"""
+    return Path(output_base_dir).resolve().parent / "diagnostics" / f"{Path(dataset).name}-extraction.jsonl"
+
+
 def extraction(config):
     """Extract arguments from comments using LLM, skipping empty/whitespace-only entries."""
     dataset = config["output_dir"]
@@ -114,6 +126,7 @@ def extraction(config):
     _validate_property_columns(property_columns, comments)
     # エラーが出なかった場合、すべての行を読み込む
     comments = read_input_csv(input_path, columns=["comment-id", "comment-body"] + config["extraction"]["properties"])
+    reject_duplicate_comment_ids(comments)
 
     # 空文字列・空白のみのコメントを除外する (#583)
     comments = _filter_empty_comments(comments)
@@ -135,9 +148,8 @@ def extraction(config):
     update_progress(config, total=len(comment_ids))
 
     # Keep original comments outside the published outputs tree.
-    diagnostics_dir = Path(output_base_dir).resolve().parent / "diagnostics"
-    diagnostics_dir.mkdir(parents=True, exist_ok=True)
-    diagnostics_path = diagnostics_dir / f"{Path(dataset).name}-extraction.jsonl"
+    diagnostics_path = extraction_diagnostics_path(output_base_dir, dataset)
+    diagnostics_path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(diagnostics_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.close(fd)
     logging.info("抽出診断（原文を含む非公開ファイル）: %s", diagnostics_path)
@@ -324,7 +336,7 @@ def extract_batch(
         if config is not None:
             config["extraction_blocked_comment_ids"] = blocked_ids
     if failures:
-        raise ExtractionBatchError(failures, comment_ids)
+        raise ExtractionBatchError(failures, comment_ids, provider)
     return results
 
 
@@ -346,7 +358,8 @@ def extract_arguments(
     拒否・コンテンツフィルタは経路によって返り方が違う。OpenAI・Azure・OpenRouter の構造化出力
     （parse）経路では内容なし（None）か SDK の例外で返り、OpenRouter の JSON fallback 経路と
     ローカル LLM 経路では本文（「I'm sorry...」など）や空文字列で返る。後者は JSON の括弧を
-    含まない本文として見分ける（_looks_like_json_attempt）。送り直した分のトークンも課金されて
+    含まない本文として見分ける（_looks_like_json_attempt）。{"error": "..."} のような JSON の形の
+    拒否は LLMRefusalError になる（raise_if_json_refusal）。送り直した分のトークンも課金されて
     いるので合計に含める。
     """
     messages = [
@@ -383,6 +396,10 @@ def extract_arguments(
         total_tokens += token_total
         try:
             items = parse_extraction_response(response)
+        except LLMRefusalError as error:
+            # JSON の形をした拒否（{"error": "..."} など）。送り直しても変わらない
+            _attach_usage(error, total_input, total_output, total_tokens)
+            raise
         except ValueError as error:
             # 内容が無い応答や、JSON を書こうとしていない本文（拒否・コンテンツフィルタの空応答）は
             # 送り直しても変わらないので、再試行しない

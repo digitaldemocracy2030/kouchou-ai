@@ -113,7 +113,7 @@ def _full_result() -> dict:
             "c1": {"comment": "元コメント", "email": "x@example.com"},  # email は公開しない
             "c2": "not a dict",
         },
-        # age は hidden_properties に指定した属性なので、公開用の属性表には出さない
+        # age は hide_original_comments_where に指定した属性なので、公開用の属性表には出さない
         "propertyMap": {"age": {"A1_0": "20代"}, "region": {"A1_0": "東京"}},
         "translations": {
             "en": {"overview": "Overview", "clusters": {"1_0": {"label": "L"}}, "meta": {"model": "gpt"}},
@@ -170,7 +170,7 @@ def _full_result() -> dict:
             "hierarchical_overview": {"source_code": "o", "prompt": "p", "model": "m"},
             "hierarchical_aggregation": {
                 "source_code": "a",
-                "hidden_properties": {"age": ["10代"]},  # 何を隠したかは公開しない
+                "hide_original_comments_where": {"age": ["10代"]},  # 何を隠したかは公開しない
                 "sampling_num": 5000,
             },
             "hierarchical_visualization": {"source_code": "v", "replacements": {"a": ["b"]}},
@@ -435,7 +435,7 @@ def _aggregation_config(inputs: Path, outputs: Path, **overrides) -> dict:
         "provider": "openai",
         "is_pubcom": False,
         "extraction": {"limit": 10, "categories": {}, "prompt": "P"},
-        "hierarchical_aggregation": {"hidden_properties": {}},
+        "hierarchical_aggregation": {"hide_original_comments_where": {}},
         "user_api_key": SECRET,
         "_output_base_dir": str(outputs.parent),
         "_input_base_dir": str(inputs),
@@ -485,7 +485,7 @@ def test_aggregation_writes_public_result_next_to_result(tmp_path, enable_origin
 
 
 def test_aggregation_public_result_drops_hidden_property_columns(tmp_path):
-    """hidden_properties に指定した属性は、結果ファイルの属性表には残るが公開用には出ない。"""
+    """hide_original_comments_where に指定した属性は、結果ファイルの属性表にも公開用にも出ない。"""
     inputs, outputs = _write_aggregation_fixture(tmp_path)
     (inputs / "r1.csv").write_text("comment-id,comment-body,source,region\nc1,hello,internal,東京\n", encoding="utf-8")
     (outputs / "args.csv").write_text(
@@ -496,18 +496,15 @@ def test_aggregation_public_result_drops_hidden_property_columns(tmp_path):
         outputs,
         enable_original_comments=True,
         extraction={"limit": 10, "categories": {"region": {}}, "prompt": "P"},
-        hierarchical_aggregation={"hidden_properties": {"source": ["internal"]}},
+        hierarchical_aggregation={"hide_original_comments_where": {"source": ["internal"]}},
     )
 
     assert hierarchical_aggregation(config) is True
 
     result = json.loads((outputs / "hierarchical_result.json").read_text(encoding="utf-8"))
     public = json.loads((outputs / PUBLIC_RESULT_FILENAME).read_text(encoding="utf-8"))
-    # 前提: 集計の結果ファイルは隠すと指定した属性の値を属性表に持っている（既存の挙動）
-    assert result["propertyMap"]["source"] == {"Ac1_0": "internal"}
-    # 公開用は列ごと外し、他の属性は残す。元コメント本文は集計の段階で除かれている
-    assert "source" not in public["propertyMap"]
-    assert public["propertyMap"]["region"] == {"Ac1_0": "東京"}
+    # 指定した属性は列ごと外し、他の属性は残す。元コメント本文は集計の段階で除かれている
+    assert result["propertyMap"] == public["propertyMap"] == {"region": {"Ac1_0": "東京"}}
     assert public["comments"] == {}
     assert "internal" not in json.dumps(public, ensure_ascii=False)
 

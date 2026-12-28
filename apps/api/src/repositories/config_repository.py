@@ -3,7 +3,7 @@ import json
 from src.config import settings
 from src.core.exceptions import ConfigFileNotFound, ConfigJSONParseError
 from src.schemas.report_config import ReportConfig, ReportConfigUpdate
-from src.services.analysis_config import prune_config_for_mode
+from src.services.analysis_config import carry_over_embedded_fields, prune_config_for_mode
 from src.utils.logger import setup_logger
 
 slogger = setup_logger()
@@ -44,6 +44,12 @@ class ConfigRepository:
             slogger.error(f"Error reading JSON file: {e}")
             raise ConfigJSONParseError(f"Error reading JSON file: {e}") from e
 
+    def _restore_embedded_settings(self, config: dict) -> None:
+        """ReportConfig に無いため model_dump() で落ちた設定を、結果ファイルの埋め込み config から戻す（in-place）"""
+        with open(settings.REPORT_DIR / self.slug / "hierarchical_result.json", encoding="utf-8") as jsonfile:
+            embedded_config = json.load(jsonfile)["config"]
+        carry_over_embedded_fields(embedded_config, config)
+
     def update_json(self, updated_config: ReportConfigUpdate) -> bool:
         """中間ファイル（CSVファイル）を更新する"""
         try:
@@ -55,6 +61,7 @@ class ConfigRepository:
             else:
                 # 旧レポート（config が hierarchical_result.json に埋め込まれているもの）
                 current_config = self.read_from_json().model_dump()
+                self._restore_embedded_settings(current_config)
 
             for key, value in updated_config.model_dump().items():
                 if value is not None:

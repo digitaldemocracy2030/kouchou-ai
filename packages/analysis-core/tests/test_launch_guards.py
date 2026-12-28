@@ -53,6 +53,9 @@ class TestAdminConfigIsAccepted:
     def test_admin_config_passes_validation(self, analysis_mode, specs_path):
         validate_config(_admin_config(analysis_mode), load_specs(specs_path))
 
+    def test_reuse_from_can_be_written_in_config(self):
+        validate_config({**_admin_config(), "reuse_from": "other"}, load_specs(HIERARCHICAL_SPECS))
+
     def test_misspelled_step_option_is_rejected(self):
         config = _admin_config()
         config["extraction"]["limt"] = 10

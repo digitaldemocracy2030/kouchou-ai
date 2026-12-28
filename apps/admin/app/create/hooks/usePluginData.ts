@@ -6,10 +6,18 @@ import type { PluginState, SpreadsheetComment } from "../types";
 import { getBestCommentColumn } from "../utils/columnScorer";
 import { showErrorToast } from "../utils/error-handler";
 
+/** 1 つのプラグインの、列の候補と選択 */
+type PluginColumns = { columns: string[]; commentColumn: string; attributeColumns: string[] };
+const NO_COLUMNS: PluginColumns = { columns: [], commentColumn: "", attributeColumns: [] };
+
 /**
  * プラグインデータを管理するカスタムフック
+ * @param activePluginId 開いているタブのプラグイン。列の候補と選択は、このプラグインのものを返す
  */
-export function usePluginData(onDataLoaded: (commentCount: number) => void) {
+export function usePluginData(
+  onDataLoaded: (pluginId: string, commentCount: number) => void,
+  activePluginId: string | null,
+) {
   // 利用可能なプラグイン一覧
   const [plugins, setPlugins] = useState<PluginManifest[]>([]);
   const [pluginsLoading, setPluginsLoading] = useState<boolean>(true);
@@ -17,10 +25,18 @@ export function usePluginData(onDataLoaded: (commentCount: number) => void) {
   // プラグインごとの状態（pluginId -> PluginState）
   const [pluginStates, setPluginStates] = useState<Record<string, PluginState>>({});
 
-  // カラム関連の状態（プラグインデータ用）
-  const [pluginCsvColumns, setPluginCsvColumns] = useState<string[]>([]);
-  const [pluginSelectedCommentColumn, setPluginSelectedCommentColumn] = useState<string>("");
-  const [pluginSelectedAttributeColumns, setPluginSelectedAttributeColumns] = useState<string[]>([]);
+  // カラム関連の状態（pluginId -> 列の候補と選択）
+  const [pluginColumns, setPluginColumns] = useState<Record<string, PluginColumns>>({});
+  const activeColumns = (activePluginId && pluginColumns[activePluginId]) || NO_COLUMNS;
+  const updateColumns = useCallback((pluginId: string, changes: Partial<PluginColumns>) => {
+    setPluginColumns((prev) => ({ ...prev, [pluginId]: { ...(prev[pluginId] ?? NO_COLUMNS), ...changes } }));
+  }, []);
+  const setPluginSelectedCommentColumn = (commentColumn: string) => {
+    if (activePluginId) updateColumns(activePluginId, { commentColumn });
+  };
+  const setPluginSelectedAttributeColumns = (attributeColumns: string[]) => {
+    if (activePluginId) updateColumns(activePluginId, { attributeColumns });
+  };
 
   /**
    * 利用可能なプラグイン一覧を取得
@@ -58,20 +74,19 @@ export function usePluginData(onDataLoaded: (commentCount: number) => void) {
    * 最適なカラムを選択する関数
    */
   const selectBestColumn = useCallback(
-    (data: Record<string, unknown>[]) => {
+    (pluginId: string, data: Record<string, unknown>[]) => {
       if (data.length === 0) return;
-      const columns = Object.keys(data[0]);
-      setPluginCsvColumns(columns);
+      updateColumns(pluginId, { columns: Object.keys(data[0]) });
 
       // スコアに基づいて最適なカラムを選択
       const bestColumn = getBestCommentColumn(data);
       if (bestColumn) {
-        setPluginSelectedCommentColumn(bestColumn);
+        updateColumns(pluginId, { commentColumn: bestColumn });
       }
 
-      onDataLoaded(data.length);
+      onDataLoaded(pluginId, data.length);
     },
-    [onDataLoaded],
+    [onDataLoaded, updateColumns],
   );
 
   /**
@@ -169,7 +184,7 @@ export function usePluginData(onDataLoaded: (commentCount: number) => void) {
         }));
 
         if (comments.length > 0) {
-          selectBestColumn(comments as unknown as Record<string, unknown>[]);
+          selectBestColumn(pluginId, comments as unknown as Record<string, unknown>[]);
         }
 
         toaster.create({
@@ -246,7 +261,7 @@ export function usePluginData(onDataLoaded: (commentCount: number) => void) {
 
         // カラム情報も更新
         if (comments.length > 0) {
-          selectBestColumn(comments as unknown as Record<string, unknown>[]);
+          selectBestColumn(pluginId, comments as unknown as Record<string, unknown>[]);
         }
 
         toaster.create({
@@ -255,7 +270,7 @@ export function usePluginData(onDataLoaded: (commentCount: number) => void) {
           description: `${result.commentCount} 件のコメントをインポートしました`,
         });
 
-        onDataLoaded(result.commentCount);
+        onDataLoaded(pluginId, result.commentCount);
       } catch (error) {
         showErrorToast(toaster, error, "インポートエラー");
       } finally {
@@ -282,9 +297,7 @@ export function usePluginData(onDataLoaded: (commentCount: number) => void) {
         commentCount: 0,
       },
     }));
-    setPluginCsvColumns([]);
-    setPluginSelectedCommentColumn("");
-    setPluginSelectedAttributeColumns([]);
+    setPluginColumns((prev) => ({ ...prev, [pluginId]: NO_COLUMNS }));
   }, []);
 
   /**
@@ -307,9 +320,9 @@ export function usePluginData(onDataLoaded: (commentCount: number) => void) {
     availablePlugins,
     pluginsLoading,
     pluginStates,
-    pluginCsvColumns,
-    pluginSelectedCommentColumn,
-    pluginSelectedAttributeColumns,
+    pluginCsvColumns: activeColumns.columns,
+    pluginSelectedCommentColumn: activeColumns.commentColumn,
+    pluginSelectedAttributeColumns: activeColumns.attributeColumns,
     setPluginSelectedCommentColumn,
     setPluginSelectedAttributeColumns,
     getPluginState,

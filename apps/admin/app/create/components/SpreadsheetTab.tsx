@@ -20,6 +20,7 @@ export function SpreadsheetTab({
   selectedAttributeColumns,
   setSelectedAttributeColumns,
   clusterSettings,
+  showClusterSettings = true,
   onImport,
   onClearData,
 }: {
@@ -36,6 +37,8 @@ export function SpreadsheetTab({
   selectedAttributeColumns: string[];
   setSelectedAttributeColumns: (columns: string[]) => void;
   clusterSettings: ReturnType<typeof useClusterSettings>;
+  /** 意見グループ数の欄を出すか（指定が効かない分析方式では出さない） */
+  showClusterSettings?: boolean;
   onImport: () => Promise<void>;
   onClearData: () => Promise<void>;
 }) {
@@ -85,14 +88,16 @@ export function SpreadsheetTab({
             onAttributeChange={setSelectedAttributeColumns}
           />
 
-          <ClusterSettingsSection
-            clusterLv1={clusterSettings.clusterLv1}
-            clusterLv2={clusterSettings.clusterLv2}
-            recommendedClusters={clusterSettings.recommendedClusters}
-            autoAdjusted={clusterSettings.autoAdjusted}
-            onLv1Change={clusterSettings.handleLv1Change}
-            onLv2Change={clusterSettings.handleLv2Change}
-          />
+          {showClusterSettings && (
+            <ClusterSettingsSection
+              clusterLv1={clusterSettings.clusterLv1}
+              clusterLv2={clusterSettings.clusterLv2}
+              recommendedClusters={clusterSettings.recommendedClusters}
+              autoAdjusted={clusterSettings.autoAdjusted}
+              onLv1Change={clusterSettings.handleLv1Change}
+              onLv2Change={clusterSettings.handleLv2Change}
+            />
+          )}
         </Field.Root>
 
         {spreadsheetImported && (

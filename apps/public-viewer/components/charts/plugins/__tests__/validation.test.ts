@@ -9,6 +9,7 @@ import type { ChartMode, ChartPlugin, ChartPluginManifest } from "../types";
 import {
   assertValidation,
   formatValidationResult,
+  logValidationWarnings,
   validateChartMode,
   validatePlugin,
   validatePluginManifest,
@@ -444,5 +445,133 @@ describe("assertValidation", () => {
     };
 
     expect(() => assertValidation(result, "Test")).toThrow("Test validation failed");
+  });
+});
+
+describe("壊れたプラグイン・設定・結果の検出", () => {
+  const mode: ChartMode = { id: "m", label: "M", icon: () => null };
+  const manifest: ChartPluginManifest = {
+    id: "p",
+    name: "P",
+    description: "",
+    version: "1.0.0",
+    icon: () => null,
+    modes: [mode],
+  };
+  const codes = (list: { code: string }[]) => list.map((item) => item.code);
+
+  it.each([
+    [{ id: 1 }, "MANIFEST_MISSING_ID"],
+    [{ name: 1 }, "MANIFEST_MISSING_NAME"],
+    [{ version: "" }, "MANIFEST_MISSING_VERSION"],
+    [{ version: 1 }, "MANIFEST_MISSING_VERSION"],
+    [{ modes: undefined }, "MANIFEST_MODES_NOT_ARRAY"],
+  ])("必須項目の欠けたプラグイン定義 %j を誤りにする", (broken, code) => {
+    const result = validatePluginManifest({ ...manifest, ...broken } as never);
+    expect(result.valid).toBe(false);
+    expect(codes(result.errors)).toEqual([code]);
+  });
+
+  it.each([
+    [{ id: 1 }, "MODE_MISSING_ID"],
+    [{ label: "" }, "MODE_MISSING_LABEL"],
+    [{ label: 1 }, "MODE_MISSING_LABEL"],
+    [{ icon: undefined }, "MODE_MISSING_ICON"],
+  ])("壊れた表示 %j は、それを含むプラグイン全体の誤りにする", (broken, code) => {
+    const result = validatePluginManifest({ ...manifest, modes: [mode, { ...mode, id: "n", ...broken }] } as never);
+    expect(result.valid).toBe(false);
+    expect(codes(result.errors)).toEqual([code]);
+  });
+
+  it("表示の注意も、プラグイン全体の注意として伝える", () => {
+    const result = validatePluginManifest({ ...manifest, modes: [{ ...mode, canBeDisabled: true }] });
+    expect(result.valid).toBe(true);
+    expect(codes(result.warnings)).toEqual(["MODE_CANBEDISABLED_WITHOUT_ISDISABLED"]);
+  });
+
+  it("選べなくする条件がそろった表示には注意を出さない", () => {
+    const result = validateChartMode({ ...mode, canBeDisabled: true, isDisabled: () => false }, "p");
+    expect(result).toEqual({ valid: true, errors: [], warnings: [] });
+  });
+
+  it.each([
+    ["10.20.30", []],
+    ["v1.0.0", ["MANIFEST_INVALID_VERSION_FORMAT"]],
+    ["1.0", ["MANIFEST_INVALID_VERSION_FORMAT"]],
+  ])("版 %s の形式", (version, expected) => {
+    expect(codes(validatePluginManifest({ ...manifest, version }).warnings)).toEqual(expected);
+  });
+
+  it.each([
+    [{ canHandle: undefined }, "PLUGIN_CANHANDLE_NOT_FUNCTION"],
+    [{ render: undefined }, "PLUGIN_RENDER_NOT_FUNCTION"],
+  ])("関数の欠けたプラグイン %j を誤りにする", (broken, code) => {
+    const result = validatePlugin({ manifest, canHandle: () => true, render: () => null, ...broken } as never);
+    expect(result.valid).toBe(false);
+    expect(codes(result.errors)).toEqual([code]);
+  });
+
+  it.each([
+    [{ enabledCharts: "treemap" }, "CONFIG_ENABLED_CHARTS_NOT_ARRAY"],
+    [{ enabledCharts: undefined, defaultChart: "gone" }, "CONFIG_UNKNOWN_DEFAULT_CHART"],
+    [{ enabledCharts: ["treemap"], chartOrder: "treemap" }, "CONFIG_CHART_ORDER_NOT_ARRAY"],
+  ])("表示設定 %j を誤りにする", (config, code) => {
+    const result = validateVisualizationConfig({ version: "1", ...config } as never, createMockRegistry());
+    expect(result.valid).toBe(false);
+    expect(codes(result.errors)).toEqual([code]);
+  });
+
+  it("並び順の未知の表示と、並び順に無い有効な表示を、どれのことか示して注意する", () => {
+    const registry = createMockRegistry();
+    const check = (chartOrder: string[]) =>
+      validateVisualizationConfig(
+        { version: "1", enabledCharts: ["scatterAll", "treemap"], chartOrder } as ReportDisplayConfig,
+        registry,
+      );
+    expect(check(["treemap", "scatterAll"])).toEqual({ valid: true, errors: [], warnings: [] });
+    const result = check(["gone", "scatterAll"]);
+    expect(result.valid).toBe(true);
+    expect(result.warnings.map(({ code, context }) => ({ code, context }))).toEqual([
+      { code: "CONFIG_UNKNOWN_CHART_IN_ORDER", context: expect.objectContaining({ chartId: "gone" }) },
+      { code: "CONFIG_ENABLED_NOT_IN_ORDER", context: { missingFromOrder: ["treemap"] } },
+    ]);
+  });
+
+  it.each([
+    [{ clusters: undefined }, "RESULT_CLUSTERS_NOT_ARRAY"],
+    [{ clusters: [{ id: "c" }] }, "CLUSTER_MISSING_LEVEL"],
+    [{ arguments: undefined }, "RESULT_ARGUMENTS_NOT_ARRAY"],
+  ])("壊れた結果 %j を誤りにする", (broken, code) => {
+    const result = validateResultData({ clusters: [{ id: "c", level: 1 }], arguments: [], ...broken } as never);
+    expect(result.valid).toBe(false);
+    expect(codes(result.errors)).toEqual([code]);
+  });
+
+  it("誤りの内容を、例外と、注意だけのときの整形にも残す", () => {
+    const error = { code: "ERR1", message: "壊れています", severity: "error" as const };
+    const warning = { code: "WARN1", message: "気になります", severity: "warning" as const };
+    expect(() => assertValidation({ valid: false, errors: [error], warnings: [] }, "Test")).toThrow(
+      "[ERR1] 壊れています",
+    );
+    const onlyWarning = formatValidationResult({ valid: true, errors: [], warnings: [warning] });
+    expect(onlyWarning).toContain("[WARN1] 気になります");
+    expect(onlyWarning).not.toContain("error(s)");
+    expect(formatValidationResult({ valid: false, errors: [error], warnings: [] })).not.toContain("warning(s)");
+  });
+
+  it("注意があるときだけ、対象と内容をコンソールに出す", () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      logValidationWarnings({ valid: true, errors: [], warnings: [] }, "対象");
+      expect(warn).not.toHaveBeenCalled();
+      logValidationWarnings(
+        { valid: true, errors: [], warnings: [{ code: "WARN1", message: "気になります", severity: "warning" }] },
+        "対象",
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatch(/対象[\s\S]*\[WARN1\] 気になります/);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

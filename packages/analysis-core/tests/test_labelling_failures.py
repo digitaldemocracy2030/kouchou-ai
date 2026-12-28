@@ -237,6 +237,31 @@ def test_api_errors_are_not_retried_here(monkeypatch, stage):
     assert calls["count"] == (4 if stage == "initial" else 2)
 
 
+@pytest.mark.parametrize("stage", ["initial", "merge"])
+@pytest.mark.parametrize("key", ["error", "refusal"])
+def test_json_refusals_are_not_retried_and_recorded_as_refusal(monkeypatch, caplog, stage, key):
+    """JSON の形で返る拒否は形式不正ではないので送り直さず、失敗の種類を拒否として残す（#1181）。"""
+    calls = {"count": 0}
+
+    def request(**kwargs):
+        calls["count"] += 1
+        return json.dumps({key: "private refusal"}), 2, 1, 3
+
+    monkeypatch.setattr(initial if stage == "initial" else merge, "request_to_chat_ai", request)
+    config = {
+        "provider": "openai",
+        "hierarchical_merge_labelling": {"sampling_num": 1, "prompt": "p", "model": "m", "workers": 1},
+    }
+    with pytest.raises(LabellingBatchError) as error:
+        run_batch(stage, config)
+    clusters_count = 4 if stage == "initial" else 2
+    assert calls["count"] == clusters_count
+    assert set(error.value.failures.values()) == {"LLMRefusalError"}
+    assert config["total_token_usage"] == clusters_count * 3
+    assert "private" not in str(error.value)
+    assert "private" not in caplog.text
+
+
 @pytest.mark.parametrize("module", [initial, merge])
 def test_label_schema_has_no_top_level_description(module):
     """スキーマの description（クラスの docstring）があると gpt-4o が制御文字を繰り返すことがあるので付けない。"""

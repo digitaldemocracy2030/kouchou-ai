@@ -10,6 +10,7 @@ export function ClusterSettingsSection({
   autoAdjusted,
   onLv1Change,
   onLv2Change,
+  initialValueDescription = "初期値はコメント数に基づいた推奨意見グループ数です。",
 }: {
   clusterLv1: number;
   clusterLv2: number;
@@ -17,6 +18,7 @@ export function ClusterSettingsSection({
   autoAdjusted: boolean;
   onLv1Change: (value: number) => void;
   onLv2Change: (value: number) => void;
+  initialValueDescription?: string;
 }) {
   const [lv1Input, setLv1Input] = useState(clusterLv1.toString());
   const [lv2Input, setLv2Input] = useState(clusterLv2.toString());
@@ -46,12 +48,13 @@ export function ClusterSettingsSection({
             setLv1Input(e.target.value);
           }}
           onBlur={(e) => {
-            const v = Number(e.target.value);
-            if (!Number.isNaN(v)) {
+            const v = Math.round(Number(e.target.value));
+            // グループ数は整数なので丸める。変えていないときは調整もしない（読み込んだ値をそのまま保つ）
+            if (!Number.isNaN(v) && v !== clusterLv1) {
               onLv1Change(v);
-            } else {
-              setLv1Input(clusterLv1.toString());
             }
+            // 範囲に収めた結果が元の数と同じだと clusterLv1 が変わらないので、ここで入力を捨てて送る数の表示に戻す
+            setLv1Input(clusterLv1.toString());
           }}
         />
         <Button onClick={() => onLv1Change(clusterLv1 + 1)} variant="outline">
@@ -70,21 +73,18 @@ export function ClusterSettingsSection({
             setLv2Input(e.target.value);
           }}
           onBlur={(e) => {
-            const v = Number(e.target.value);
-            if (!Number.isNaN(v)) {
+            const v = Math.round(Number(e.target.value));
+            if (!Number.isNaN(v) && v !== clusterLv2) {
               onLv2Change(v);
-            } else {
-              setLv2Input(clusterLv2.toString());
             }
+            setLv2Input(clusterLv2.toString());
           }}
         />
         <Button onClick={() => onLv2Change(clusterLv2 + 1)} variant="outline">
           +
         </Button>
       </HStack>
-      <Field.HelperText>
-        階層ごとの意見グループ生成数です。初期値はコメント数に基づいた推奨意見グループ数です。
-      </Field.HelperText>
+      <Field.HelperText>階層ごとの意見グループ生成数です。{initialValueDescription}</Field.HelperText>
       {autoAdjusted && (
         <Text color="orange.500" fontSize="sm" mt={2}>
           第2階層の意見グループ数が自動調整されました。第2階層の意見グループ数は第1階層の意見グループ数の2倍以上に設定してください。

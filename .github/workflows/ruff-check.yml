@@ -6,11 +6,13 @@ on:
     paths:
       - "apps/api/**/*.py"
       - "apps/api/pyproject.toml"
+      - ".github/workflows/ruff-check.yml"
   pull_request:
     branches: [main]
     paths:
       - "apps/api/**/*.py"
       - "apps/api/pyproject.toml"
+      - ".github/workflows/ruff-check.yml"
 
 jobs:
   ruff:

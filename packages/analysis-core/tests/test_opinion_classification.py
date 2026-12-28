@@ -303,6 +303,34 @@ class TestStep:
         assert error.value.failures == {"A0_0": "RuntimeError"}
         assert "private" not in str(error.value)
 
+    @pytest.mark.parametrize(
+        ("response", "kind"),
+        [
+            ({"error": "private refusal"}, "LLMRefusalError"),
+            ({"refusal": "private refusal"}, "LLMRefusalError"),
+            ({}, "invalid_response"),
+            ({"refusal": None}, "invalid_response"),
+        ],
+    )
+    def test_json_refusal_is_reported_as_refusal(self, tmp_path, monkeypatch, caplog, response, kind):
+        """JSON の形で返る拒否は、形式不正（invalid_response）と区別して記録する（#1181）。"""
+        _write_args(tmp_path, ["x"])
+        monkeypatch.setattr(classification, "request_to_chat_ai", lambda **kwargs: (json.dumps(response), 1, 1, 2))
+        monkeypatch.setattr(classification, "update_progress", lambda *args, **kwargs: None)
+        with pytest.raises(classification.ClassificationBatchError) as error:
+            classification.opinion_classification(_config(tmp_path))
+        assert error.value.failures == {"A0_0": kind}
+        assert "private" not in str(error.value)
+        assert "private" not in caplog.text
+
+    def test_label_named_error_is_not_a_refusal(self, tmp_path, monkeypatch):
+        out = _write_args(tmp_path, ["x"])
+        monkeypatch.setattr(classification, "request_to_chat_ai", lambda **kwargs: ('{"error": true}', 1, 1, 2))
+        monkeypatch.setattr(classification, "update_progress", lambda *args, **kwargs: None)
+        classification.opinion_classification(_config(tmp_path, labels=["error"]))
+        frame = pl.read_csv(out / "opinion_classifications.csv", infer_schema_length=0)
+        assert frame["error"].to_list() == ["yes"]
+
 
 class TestAggregationMerge:
     def _arguments(self):

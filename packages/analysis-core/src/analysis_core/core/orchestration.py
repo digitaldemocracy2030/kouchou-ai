@@ -13,8 +13,15 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from analysis_core.config import DEFAULT_CHAT_MODEL, validate_clustering_seed
-from analysis_core.core.utils import read_input_csv, write_json_atomic
+from analysis_core.config import (
+    DEFAULT_CHAT_MODEL,
+    HIDE_COMMENTS_OPTION,
+    OLD_HIDE_COMMENTS_OPTION,
+    rename_old_aggregation_options,
+    same_hide_comments_condition,
+    validate_clustering_seed,
+)
+from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids, write_json_atomic
 from analysis_core.env_file import load_env_file
 from analysis_core.services.error_summary import redact_secrets
 from analysis_core.services.timeouts import openai_flex_timeout_from_env
@@ -479,7 +486,10 @@ def validate_config(config: dict[str, Any], specs: list[dict[str, Any]] | None =
         valid_options = list(step_spec.get("options", {}).keys())
         if step_spec.get("use_llm"):
             valid_options = valid_options + ["prompt", "model", "prompt_file"]
-        for key in config.get(step_spec["step"], {}):
+        section = config.get(step_spec["step"], {})
+        if step_spec["step"] == "hierarchical_aggregation":
+            section = rename_old_aggregation_options(section)
+        for key in section:
             if key not in valid_options:
                 raise Exception(f"Unknown option '{key}' for step '{step_spec['step']}' in config")
 
@@ -528,11 +538,28 @@ def plan_requires_input(plan: list[dict[str, Any]] | None) -> bool:
     return any(step.get("run", True) and step.get("step") in input_required_steps for step in plan)
 
 
+def _reject_removed_categories(config: dict[str, Any], plan: list[dict[str, Any]] | None) -> None:
+    """削除済みの LLM 分類（extraction.categories）の指定を、LLM を呼ぶ前に止める。
+
+    抽出が動くと、分類の列の無い args.csv ができ、最後の集計で失敗する。抽出が動かない再集計は、
+    分類済みの古いレポートの args.csv に列が残っているので、そのまま通す。
+    """
+    if not config.get("extraction", {}).get("categories"):
+        return
+    if not plan or any(step.get("step") == "extraction" and step.get("run", True) for step in plan):
+        raise RuntimeError(
+            "extraction.categories は使えません（分類の機能は削除されました）。設定から取り除き、"
+            "意見ごとのラベルが必要なら opinion_classification を使ってください。"
+        )
+
+
 def validate_input_file(config: dict[str, Any], input_base_dir: Path, plan: list[dict[str, Any]] | None = None) -> Path:
     """Validate the CSV input path and required columns for the current plan."""
     input_path = input_base_dir / f"{config['input']}.csv"
     if not plan_requires_input(plan):
         return input_path
+
+    _reject_removed_categories(config, plan)
 
     if not input_path.exists():
         raise RuntimeError(f"Input CSV not found: {input_path}")
@@ -557,6 +584,20 @@ def validate_input_file(config: dict[str, Any], input_base_dir: Path, plan: list
             f"Input CSV is missing extraction.properties columns {missing_properties}. "
             f"Available columns: {comments.columns}"
         )
+
+    # 列名の誤りを、LLM を呼び終えた後の集計で初めて知らせることのないよう、ここで止める
+    aggregation = rename_old_aggregation_options(config.get("hierarchical_aggregation", {}))
+    hidden_columns = aggregation.get(HIDE_COMMENTS_OPTION) or {}
+    missing_hidden = [column for column in hidden_columns if column not in comments.columns]
+    if missing_hidden:
+        raise RuntimeError(
+            f"Input CSV is missing hierarchical_aggregation.{HIDE_COMMENTS_OPTION} columns {missing_hidden}. "
+            f"Available columns: {comments.columns}"
+        )
+
+    # 既に重複を含むレポートでも、抽出が動かない再集計（ラベルの編集など）は止めない
+    if plan_runs_step(plan, "extraction"):
+        reject_duplicate_comment_ids(read_input_csv(input_path, columns=["comment-id"]))
 
     return input_path
 
@@ -612,6 +653,9 @@ def decide_what_to_run(
         if not match:
             return []
         prev = match["params"]
+        if step["step"] == "hierarchical_aggregation":
+            # 改名しただけで、変わっていない設定の集計をやり直さない
+            prev = rename_old_aggregation_options(prev)
         next_params = config.get(step["step"], {})
         defaults = step.get("options", {})
 
@@ -619,7 +663,13 @@ def decide_what_to_run(
             # A key missing from an older record was at its default value back then.
             return key not in prev and key in defaults and next_params.get(key, None) == defaults[key]
 
-        diff = [key for key in keys if prev.get(key, None) != next_params.get(key, None) and not unchanged_default(key)]
+        def changed(key: str) -> bool:
+            before, after = prev.get(key), next_params.get(key)
+            if key == HIDE_COMMENTS_OPTION:
+                return not same_hide_comments_condition(before, after)
+            return before != after
+
+        diff = [key for key in keys if changed(key) and not unchanged_default(key)]
         for key in diff:
             print(
                 f"(!) {step['step']} step parameter '{key}' changed from '{prev.get(key)}' to '{next_params.get(key)}'"
@@ -960,6 +1010,10 @@ def initialization(
 
     # Validate config
     validate_config(config, specs)
+    if "hierarchical_aggregation" in config:
+        if config["hierarchical_aggregation"].get(OLD_HIDE_COMMENTS_OPTION):
+            print(f"Note: '{OLD_HIDE_COMMENTS_OPTION}' was renamed to '{HIDE_COMMENTS_OPTION}'. The old name still works.")
+        config["hierarchical_aggregation"] = rename_old_aggregation_options(config["hierarchical_aggregation"])
     step_names = [step_spec["step"] for step_spec in specs]
     if only and only not in step_names:
         raise ValueError(f"Unknown step for --only: '{only}'. Valid steps: {', '.join(step_names)}")

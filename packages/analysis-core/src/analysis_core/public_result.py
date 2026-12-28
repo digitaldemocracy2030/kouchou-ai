@@ -18,6 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from analysis_core.config import HIDE_COMMENTS_OPTION, OLD_HIDE_COMMENTS_OPTION
 from analysis_core.core import utils as _utils
 from analysis_core.opinion_sources import comment_source_fields, read_comment_ids
 from analysis_core.source_url import safe_source_url
@@ -38,7 +39,7 @@ OPPOSITION_AXIS_TEXT_KEYS = ("id", "cluster_id", "name", "left_pole", "right_pol
 # config のうち、公開ビューアが表示に使う項目だけ。
 # 入れないもの: name / input / output_dir（内部の識別子）、status / previous / completed_jobs /
 # lock_until / current_job*（実行状態。hierarchical_status.json の領分）、user_api_key などの秘密、
-# ``_`` 始まりのランタイムキー、hidden_properties の中身（何を隠したかは公開しない）、
+# ``_`` 始まりのランタイムキー、hide_original_comments_where の中身（何を隠したかは公開しない）、
 # replacements（表示に使っていない）、timeout や local_llm_address などの実行環境。
 CONFIG_SCALAR_KEYS = (
     "question",
@@ -125,20 +126,22 @@ def _public_translations(translations: Any) -> dict[str, Any]:
 
 
 def _hidden_property_names(config: Any) -> set[str]:
-    """``hierarchical_aggregation.hidden_properties`` で隠すと指定した属性名。"""
+    """``hierarchical_aggregation.hide_original_comments_where``（旧名 ``hidden_properties``）に指定した属性名。"""
     if not isinstance(config, dict):
         return set()
     aggregation = config.get("hierarchical_aggregation")
-    hidden = aggregation.get("hidden_properties") if isinstance(aggregation, dict) else None
-    return {str(name) for name in hidden} if isinstance(hidden, dict) else set()
+    if not isinstance(aggregation, dict):
+        return set()
+    # 改名前に作った結果ファイルには旧名で入っている。公開の直前なので、どちらに書かれていても外す
+    conditions = [aggregation.get(option) for option in (HIDE_COMMENTS_OPTION, OLD_HIDE_COMMENTS_OPTION)]
+    return {str(name) for hidden in conditions if isinstance(hidden, dict) for name in hidden}
 
 
 def _public_property_map(property_map: Any, config: Any) -> dict[str, dict[str, Any]]:
-    """属性表を写す。``hidden_properties`` に指定した属性は列ごと外す。
+    """属性表を写す。``hide_original_comments_where`` に指定した属性は列ごと外す。
 
-    集計はこの設定で元コメント本文を隠すが、属性表には指定した属性の値を意見ごとに書いている
-    （「隠す」と指定した値がそのまま公開される）。公開用では列ごと出さない。設定の意味（本文だけか、
-    その値を持つコメント由来の意見ごとか）は別途決める。
+    この設定が隠すのは元コメントの本文で、そのコメントから抽出した意見は残る（#1180）。今の集計は指定した
+    属性を属性表に書かないが、以前の結果ファイルには値が意見ごとに入っているので、ここでも外す。
     """
     if not isinstance(property_map, dict):
         return {}

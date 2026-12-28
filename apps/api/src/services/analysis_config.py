@@ -97,3 +97,43 @@ def prune_config_for_mode(config: dict[str, Any]) -> dict[str, Any]:
             pruned.pop(section, None)
 
     return pruned
+
+
+# ReportConfig に無い、コメントの属性（入力 CSV の列）についての設定
+ATTRIBUTE_OPTIONS = {
+    "extraction": ("properties", "categories"),
+    "hierarchical_aggregation": ("hide_original_comments_where", "hidden_properties"),
+}
+
+
+def drop_attribute_options(config: dict[str, Any]) -> None:
+    """入力に属性列が無いときに、属性についての設定を外す（in-place）。残すと analysis-core が列の不足で止まる。"""
+    for section, options in ATTRIBUTE_OPTIONS.items():
+        if isinstance(config.get(section), dict):
+            for option in options:
+                config[section].pop(option, None)
+
+
+def carry_over_embedded_fields(embedded_config: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """結果ファイルに埋め込まれた設定のうち、ReportConfig に無いものを ``config`` に戻す（in-place）。
+
+    埋め込み config には実行時の情報（output_dir・source_code など）も混ざるので、必要な設定だけを選ぶ。
+    """
+    enable_source_link = embedded_config.get("enable_source_link")
+    if isinstance(enable_source_link, bool):
+        config["enable_source_link"] = enable_source_link
+
+    # 引き継がないと、既定モデルで embeddings を再生成し、異なるベクトル空間になる。
+    # model だけ取り出し、normalize 済みの source_code サブフィールドは再導入しない
+    # （analysis-core の step 別オプション検証で弾かれるため）。
+    embedding = embedded_config.get("embedding")
+    if isinstance(embedding, dict) and isinstance(embedding.get("model"), str):
+        config["embedding"] = {"model": embedding["model"]}
+
+    # hide_original_comments_where（旧名 hidden_properties）が消えると、非公開にした属性値のコメントが再集計や複製で公開される
+    for section, options in ATTRIBUTE_OPTIONS.items():
+        for option in options:
+            if value := embedded_config[section].get(option):
+                config[section][option] = value
+
+    return config

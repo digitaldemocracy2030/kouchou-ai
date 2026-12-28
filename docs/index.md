@@ -17,6 +17,7 @@
 | **結果をどこまで信じてよいか・用語を知りたい** | [よくあるご質問](user-guide/faq.md) / [結果の信頼性と責任の所在](user-guide/reliability-and-responsibility.md) |
 | **自分のデータで分析レポートを作りたい** | 下記「[レポートを作るには](#how-to-make-reports)」 |
 | **導入を検討している**（自治体・非技術者：費用・個人情報・相談先） | [導入を検討する方へ](user-guide/adoption-guide.md) |
+| **どんなところで使われているか知りたい** | [広聴AIの活用事例](https://dd2030.org/kouchou-ai/case)（自治体・選挙・企業・市民活動など、出典つき。公式サイト） |
 | **CLI・分析コアで分析／研究したい**（分析者・研究者） | [CLI クイックスタート](user-guide/cli-quickstart.md)・[周辺の研究・実験（本体未収録）](development/related-research.md) |
 | **Web UI・本体を開発したい**（開発者） | [開発者向けガイド](development/contributing.md) |
 

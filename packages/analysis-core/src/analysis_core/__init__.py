@@ -10,7 +10,7 @@ Example:
     result = orchestrator.run_default()
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 from analysis_core.config import PipelineConfig
 from analysis_core.orchestrator import PipelineOrchestrator, PipelineResult, StepResult

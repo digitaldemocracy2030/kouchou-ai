@@ -86,6 +86,12 @@ const groupingSettingsFromConfig = (options: ReportConfig["llm_grouping"]) => ({
   use_all_arguments: options?.use_all_arguments ?? DEFAULT_LLM_GROUPING.use_all_arguments,
 });
 
+const clusterSettingsFromConfig = (config: ReportConfig) => {
+  const clusterNums = config.hierarchical_clustering?.cluster_nums || [5, 50];
+  const lv1 = clusterNums[0] ?? 5;
+  return { lv1, lv2: clusterNums[1] ?? Math.max(lv1 * 2, 10) };
+};
+
 const formatDate = () => {
   const now = new Date();
   const y = now.getFullYear();
@@ -122,6 +128,10 @@ export default function Page({ params }: PageProps) {
   const [llmGrouping, setLLMGrouping] = useState(DEFAULT_LLM_GROUPING);
   const isGroupingValid = aiSettings.analysisMode !== "llm_grouping" || isValidLLMGrouping(llmGrouping);
 
+  // 何も変えない再利用でも、API は要約を必ず作り直す（duplicate_report）ので、使えるモデルが要る
+  const modelError =
+    aiSettings.modelError || (aiSettings.model ? "" : "このモデルは利用できません。モデルを再選択してください。");
+
   const modelDescription = useMemo(() => aiSettings.getModelDescription(), [aiSettings]);
   const applyConfigRef = useRef<(nextConfig: ReportConfig) => void>(() => {});
   applyConfigRef.current = (nextConfig: ReportConfig) => {
@@ -129,9 +139,8 @@ export default function Page({ params }: PageProps) {
     setQuestion(nextConfig.question || "");
     setIntro(nextConfig.intro || "");
 
-    if (nextConfig.provider) {
-      aiSettings.handleProviderChange(toSelectEvent(nextConfig.provider));
-    }
+    // 記録が無い古いレポートは openai とみなす（API の duplicate_report と同じ）。ブラウザに残っている値は使わない
+    aiSettings.handleProviderChange(toSelectEvent(nextConfig.provider || "openai"));
     if (nextConfig.model) {
       aiSettings.handleModelChange(toSelectEvent(nextConfig.model));
     }
@@ -157,11 +166,7 @@ export default function Page({ params }: PageProps) {
       aiSettings.setLocalLLMAddress(nextConfig.local_llm_address);
     }
 
-    const clusterNums = nextConfig.hierarchical_clustering?.cluster_nums || [5, 50];
-    const lv1 = clusterNums[0] ?? 5;
-    const lv2 = clusterNums[1] ?? Math.max(lv1 * 2, 10);
-    clusterSettings.handleLv1Change(lv1);
-    clusterSettings.handleLv2Change(lv2);
+    clusterSettings.loadClusterSettings(clusterSettingsFromConfig(nextConfig));
 
     promptSettings.setExtraction(nextConfig.extraction?.prompt || "");
     promptSettings.setInitialLabelling(nextConfig.hierarchical_initial_labelling?.prompt || "");
@@ -233,8 +238,6 @@ export default function Page({ params }: PageProps) {
   };
 
   const isSame = (value: string, original?: string | null) => value === (original ?? "");
-  const isSameCluster = (lv1: number, lv2: number, original?: number[] | null) =>
-    Array.isArray(original) && original[0] === lv1 && original[1] === lv2;
 
   const onSubmit = async () => {
     if (!isGroupingValid) return;
@@ -298,16 +301,11 @@ export default function Page({ params }: PageProps) {
       if (aiSettings.isEmbeddedAtLocal !== (config.is_embedded_at_local ?? false)) {
         overrides.is_embedded_at_local = aiSettings.isEmbeddedAtLocal;
       }
-      if ((aiSettings.localLLMAddress || "") !== (config.local_llm_address || "")) {
+      if (aiSettings.provider === "local" && (aiSettings.localLLMAddress || "") !== (config.local_llm_address || "")) {
         overrides.local_llm_address = aiSettings.localLLMAddress || "";
       }
-      if (
-        !isSameCluster(
-          clusterSettings.clusterLv1,
-          clusterSettings.clusterLv2,
-          config.hierarchical_clustering?.cluster_nums || null,
-        )
-      ) {
+      const previousClusters = clusterSettingsFromConfig(config);
+      if (clusterSettings.clusterLv1 !== previousClusters.lv1 || clusterSettings.clusterLv2 !== previousClusters.lv2) {
         overrides.cluster = [clusterSettings.clusterLv1, clusterSettings.clusterLv2];
       }
 
@@ -414,14 +412,18 @@ export default function Page({ params }: PageProps) {
             </Field.HelperText>
           </Field.Root>
 
-          <ClusterSettingsSection
-            clusterLv1={clusterSettings.clusterLv1}
-            clusterLv2={clusterSettings.clusterLv2}
-            recommendedClusters={clusterSettings.recommendedClusters}
-            autoAdjusted={clusterSettings.autoAdjusted}
-            onLv1Change={clusterSettings.handleLv1Change}
-            onLv2Change={clusterSettings.handleLv2Change}
-          />
+          {/* LLM 直接グルーピングでは、API がグループ数の指定を使わない */}
+          {aiSettings.analysisMode !== "llm_grouping" && (
+            <ClusterSettingsSection
+              clusterLv1={clusterSettings.clusterLv1}
+              clusterLv2={clusterSettings.clusterLv2}
+              recommendedClusters={clusterSettings.recommendedClusters}
+              autoAdjusted={clusterSettings.autoAdjusted}
+              onLv1Change={clusterSettings.handleLv1Change}
+              onLv2Change={clusterSettings.handleLv2Change}
+              initialValueDescription="初期値は再利用元のレポートと同じです。"
+            />
+          )}
 
           <HStack justify={"flex-end"} w={"full"}>
             <Button onClick={onToggle} variant={"outline"}>
@@ -480,6 +482,17 @@ export default function Page({ params }: PageProps) {
             </Text>
           )}
 
+          {config && modelError && (
+            <HStack>
+              <Text as="output" fontSize="sm">
+                {modelError}
+              </Text>
+              <Button onClick={aiSettings.reloadModels} variant="outline" size="sm">
+                モデル一覧を再取得
+              </Button>
+            </HStack>
+          )}
+
           <Text color="gray.500" fontSize="sm">
             入力データは再利用元から引き継がれます。
           </Text>
@@ -497,7 +510,7 @@ export default function Page({ params }: PageProps) {
               w={"300px"}
               onClick={onSubmit}
               loading={loading}
-              disabled={loading || isLoadingConfig || !config || !isGroupingValid}
+              disabled={loading || isLoadingConfig || !config || !isGroupingValid || Boolean(modelError)}
             >
               再利用を開始
             </Button>

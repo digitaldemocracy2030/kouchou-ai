@@ -44,7 +44,7 @@ from src.services.report_status import (
 )
 from src.services.report_sync import ReportSyncService
 from src.utils.logger import setup_logger
-from src.utils.slug_utils import validate_slug
+from src.utils.slug_utils import reject_reserved_slug, validate_slug
 
 slogger = setup_logger()
 router = APIRouter()
@@ -108,6 +108,7 @@ async def create_report(
     # try の外で検証し、HTTPException(400) が下の except Exception に
     # 握りつぶされて 500 になるのを避ける。
     validate_slug(report.input)
+    reject_reserved_slug(report.input)
     # 既存（削除済みを含む）の slug や成果物が残る slug で作成すると、旧レポートの status・
     # 成果物を黙って上書き・再利用してしまうため、作成前に拒否する。
     # inputs/<slug>.csv は作成画面のスプレッドシート・プラグイン取り込みが作成前に書き出し、

@@ -1,12 +1,22 @@
 import { system } from "@/components/theme/system";
+import { toaster } from "@/components/ui/toaster";
 import type { Report, ReportDisplayConfig } from "@/type";
 import { ChakraProvider } from "@chakra-ui/react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { VisualizationConfigDialog } from "./VisualizationConfigDialog";
 import { fetchVisualizationConfig, updateVisualizationConfig } from "./actions";
 
 jest.mock("./actions", () => ({ fetchVisualizationConfig: jest.fn(), updateVisualizationConfig: jest.fn() }));
 jest.mock("@/components/ui/toaster", () => ({ toaster: { create: jest.fn() } }));
+// jsdom には ResizeObserver と scrollTo がなく、選択欄を開くと例外になる
+Element.prototype.scrollTo = () => {};
+global.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 const initial: ReportDisplayConfig = {
   version: "1",
   enabledCharts: ["scatterAll", "scatterDensity", "treemap"],
@@ -14,13 +24,14 @@ const initial: ReportDisplayConfig = {
   chartOrder: ["treemap", "scatterDensity", "scatterAll"],
   params: { showClusterLabels: false, scatterDensity: { maxDensity: 0.4, minValue: 8 } },
 };
+const setIsOpen = jest.fn();
 const mount = () =>
   render(
     <ChakraProvider value={system}>
       <VisualizationConfigDialog
         report={{ slug: "test" } as Report}
         isOpen
-        setIsVisualizationConfigDialogOpen={jest.fn()}
+        setIsVisualizationConfigDialogOpen={setIsOpen}
       />
     </ChakraProvider>,
   );
@@ -85,7 +96,9 @@ test.each([
 test("取得失敗時にデフォルト値で既存設定を上書きしない", async () => {
   jest.mocked(fetchVisualizationConfig).mockResolvedValue({ success: false, error: "error" });
   mount();
-  await waitFor(() => expect(fetchVisualizationConfig).toHaveBeenCalled());
+  // 開いた状態を戻さないと、次に押しても開かない
+  await waitFor(() => expect(setIsOpen).toHaveBeenCalledWith(false));
+  expect(toaster.create).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
   expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
   expect(updateVisualizationConfig).not.toHaveBeenCalled();
 });
@@ -119,4 +132,78 @@ test("詳細クラスタと対立軸ビューを後から加えられる", async
     "scatterDetail",
     "opposition",
   ]);
+});
+
+/** 保存を押して、送った設定を返す */
+async function save() {
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(updateVisualizationConfig).toHaveBeenCalledTimes(1));
+  return jest.mocked(updateVisualizationConfig).mock.calls[0][1];
+}
+
+test("初期表示のチャートを外すと一覧から消え、初期表示は残るチャートに移る", async () => {
+  mount();
+  // fireEvent.click では、DOM の印だけが先に変わって設定への反映が後になるため、userEvent で待つ
+  await userEvent.setup().click(await screen.findByRole("checkbox", { name: "ツリーマップ" }));
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "ツリーマップ" })).not.toBeChecked());
+  expect(await save()).toMatchObject({ enabledCharts: ["scatterAll", "scatterDensity"], defaultChart: "scatterAll" });
+});
+
+test("初期表示でないチャートを外しても、初期表示は変えない", async () => {
+  mount();
+  // fireEvent.click では、DOM の印だけが先に変わって設定への反映が後になるため、userEvent で待つ
+  await userEvent.setup().click(await screen.findByRole("checkbox", { name: "散布図（全体）" }));
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "散布図（全体）" })).not.toBeChecked());
+  expect(await save()).toMatchObject({ enabledCharts: ["scatterDensity", "treemap"], defaultChart: "treemap" });
+});
+
+test("最後の 1 つのチャートは外せないが、他のチャートは加えられる", async () => {
+  jest.mocked(fetchVisualizationConfig).mockResolvedValue({
+    success: true,
+    config: { ...initial, enabledCharts: ["treemap"] },
+  });
+  mount();
+  expect(await screen.findByRole("checkbox", { name: "ツリーマップ" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "階層リスト" })).toBeEnabled();
+});
+
+test("表示中のチャートから初期表示を選んで保存できる", async () => {
+  mount();
+  const user = userEvent.setup();
+  const trigger = await screen.findByRole("combobox", { name: (_, element) => element.tagName === "BUTTON" });
+  expect(trigger).toHaveTextContent("ツリーマップ");
+  await user.click(trigger);
+  const option = await screen.findByRole("option", { name: "散布図（密度）" });
+  // 表示しないチャートは初期表示に選べない
+  expect(screen.queryByRole("option", { name: "階層リスト" })).not.toBeInTheDocument();
+  await user.click(option);
+  await waitFor(() => expect(trigger).toHaveTextContent("散布図（密度）"));
+  expect(await save()).toEqual({ ...initial, defaultChart: "scatterDensity" });
+});
+
+test.each([
+  ["0", "0", 0, 0],
+  ["100", "1", 1, 1],
+])("割合%s%%・最小件数%sは有効な値として保存する", async (percentage, samples, maxDensity, minValue) => {
+  mount();
+  fireEvent.change(await screen.findByLabelText("表示する密度の上位割合（%）"), { target: { value: percentage } });
+  fireEvent.change(screen.getByLabelText("意見グループの最小サンプル数"), { target: { value: samples } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect((await save()).params?.scatterDensity).toEqual({ maxDensity, minValue });
+});
+
+test("保存に成功したら閉じ、失敗したら理由を知らせて閉じない", async () => {
+  jest.mocked(updateVisualizationConfig).mockResolvedValueOnce({ success: false, error: "保存できない理由" });
+  mount();
+  const button = await screen.findByRole("button", { name: "保存" });
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(toaster.create).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "error", description: "保存できない理由" }),
+    ),
+  );
+  expect(setIsOpen).not.toHaveBeenCalled();
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  await waitFor(() => expect(setIsOpen).toHaveBeenCalledWith(false));
 });

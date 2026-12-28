@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from analysis_core.config import rename_old_aggregation_options
 from analysis_core.core.orchestration import (
     carried_over_token_usage,
     collect_previous_jobs,
@@ -80,6 +81,9 @@ class PipelineOrchestrator:
             input_base_dir: Base directory for inputs
         """
         self.config = config
+        # 初期化を経ずに渡された設定の旧名も、ワークフローが新しい名前で引けるようにする
+        if "hierarchical_aggregation" in config:
+            config["hierarchical_aggregation"] = rename_old_aggregation_options(config["hierarchical_aggregation"])
         self.output_base_dir = output_base_dir or Path(config.get("_output_base_dir", "outputs"))
         self.input_base_dir = input_base_dir or Path(config.get("_input_base_dir", "inputs"))
 

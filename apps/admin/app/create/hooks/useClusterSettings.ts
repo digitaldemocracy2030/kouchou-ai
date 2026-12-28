@@ -26,6 +26,14 @@ export function useClusterSettings(initialLv1 = 5, initialLv2 = 50) {
     [calculateRecommendedClusters],
   );
 
+  // 既存レポートの値をそのまま読み込む（利用者の入力ではないので、範囲や 2 倍以上の調整はしない）
+  const loadClusterSettings = useCallback(({ lv1, lv2 }: ClusterSettings) => {
+    setClusterLv1(lv1);
+    setClusterLv2(lv2);
+    setRecommendedClusters({ lv1, lv2 });
+    setAutoAdjusted(false);
+  }, []);
+
   const handleLv1Change = useCallback(
     (newValue: number) => {
       const limitedValue = Math.max(2, Math.min(40, newValue));
@@ -94,6 +102,7 @@ export function useClusterSettings(initialLv1 = 5, initialLv2 = 50) {
     autoAdjusted,
     calculateRecommendedClusters,
     setRecommended,
+    loadClusterSettings,
     handleLv1Change,
     handleLv2Change,
     resetClusterSettings,

@@ -8,7 +8,12 @@ to the new workflow-based format while maintaining backwards compatibility.
 import inspect
 from typing import Any
 
-from analysis_core.config import DEFAULT_CHAT_MODEL, validate_clustering_seed
+from analysis_core.config import (
+    DEFAULT_CHAT_MODEL,
+    HIDE_COMMENTS_OPTION,
+    rename_old_aggregation_options,
+    validate_clustering_seed,
+)
 from analysis_core.prompts import get_default_prompt
 from analysis_core.workflow import WorkflowDefinition
 from analysis_core.workflows import get_workflow_for_mode
@@ -192,8 +197,9 @@ def normalize_config(config: dict[str, Any], include_source_code: bool = True) -
         overview.setdefault("source_code", source_codes["hierarchical_overview"])
 
     # Aggregation defaults
-    aggregation = result.setdefault("hierarchical_aggregation", {})
-    aggregation.setdefault("hidden_properties", {})
+    aggregation = rename_old_aggregation_options(result.get("hierarchical_aggregation", {}))
+    result["hierarchical_aggregation"] = aggregation
+    aggregation.setdefault(HIDE_COMMENTS_OPTION, {})
     if "hierarchical_aggregation" in source_codes:
         aggregation.setdefault("source_code", source_codes["hierarchical_aggregation"])
 
