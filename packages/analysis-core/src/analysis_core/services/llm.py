@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 from analysis_core.config import DEFAULT_CHAT_MODEL
 from analysis_core.env_file import load_env_file
+from analysis_core.services.azure_hint import CHAT_ENV_PREFIX, EMBEDDING_ENV_PREFIX, log_azure_config_hint
 from analysis_core.services.error_summary import redact_secrets
 from analysis_core.services.rate_limit import call_with_rate_limit, chat_http_client
 from analysis_core.services.timeouts import DEFAULT_REQUEST_TIMEOUT_SECONDS, openai_flex_timeout_from_env
@@ -61,7 +62,7 @@ class LLMResponseBlockedError(ValueError):
 
 
 class LLMRefusalError(LLMResponseBlockedError):
-    """モデルが回答を拒否した（OpenAI 系の message.refusal）。"""
+    """モデルが回答を拒否した（OpenAI 系の message.refusal、または拒否だけを書いた JSON の本文）。"""
 
 
 class LLMSafetyBlockError(LLMResponseBlockedError):
@@ -93,6 +94,18 @@ def _raise_if_openai_response_blocked(response: Any, provider_label: str) -> Non
         raise LLMRefusalError(f"{provider_label}: the model refused to answer (message.refusal is set)")
     if getattr(choice, "finish_reason", None) == "content_filter" and not getattr(message, "content", None):
         raise _response_blocked_error(provider_label)
+
+
+def raise_if_json_refusal(data: Any) -> None:
+    """本文の JSON が拒否だけを伝えるもの（{"error": "..."} や {"refusal": "..."}）なら LLMRefusalError にする。
+
+    構造化出力（parse）を使わない経路では、拒否が JSON の形の本文で返ることがある。ほかのキーが混ざるもの、
+    値がすべて空のもの、空の {} は、拒否と言い切れないので何もしない。
+    """
+    if not isinstance(data, dict) or not data.keys() <= {"error", "refusal"}:
+        return
+    if any(value.strip() if isinstance(value, str) else value for value in data.values()):
+        raise LLMRefusalError("the model refused to answer (the JSON response has only error / refusal)")
 
 
 def _response_blocked_error(provider_label: str) -> LLMSafetyBlockError:
@@ -461,6 +474,10 @@ def request_to_azure_chatcompletion(
     except openai.BadRequestError as e:
         logging.error(f"OpenAI API bad request error: {redact_secrets(str(e), (api_key,))}")
         _raise_if_prompt_blocked(e, "Azure OpenAI")
+        log_azure_config_hint(e, CHAT_ENV_PREFIX)
+        raise
+    except (openai.NotFoundError, openai.APIConnectionError) as e:
+        log_azure_config_hint(e, CHAT_ENV_PREFIX)
         raise
     except openai.ContentFilterFinishReasonError as e:
         raise _response_blocked_error("Azure OpenAI") from e
@@ -1218,7 +1235,11 @@ def request_to_azure_embed(args, model, user_api_key: str | None = None):
         api_key=api_key,
     )
 
-    response = client.embeddings.create(input=args, model=deployment)
+    try:
+        response = client.embeddings.create(input=args, model=deployment)
+    except (openai.NotFoundError, openai.APIConnectionError, openai.BadRequestError) as e:
+        log_azure_config_hint(e, EMBEDDING_ENV_PREFIX)
+        raise
     return [item.embedding for item in response.data]
 
 

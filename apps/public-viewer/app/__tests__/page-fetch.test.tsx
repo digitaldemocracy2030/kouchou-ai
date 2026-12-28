@@ -4,6 +4,11 @@
 import type { ReactElement } from "react";
 
 jest.mock("@/components/ApiConnectionError", () => ({ ApiConnectionError: () => null }));
+jest.mock("@/components/Footer", () => ({ Footer: () => null }));
+jest.mock("@/components/Header", () => ({ Header: () => null }));
+jest.mock("@/components/ShellFooter", () => ({ ShellFooter: () => null }));
+jest.mock("../faq/Contact", () => ({ Contact: () => null }));
+jest.mock("../faq/Faq", () => ({ Faq: () => null }));
 jest.mock("@/components/report/ReportListShell", () => ({ ReportListShell: () => null }));
 jest.mock("@/components/report/ReportListView", () => ({ ReportListView: () => null }));
 jest.mock("@/components/report/ReportShell", () => ({ ReportShell: () => null }));
@@ -12,12 +17,15 @@ jest.mock("@/components/reporter/Reporter", () => ({ Reporter: () => null }));
 jest.mock("next/server", () => ({ connection: jest.fn(async () => {}) }));
 
 import { ApiConnectionError } from "@/components/ApiConnectionError";
+import { Footer } from "@/components/Footer";
+import { ShellFooter } from "@/components/ShellFooter";
 import { ReportListShell } from "@/components/report/ReportListShell";
 import { ReportListView } from "@/components/report/ReportListView";
 import { ReportShell } from "@/components/report/ReportShell";
 import { ReportView } from "@/components/report/ReportView";
 import { connection } from "next/server";
 import ReportPage, { generateMetadata as reportMetadata, generateStaticParams } from "../[slug]/page";
+import FaqPage from "../faq/page";
 import ListPage, { generateMetadata as listMetadata } from "../page";
 import { SHELL_SLUG } from "../utils/static-build";
 
@@ -230,6 +238,28 @@ describe("レポート一覧のページ", () => {
     setMode("shell");
     expect(((await ListPage()) as ReactElement).type).toBe(ReportListShell);
     expect(await listMetadata()).toEqual({});
+    expect(api).not.toHaveBeenCalled();
+  });
+});
+
+describe("よくあるご質問のページ", () => {
+  const footerOf = async () => {
+    const page = (await FaqPage()) as ReactElement<{ children: ReactElement<{ meta?: unknown }>[] }>;
+    expect(page.type).not.toBe(ApiConnectionError);
+    return page.props.children[2];
+  };
+
+  it("サーバーモードでは、フッターの情報を失効用のタグつきで API から読む", async () => {
+    setMode("ssr");
+    const footer = await footerOf();
+    expect(footer.type).toBe(Footer);
+    expect(footer.props.meta).toEqual(meta);
+    expect(tagsByUrl()).toEqual({ [`${API}/meta/metadata.json`]: ["meta"] });
+  });
+
+  it("shell ビルドでは API を読まず、エラー画面を焼き込まない", async () => {
+    setMode("shell");
+    expect((await footerOf()).type).toBe(ShellFooter);
     expect(api).not.toHaveBeenCalled();
   });
 });

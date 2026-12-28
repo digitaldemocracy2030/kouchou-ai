@@ -10,6 +10,8 @@ This is the repository of "広聴 AI" (kouchou-ai), software for broad listening
 
 The project is based on [Talk to the City](https://github.com/AIObjectives/talk-to-the-city-reports), developed by the [AI Objectives Institute](https://www.aiobjectivesinstitute.org/), and improves its features to fit the practical needs of Japanese local governments and politicians.
 
+For examples of where it has been used, see [Kouchou AI Use Cases](https://dd2030.org/en/kouchou-ai/case) on the official site.
+
 - Example features
   - Features that are easy to use for non-developers (CSV upload)
   - Dense cluster extraction

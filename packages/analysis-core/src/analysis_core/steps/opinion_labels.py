@@ -257,12 +257,8 @@ def _coerce_bool(value: object) -> bool:
     raise InvalidClassificationResponse("ラベル値が真偽値ではありません")
 
 
-def parse_classification_response(response: str | dict, label_ids: tuple[str, ...] | list[str]) -> dict[str, bool]:
-    """Parse a classification response into ``{label_id: bool}``.
-
-    Malformed output raises ``InvalidClassificationResponse``; it is never treated
-    as "all labels false", so a failed judgement cannot silently become a result.
-    """
+def load_classification_response(response: str | dict) -> dict:
+    """Read the JSON object out of a classification response, before its labels are checked."""
     if isinstance(response, dict):
         data = response
     elif isinstance(response, str):
@@ -282,7 +278,16 @@ def parse_classification_response(response: str | dict, label_ids: tuple[str, ..
 
     if not isinstance(data, dict):
         raise InvalidClassificationResponse("分類応答がオブジェクトではありません")
+    return data
 
+
+def parse_classification_response(response: str | dict, label_ids: tuple[str, ...] | list[str]) -> dict[str, bool]:
+    """Parse a classification response into ``{label_id: bool}``.
+
+    Malformed output raises ``InvalidClassificationResponse``; it is never treated
+    as "all labels false", so a failed judgement cannot silently become a result.
+    """
+    data = load_classification_response(response)
     result: dict[str, bool] = {}
     for label_id in label_ids:
         if label_id not in data:

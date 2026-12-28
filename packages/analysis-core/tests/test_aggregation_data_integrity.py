@@ -454,6 +454,105 @@ def test_comment_csv_judges_multiline_values_as_a_whole(tmp_path):
     assert rows["c2"]["attribute_回答"] == "ふつう\n=二行目"
 
 
+NEEDS_CHECK = "要確認：意見が取り出されなかった"
+
+
+def _comments_without_opinions(report) -> pl.DataFrame:
+    return pl.read_csv(report / "comments_without_opinions.csv", infer_schema_length=0)
+
+
+def test_comments_without_opinions_are_listed_with_reasons(tmp_path, monkeypatch, caplog):
+    """意見の無い回答を、入力順に理由つきで残す。抽出から通し、除外の記録が別の config の集計まで届くことも見る。"""
+    from analysis_core.services.llm import LLMSafetyBlockError
+
+    extraction = importlib.import_module("analysis_core.steps.extraction")
+    report, config = _write_report(
+        tmp_path,
+        "comment-id,comment-body,source,url,attribute_地域,memo\n"
+        "001,検討されているか。,窓口,https://example.org/1,東京,非公開メモ\n"
+        "002,意見あり,,,,\n"
+        '003,"  ",,,,\n'
+        "1,止められた原文,,,,\n"
+        "004,=1+1 は何か,,,@大阪,\n"
+        "005,上限の後,,,,\n"
+        "006,,,,,\n",
+        [("A002_0", "意見あり")],
+        [],
+    )
+    config["is_pubcom"] = True
+    config["extraction"]["limit"] = 4
+
+    def request(**kwargs):
+        text = kwargs["messages"][-1]["content"]
+        if text == "止められた原文":
+            raise LLMSafetyBlockError("blocked")
+        return json.dumps({"extractedOpinionList": [text] if text == "意見あり" else []}), 1, 1, 2
+
+    monkeypatch.setattr(extraction, "update_progress", lambda *args, **kwargs: None)
+    monkeypatch.setattr(extraction, "request_to_chat_ai", request)
+    # ワークフローでは、抽出と集計は別々に作った config を受け取る
+    extraction.extraction(
+        {
+            **config,
+            "provider": "openai",
+            "extraction": {"model": "m", "prompt": "p", "workers": 1, "limit": 4, "properties": []},
+        }
+    )
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        result = _run(report, config)
+
+    rows = _comments_without_opinions(report)
+    assert rows.columns == ["comment-id", "original-comment", "reason", "source", "url", "attribute_地域"]
+    assert list(zip(rows["comment-id"], rows["reason"], strict=True)) == [
+        ("001", NEEDS_CHECK),
+        ("003", "本文が空"),
+        ("1", "コンテンツフィルタにより除外"),
+        ("004", NEEDS_CHECK),
+        ("005", "件数の上限により対象外"),
+        ("006", "本文が空"),
+    ]
+    assert rows.row(0) == ("001", "検討されているか。", NEEDS_CHECK, "窓口", "https://example.org/1", "東京")
+    # 数式として扱われる値は、final_result_with_comments.csv と同じく文字列にする
+    assert rows["original-comment"][3] == "'=1+1 は何か"
+    assert rows["attribute_地域"][3] == "'@大阪"
+    # 件数だけを知らせ、原文はログに出さない
+    assert "2件" in caplog.text and "comments_without_opinions.csv" in caplog.text
+    assert "検討されているか" not in caplog.text
+
+    # 既存の出力には、意見のある回答だけが従来どおり載る
+    final = pl.read_csv(report / "final_result_with_comments.csv", infer_schema_length=0)
+    assert final["comment-id"].to_list() == ["002"]
+    assert "止められた原文" not in json.dumps(result, ensure_ascii=False)
+
+    # 診断ファイルを消してから集計だけをやり直すと、除外の理由は分からなくなり「要確認」に入る
+    (tmp_path / "diagnostics" / "report-extraction.jsonl").unlink()
+    _run(report, config)
+    assert _comments_without_opinions(report)["reason"][2] == NEEDS_CHECK
+
+
+def test_comments_without_opinions_has_only_header_when_nothing_is_missing(tmp_path, caplog):
+    report, config = _write_report(
+        tmp_path, "comment-id,comment-body\nc1,意見\n", [("Ac1_0", "意見")], [("Ac1_0", "c1")]
+    )
+    config["is_pubcom"] = True
+    (report / "comments_without_opinions.csv").write_text("前回の結果\n", encoding="utf-8")
+    with caplog.at_level("WARNING"):
+        _run(report, config)
+    assert (report / "comments_without_opinions.csv").read_text(encoding="utf-8") == (
+        "comment-id,original-comment,reason\n"
+    )
+    assert "comments_without_opinions.csv" not in caplog.text
+
+
+def test_comments_without_opinions_is_not_written_unless_pubcom(tmp_path):
+    report, config = _write_report(
+        tmp_path, "comment-id,comment-body\nc1,意見\nc2,質問\n", [("Ac1_0", "意見")], [("Ac1_0", "c1")]
+    )
+    _run(report, config)
+    assert not (report / "comments_without_opinions.csv").exists()
+
+
 @pytest.mark.parametrize("value", ["-1e-05", "+1E+5", "-2.5e3", "-.5", "+.25", "-1.", "+1.", "-1.e5"])
 def test_plain_numbers_with_exponent_or_leading_dot_stay_unchanged(value):
     """指数表記や、整数部・小数部を省いた小数（-1e-05・-.5・-1. など）も、ただの数なので書き換えない。"""
