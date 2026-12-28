@@ -18,6 +18,7 @@ from src.services.analysis_config import (
 )
 from src.services.report_status import (
     add_new_report_to_status,
+    invalidate_report_cache,
     load_status_as_reports,
     set_status_unless_deleted,
     update_token_usage,
@@ -303,6 +304,9 @@ def _settle_completed_report(slug: str) -> None:
 
 def _finalize_completed_report(slug: str) -> None:
     _settle_completed_report(slug)
+    # 編集の API は集計の完了を待たずにキャッシュを消すので、その間に開かれた公開画面は
+    # 古い結果をキャッシュし直している。結果が置き換わった後に、もう一度消す
+    invalidate_report_cache(slug)
     # ステータスファイルをストレージに同期
     ReportSyncService().sync_status_file_to_storage()
 
