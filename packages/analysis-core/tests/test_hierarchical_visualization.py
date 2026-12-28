@@ -78,6 +78,13 @@ class TestBuildHtml:
         assert "<p>first paragraph.</p>" in out
         assert "<p>second paragraph.</p>" in out
 
+    def test_intro_is_rendered_and_escaped(self) -> None:
+        """一部だけの結果だという断りは調査概要に入るので、report.html にも出す。"""
+        payload = _minimal_payload()
+        payload["config"]["intro"] = "<b>概要</b>\nこれは、先頭100件だけの結果です。\n"
+        out = build_html(payload)
+        assert '<p class="intro">&lt;b&gt;概要&lt;/b&gt;\nこれは、先頭100件だけの結果です。</p>' in out
+
     def test_cluster_labels_appear_in_tree(self) -> None:
         out = build_html(_minimal_payload())
         assert "alpha cluster" in out

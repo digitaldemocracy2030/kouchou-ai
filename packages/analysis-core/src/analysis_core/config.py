@@ -96,6 +96,18 @@ def validate_clustering_seed(value: Any, step: str) -> int | None:
     return value
 
 
+def validate_sample_seed(extraction: dict[str, Any]) -> None:
+    """extraction.sample_seed を検査する。種がある時は、選ぶ件数になる limit も見る。"""
+    seed = extraction.get("sample_seed")
+    if seed is None:
+        return
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
+        raise ValueError(f"extraction.sample_seed must be an integer between 0 and {2**32 - 1} or null, got {seed!r}")
+    limit = extraction.get("limit", 1)
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError(f"extraction.limit must be a positive integer when sample_seed is set, got {limit!r}")
+
+
 # 元コメントの本文を公開しない条件（列名 → 隠す値のリスト）。hierarchical_aggregation のオプション。
 HIDE_COMMENTS_OPTION = "hide_original_comments_where"
 # 旧名。属性や意見まで隠すように読めるので改名した（#1180）。既存の設定・実行記録・結果ファイルに残っている。

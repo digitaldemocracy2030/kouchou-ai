@@ -114,6 +114,8 @@ def test_editing_a_legacy_report_keeps_settings_outside_the_schema(dirs, hide_op
         embedding={"model": "text-embedding-3-large", **source_code},
         extraction={
             "prompt": "抽出",
+            "limit": 100,
+            "sample_seed": 0,
             "properties": ["年代", "地域"],
             "categories": {"地域": {"東": "東側"}},
             **source_code,
@@ -130,6 +132,7 @@ def test_editing_a_legacy_report_keeps_settings_outside_the_schema(dirs, hide_op
     assert saved["question"] == "新しいタイトル"
     assert saved["enable_source_link"] is True
     assert saved["embedding"] == {"model": "text-embedding-3-large"}
+    assert saved["extraction"]["sample_seed"] == 0
     assert saved["extraction"]["properties"] == ["年代", "地域"]
     assert saved["extraction"]["categories"] == {"地域": {"東": "東側"}}
     assert saved["hierarchical_aggregation"][hide_option] == hidden

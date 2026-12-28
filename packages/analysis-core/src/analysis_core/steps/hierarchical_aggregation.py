@@ -17,7 +17,7 @@ from analysis_core.config import HIDE_COMMENTS_OPTION, rename_old_aggregation_op
 from analysis_core.core.utils import atomic_output_path, read_input_csv
 from analysis_core.opinion_sources import CommentReferences, comment_source_fields
 from analysis_core.public_result import write_result_files
-from analysis_core.steps.extraction import extraction_diagnostics_path, filter_empty_comments
+from analysis_core.steps.extraction import extraction_diagnostics_path, filter_empty_comments, select_comments
 from analysis_core.steps.hierarchical_translation import TRANSLATIONS_FILENAME, fresh_translations
 from analysis_core.steps.opinion_attributes import (
     OPINION_SCORE_ATTRIBUTES,
@@ -226,8 +226,10 @@ def create_custom_intro(config) -> str:
 
     input_count = len(comments)
     args_count = len(pl.read_csv(args_path))
-    # extraction と同じく、空・空白のみのコメントを除いてから limit を適用した件数を表示する
-    processed_num = min(len(filter_empty_comments(comments)), config["extraction"]["limit"])
+    # extraction と同じく、空・空白のみのコメントを除いてから選んだ件数を表示する
+    non_empty = filter_empty_comments(comments)
+    non_empty_num = len(non_empty)
+    processed_num = len(_analyzed_comments(non_empty, config))
 
     print(f"Input count: {input_count}")
     print(f"Args count: {args_count}")
@@ -261,9 +263,20 @@ def create_custom_intro(config) -> str:
 """
 
     intro = config["intro"]
-    return base_custom_intro.format(
+    custom_intro = base_custom_intro.format(
         intro=intro, processed_num=processed_num, args_count=args_count, llm_provider=llm_provider
     )
+    if processed_num < non_empty_num:
+        # 一部だけの結果を、全体の結果と受け取られないようにする
+        how = "の先頭" if config["extraction"].get("sample_seed") is None else "から無作為に選んだ"
+        custom_intro += f"これは、空でない回答{non_empty_num}件{how}{processed_num}件だけの結果です。\n"
+    return custom_intro
+
+
+def _analyzed_comments(non_empty_comments: pl.DataFrame, config: dict) -> pl.DataFrame:
+    """空でない回答のうち、抽出で分析したものを返す（選び方は extraction と同じ）。"""
+    options = config["extraction"]
+    return select_comments(non_empty_comments, options["limit"], options.get("sample_seed"))
 
 
 def add_original_comments(labels, arguments, relation_df, clusters, config):
@@ -342,16 +355,15 @@ def write_comments_without_opinions(comments: pl.DataFrame, relation_df: pl.Data
     """
     output_base_dir = config.get("_output_base_dir", "outputs")
 
-    # 空行の除外と limit の適用順は extraction と同じ
-    non_empty_ids = filter_empty_comments(comments)["comment-id"].to_list()
-    over_limit_ids = set(non_empty_ids[config["extraction"]["limit"] :])
-    non_empty_ids = set(non_empty_ids)
+    non_empty = filter_empty_comments(comments)
+    non_empty_ids = set(non_empty["comment-id"].to_list())
+    analyzed_ids = set(_analyzed_comments(non_empty, config)["comment-id"].to_list())
     blocked_ids = _blocked_comment_ids(extraction_diagnostics_path(output_base_dir, config["output_dir"]))
 
     def reason(comment_id: str | None) -> str:
         if comment_id not in non_empty_ids:
             return "本文が空"
-        if comment_id in over_limit_ids:
+        if comment_id not in analyzed_ids:
             return "件数の上限により対象外"
         if comment_id in blocked_ids:
             return "コンテンツフィルタにより除外"

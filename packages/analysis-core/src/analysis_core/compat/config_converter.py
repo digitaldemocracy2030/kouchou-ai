@@ -13,6 +13,7 @@ from analysis_core.config import (
     HIDE_COMMENTS_OPTION,
     rename_old_aggregation_options,
     validate_clustering_seed,
+    validate_sample_seed,
 )
 from analysis_core.prompts import get_default_prompt
 from analysis_core.purpose import apply_purpose_defaults
@@ -101,6 +102,8 @@ def normalize_config(config: dict[str, Any], include_source_code: bool = True) -
     # Extraction defaults
     extraction = result.setdefault("extraction", {})
     extraction.setdefault("limit", 1000)
+    extraction.setdefault("sample_seed", None)
+    validate_sample_seed(extraction)
     extraction.setdefault("workers", 3)
     extraction.setdefault("prompt", get_default_prompt("extraction") or "")
     extraction.setdefault("model", result["model"])

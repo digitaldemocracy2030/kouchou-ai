@@ -81,7 +81,7 @@ Windows の WSL2 に Docker Engine を入れる方法と、Podman を使う方�
 
 - リポジトリの clone も editable install も要りません。PyPI から `pip install 'kouchou-ai-analysis-core[embeddings,clustering]'` で入れます。`[embeddings,clustering]` を付けないと、分析に必要なライブラリが入りません。
 - 同じ名前の環境変数を `export` してあると、`.env` の値より優先されます。
-- 既定では、先頭の 1000 件だけを分析します。それより多いデータを分析するときは、設定ファイルの `extraction.limit` を件数以上にしてください。
+- 既定では、先頭の 1000 件だけを分析します。それより多いデータを分析するときは、設定ファイルの `extraction.limit` を件数以上にしてください。一部だけで試すときは、[無作為に選ぶ](cli-quickstart.md#一部の回答で試してから全件を分析する)こともできます。
 
 ## 関連ページ
 

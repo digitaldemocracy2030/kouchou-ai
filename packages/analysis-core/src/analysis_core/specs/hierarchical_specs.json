@@ -8,6 +8,7 @@
         "dependencies": {
             "params": [
                 "limit",
+                "sample_seed",
                 "properties"
             ],
             "global_params": [
@@ -17,6 +18,7 @@
         },
         "options": {
             "limit": 1000,
+            "sample_seed": null,
             "workers": 1,
             "timeout_seconds": null,
             "properties": [],

@@ -74,7 +74,12 @@ class TestParamChangesAreDetected:
         [
             ({"input": "other_comments"}, "extraction"),
             ({"extraction": {"properties": ["age"]}}, "extraction"),
-            ({"hierarchical_aggregation": {"hide_original_comments_where": {"age": ["10"]}}}, "hierarchical_aggregation"),
+            ({"extraction": {"limit": 10}}, "extraction"),
+            ({"extraction": {"sample_seed": 0}}, "extraction"),
+            (
+                {"hierarchical_aggregation": {"hide_original_comments_where": {"age": ["10"]}}},
+                "hierarchical_aggregation",
+            ),
             ({"hierarchical_aggregation": {"sampling_num": 10}}, "hierarchical_aggregation"),
             ({"question": "Another?"}, "hierarchical_aggregation"),
             ({"intro": "new intro"}, "hierarchical_aggregation"),
@@ -107,6 +112,24 @@ class TestParamChangesAreDetected:
         plan = _plan_with_previous(tmp_path, changed_config, previous, specs)
         assert plan["extraction"]["run"] is False
         assert plan["llm_grouping"]["run"] is True
+
+    @pytest.mark.parametrize("specs_path", [HIERARCHICAL_SPECS, LLM_GROUPING_SPECS])
+    def test_sample_seed_reruns_extraction_only_when_it_is_set(self, tmp_path, specs_path):
+        """sample_seed ができる前の記録は、種を指定しない限りやり直さない。"""
+        config = _initialized_config(tmp_path, specs_path=specs_path)
+        specs = load_specs(specs_path)
+        previous = _completed_status(config, specs)
+        del previous["completed_jobs"][0]["params"]["sample_seed"]
+        _touch_artifacts(tmp_path, config, specs)
+
+        plan = _plan_with_previous(tmp_path, config, previous, specs)
+        assert all(not p["run"] for p in plan.values())
+
+        seeded = _initialized_config(tmp_path, specs_path=specs_path, extraction={"sample_seed": 42})
+        plan = _plan_with_previous(tmp_path, seeded, previous, specs)
+        assert all(
+            p["run"] for step, p in plan.items() if step in ("extraction", "embedding", "hierarchical_aggregation")
+        )
 
     def test_records_without_global_params_do_not_force_rerun(self, tmp_path):
         """Status files written before global_params existed keep skipping unchanged steps."""
