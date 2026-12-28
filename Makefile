@@ -464,7 +464,10 @@ azure-fix-admin: azure-check-deploy-env
 	  --build-arg NEXT_PUBLIC_API_BASEPATH=https://$(API_DOMAIN) \
 	  --build-arg NEXT_PUBLIC_CLIENT_BASEPATH=https://$(PUBLIC_VIEWER_DOMAIN) \
 	  --build-arg CLIENT_STATIC_BUILD_BASEPATH=https://$(STATIC_SITE_BUILDER_DOMAIN) \
-	  -t $(AZURE_ACR_NAME).azurecr.io/admin:latest ./apps/admin
+	  --build-arg NEXT_PUBLIC_LOCAL_LLM_ADDRESS="$(NEXT_PUBLIC_LOCAL_LLM_ADDRESS)" \
+	  --build-arg NEXT_PUBLIC_USE_AZURE="$(NEXT_PUBLIC_USE_AZURE)" \
+	  -f ./apps/admin/Dockerfile \
+	  -t $(AZURE_ACR_NAME).azurecr.io/admin:latest .
 
 	@echo ">>> イメージをプッシュ..."
 	docker push $(AZURE_ACR_NAME).azurecr.io/admin:latest

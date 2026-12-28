@@ -201,4 +201,18 @@ describeWithMake("ビルド・デプロイを含むターゲットは、どの�
     // 値の無い --build-arg（環境変数から取る書き方）が戻っても気づけるよう、名前でも確かめる
     expect(dockerCalls).not.toMatch(/--build-arg (NEXT_PUBLIC_)?ADMIN_API_KEY/);
   });
+
+  it("azure-fix-admin は、azure-build と同じ Dockerfile・場所・画面の設定で admin をビルドする", () => {
+    // docker は身代わりなので、渡す場所の誤り（Dockerfile がコピーするルートのファイルが無い）は引数で確かめる（#1369）
+    const { dockerCalls } = runMake("azure-fix-admin", validEnv, {
+      // NEXT_PUBLIC_USE_AZURE は .env.example に無いので、行を足す
+      NEXT_PUBLIC_LOCAL_LLM_ADDRESS: "NEXT_PUBLIC_LOCAL_LLM_ADDRESS=llm.example:1234\nNEXT_PUBLIC_USE_AZURE=true",
+    });
+    const build = dockerCalls.split("\n").find((line) => line.startsWith("build ")) ?? "";
+    expect(build).toContain("-f ./apps/admin/Dockerfile ");
+    expect(build).toMatch(/azurecr\.io\/admin:latest \.$/);
+    // 渡さないと、azure-build で焼き込んだ設定が消えたイメージで上書きする
+    expect(build).toContain("--build-arg NEXT_PUBLIC_USE_AZURE=true ");
+    expect(build).toContain("--build-arg NEXT_PUBLIC_LOCAL_LLM_ADDRESS=llm.example:1234 ");
+  });
 });
