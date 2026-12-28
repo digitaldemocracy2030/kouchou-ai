@@ -38,6 +38,9 @@ on:
       - 'Makefile'
       - '.env.example'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

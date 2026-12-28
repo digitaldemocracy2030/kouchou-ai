@@ -17,6 +17,9 @@ on:
       - ".github/workflows/analysis-core-ci.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   ruff:
     name: Ruff

@@ -63,8 +63,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # main への push（デプロイあり）は "pages" で直列にする。PR のビルドは PR ごとの別グループにして、
 # PR の実行が main の待機中のデプロイを置き換えないようにする（PR 側は新しい push で古い実行を取り消す）
@@ -112,6 +110,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     needs: build
     steps:
       - name: Deploy to GitHub Pages

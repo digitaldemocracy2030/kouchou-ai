@@ -3,6 +3,9 @@ name: Windows real-machine setup E2E
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: windows-real-machine-e2e-${{ github.ref }}
   cancel-in-progress: true

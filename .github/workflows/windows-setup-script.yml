@@ -19,6 +19,9 @@ on:
       - scripts/check_setup_env.py
       - .github/workflows/windows-setup-script.yml
 
+permissions:
+  contents: read
+
 jobs:
   windows-setup-script:
     runs-on: windows-latest

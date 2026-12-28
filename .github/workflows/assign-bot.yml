@@ -1,7 +1,6 @@
 name: Auto Assign and Unassign on /assign or /unassign
 
 permissions:
-  issues: write
   contents: read
 
 on:
@@ -11,6 +10,8 @@ on:
 jobs:
   manage-assignment:
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
     outputs:
       issue_number: ${{ steps.process-assignment.outputs.issue_number }}
       action: ${{ steps.process-assignment.outputs.action }}
@@ -59,6 +60,9 @@ jobs:
   status-update-call:
     needs: manage-assignment
     if: needs.manage-assignment.outputs.should_update == 'true'
+    permissions:
+      issues: read
+      contents: read
     uses: ./.github/workflows/status-update-call.yml
     with:
       issue_number: ${{ needs.manage-assignment.outputs.issue_number }}

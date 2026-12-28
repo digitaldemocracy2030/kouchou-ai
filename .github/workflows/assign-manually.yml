@@ -5,7 +5,7 @@ on:
     types: [assigned, unassigned]
 
 permissions:
-  issues: write
+  issues: read
   contents: read
 
 jobs:

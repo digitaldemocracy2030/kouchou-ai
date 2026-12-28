@@ -27,6 +27,9 @@ on:
       - '.github/workflows/client-admin-build.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest

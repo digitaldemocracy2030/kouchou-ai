@@ -21,6 +21,9 @@ on:
       - ".github/workflows/api-docker-dependency-smoke.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   dependency-smoke:
     runs-on: ubuntu-latest
