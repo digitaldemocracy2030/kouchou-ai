@@ -32,6 +32,8 @@ logger = setup_logger()
 LOCK_TTL_SECONDS = 10 * 60
 # 複製元の入力 CSV を取得できず、抽出済みの意見から入力を作り直したことを示す status の警告コード
 SOURCE_INPUT_RECONSTRUCTED_WARNING = "source_input_reconstructed"
+# 複製元の分類（削除済みの extraction.categories の結果）を引き継げなかったレポートの status に残す警告コード
+REMOVED_CATEGORIES_DROPPED_WARNING = "removed_categories_dropped"
 LOCK_DIR_NAME = ".duplicate_locks"
 
 REUSE_ARTIFACTS = (
@@ -396,6 +398,38 @@ def _ensure_source_input(slug: str) -> Path:
     raise HTTPException(status_code=404, detail="Source input file not found")
 
 
+def _extraction_will_run(config_path: Path) -> bool:
+    """この設定で起動したとき、analysis-core が抽出からやり直すか。判定は analysis-core の実行計画に任せる。"""
+    from analysis_core.core.orchestration import initialization, plan_runs_step
+
+    initialized = initialization(
+        config_path,
+        skip_interaction=True,
+        validate_api_keys_early=False,
+        persist_status=False,
+        output_base_dir=settings.REPORT_DIR,
+        input_base_dir=settings.INPUT_DIR,
+    )
+    return plan_runs_step(initialized["plan"], "extraction")
+
+
+def _drop_removed_categories(config: dict, config_path: Path) -> bool:
+    """抽出からやり直す複製では、削除済みの extraction.categories を外して設定を書き直す。外したら True を返す。
+
+    残すと analysis-core が開始前に止め、管理画面からは取り除けない（#1370）。抽出を再利用する複製では、
+    分類の結果が args.csv に残っているので外さない。
+    """
+    extraction = config.get("extraction")
+    if not isinstance(extraction, dict) or not extraction.get("categories"):
+        return False
+    if not _extraction_will_run(config_path):
+        return False
+    del extraction["categories"]
+    with open(config_path, "w", encoding="utf-8") as f:
+        json.dump(config, f, ensure_ascii=False, indent=2)
+    return True
+
+
 def _is_usable_artifact(path: Path) -> bool:
     """中身のある成果物ファイルかどうか（0 バイトはダウンロードの失敗跡などとみなし、無いものとして扱う）"""
     try:
@@ -540,9 +574,18 @@ def duplicate_report(
             if target.exists():
                 target.unlink()
 
+        categories_dropped = _drop_removed_categories(config, new_config_path)
+        if categories_dropped:
+            logger.warning(
+                f"複製元 {source_slug} の分類（extraction.categories）は機能が削除されているため、"
+                f"抽出からやり直す {new_slug} には引き継ぎません"
+            )
+
         add_new_report_to_status_from_config(new_slug, config, source_slug=source_slug)
         if not input_copied:
             report_status.add_report_warning(new_slug, SOURCE_INPUT_RECONSTRUCTED_WARNING)
+        if categories_dropped:
+            report_status.add_report_warning(new_slug, REMOVED_CATEGORIES_DROPPED_WARNING)
         cleanup_on_failure = False
 
         try:
