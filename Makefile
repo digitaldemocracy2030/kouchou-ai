@@ -66,8 +66,8 @@ $(check_env_changes); \
 if [ "$$changed" = "true" ]; then \
 	echo "envファイルの変更が検出されました。再ビルドを実行します..."; \
 	docker compose down 2>/dev/null || true; \
-	docker compose build --no-cache; \
-	$(update_env_hashes); \
+	docker compose build --no-cache && \
+	{ $(update_env_hashes); } && \
 	echo "再ビルド完了"; \
 else \
 	echo "envファイルに変更はありません。通常ビルドを実行します..."; \
@@ -277,7 +277,7 @@ azure-build:
 			--build-arg NEXT_PUBLIC_USE_AZURE="$(NEXT_PUBLIC_USE_AZURE)" \
 			-f ./apps/admin/Dockerfile \
 			-t $(AZURE_ACR_NAME).azurecr.io/admin:latest . && \
-		$(update_env_hashes); \
+		{ $(update_env_hashes); }; \
 	else \
 		echo "envファイルに変更はありません。Azure用イメージをビルドします..."; \
 		docker build --platform linux/amd64 \
