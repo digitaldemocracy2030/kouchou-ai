@@ -714,6 +714,13 @@ def test_duplicate_from_embedded_config_keeps_hidden_attributes(monkeypatch, tmp
     }
     report_duplicate, env = _setup_umap_saving_env(monkeypatch, tmp_path, embedded_config=embedded)
 
+    # 抽出を再利用できる記録があるので、分類の設定も外されない
+    params = {"prompt": "p", "limit": 2, "properties": attributes["properties"], "model": "gpt-4o-mini"}
+    job = {"step": "extraction", "completed": "2025-05-01T00:00:00", "params": params}
+    (env.reports / "old" / "hierarchical_status.json").write_text(
+        json.dumps({"status": "completed", "completed_jobs": [job]}), encoding="utf-8"
+    )
+
     _duplicate(report_duplicate, reuse=True, cluster=None)
 
     config_text = (env.configs / "copy.json").read_text(encoding="utf-8")
@@ -722,6 +729,68 @@ def test_duplicate_from_embedded_config_keeps_hidden_attributes(monkeypatch, tmp
     assert written["hierarchical_aggregation"][hide_option] == hidden
     assert {key: written["extraction"][key] for key in attributes} == attributes
     assert "source_code" not in config_text
+
+
+@pytest.mark.parametrize("from_embedded", [True, False])
+@pytest.mark.parametrize(("model", "extraction_runs"), [(None, False), ("gpt-5.6-luna", True)])
+def test_duplicate_drops_removed_categories_only_when_extraction_runs(
+    monkeypatch, tmp_path, from_embedded, model, extraction_runs
+):
+    """削除済みの extraction.categories は、抽出からやり直す複製でだけ外す（#1370）。
+
+    残すと analysis-core が開始前に止める。抽出を再利用するなら、分類の結果が args.csv にあるので引き継ぐ。
+    """
+    from analysis_core.core.orchestration import initialization, validate_input_file
+
+    from src.schemas.admin_report import ReportDuplicateOverrides, ReportDuplicateRequest
+
+    categories = {"地域": {"東": "東側"}}
+    hidden = {"年代": ["10代"]}
+    source = {
+        "input": "old",
+        "question": "Q",
+        "intro": "I",
+        "model": "gpt-4o-mini",
+        "extraction": {"prompt": "p", "limit": 2, "properties": ["年代"], "categories": categories},
+        "hierarchical_clustering": {"cluster_nums": [2, 4]},
+        "hierarchical_overview": {"prompt": "ov"},
+        "hierarchical_aggregation": {"hidden_properties": hidden},
+    }
+    kind = "embedded_config" if from_embedded else "source_config"
+    report_duplicate, env = _setup_umap_saving_env(monkeypatch, tmp_path, **{kind: source})
+    (env.inputs / "old.csv").write_text("comment-id,comment-body,年代\n1,hello,10代\n", encoding="utf-8")
+    params = {"prompt": "p", "limit": 2, "properties": ["年代"], "model": "gpt-4o-mini"}
+    job = {"step": "extraction", "completed": "2025-05-01T00:00:00", "params": params}
+    status = {"status": "completed", "completed_jobs": [job]}
+    (env.reports / "old" / "hierarchical_status.json").write_text(json.dumps(status), encoding="utf-8")
+    warnings = []
+    monkeypatch.setattr(
+        report_duplicate.report_status, "add_report_warning", lambda slug, code: warnings.append((slug, code))
+    )
+
+    report_duplicate.duplicate_report(
+        "old", ReportDuplicateRequest(new_slug="copy", overrides=ReportDuplicateOverrides(model=model))
+    )
+
+    config_path = env.configs / "copy.json"
+    written = json.loads(config_path.read_text(encoding="utf-8"))
+    assert written["extraction"].get("categories") == (None if extraction_runs else categories)
+    assert written["extraction"]["properties"] == ["年代"]
+    assert written["hierarchical_aggregation"]["hidden_properties"] == hidden
+    expected = [("copy", report_duplicate.REMOVED_CATEGORIES_DROPPED_WARNING)] if extraction_runs else []
+    assert warnings == expected
+
+    # 起動した analysis-core が、開始前の検査で止まらない
+    config = initialization(
+        config_path,
+        skip_interaction=True,
+        validate_api_keys_early=False,
+        persist_status=False,
+        output_base_dir=env.reports,
+        input_base_dir=env.inputs,
+    )
+    assert next(step for step in config["plan"] if step["step"] == "extraction")["run"] is extraction_runs
+    validate_input_file(config, env.inputs, config["plan"])
 
 
 def test_duplicate_llm_grouping_config_gets_no_clustering_section(monkeypatch, tmp_path):
