@@ -111,6 +111,7 @@ test("CSV からレポートを作り、公開し、公開画面で読み、HTML
       await expect(async () => {
         await exported.goto(`${origin}/`);
       }).toPass({ timeout: 15_000 });
+      await exported.waitForLoadState("networkidle");
       await exported.getByText(title).click();
       await expect(exported).toHaveURL(`${origin}/${slug}/`);
       await expect(exported.getByRole("heading", { name: title })).toBeVisible();
@@ -119,14 +120,14 @@ test("CSV からレポートを作り、公開し、公開画面で読み、HTML
 
       // 一覧から移動したときだけでなく、URL を直接開いても読める
       await exported.goto(`${origin}/${slug}/`);
-      await expect(exported.getByRole("heading", { name: title })).toBeVisible();
       await exported.waitForLoadState("networkidle");
+      await expect(exported.getByRole("heading", { name: title })).toBeVisible();
 
       // イメージを作るときは API がないので、エラー画面が焼き込まれていないことも見る
       await exported.goto(`${origin}/faq/`);
+      await exported.waitForLoadState("networkidle");
       await expect(exported.getByRole("heading", { name: "よくあるご質問" })).toBeVisible();
       await expect(exported.getByRole("contentinfo")).toBeVisible();
-      await exported.waitForLoadState("networkidle");
       expect(outside, "配布物の外への通信").toEqual([]);
       await exported.close();
     } finally {
