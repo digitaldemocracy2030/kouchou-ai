@@ -381,7 +381,7 @@ def _plan(env, config_path) -> dict:
     """API が起動するコマンドに --dry-run を付けたときと同じく、書き込みなしで実行計画を出す"""
     from analysis_core.core import initialization
 
-    config = orchestration.initialization(
+    config = initialization(
         config_path,
         skip_interaction=True,
         without_html=True,
