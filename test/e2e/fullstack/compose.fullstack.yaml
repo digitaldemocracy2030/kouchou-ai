@@ -58,10 +58,6 @@ services:
       # standalone の Next.js は、127.0.0.1 ではなくコンテナのホスト名で待ち受ける
       test: ["CMD-SHELL", "wget -qO- http://$$HOSTNAME:4000/"]
 
-  # 起動しないが、compose は全サービスの env_file を読むので差し替える
-  static-site-builder:
-    env_file: !override []
-
 volumes:
   e2e-inputs:
   e2e-configs:

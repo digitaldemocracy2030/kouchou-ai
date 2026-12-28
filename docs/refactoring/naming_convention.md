@@ -11,7 +11,7 @@
 | `server/` | `apps/api/` | `api` | FastAPI バックエンドAPI |
 | `client/` | `apps/public-viewer/` | `public-viewer` | 一般公開用レポート閲覧画面 (Next.js) |
 | `client-admin/` | `apps/admin/` | `admin` | 管理画面 (Next.js) |
-| `client-static-build/` | `apps/static-site-builder/` | `static-site-builder` | 静的サイトビルドサービス |
+| `client-static-build/` | `apps/static-site-builder/` | `static-site-builder` | 静的サイトビルドサービス（#885 で廃止） |
 
 ### ツール・スクリプト (tools/)
 
@@ -33,10 +33,9 @@
    - `api` - バックエンドAPI
    - `public-viewer` - 公開閲覧用フロントエンド
    - `admin` - 管理者用フロントエンド
-   - `static-site-builder` - 静的サイト生成
 
 2. **ケバブケース（kebab-case）**を使用する
-   - 例: `public-viewer`, `static-site-builder`
+   - 例: `public-viewer`, `analysis-core`
 
 3. **抽象的すぎる名前を避ける**
    - 避けるべき: `client`, `server`, `frontend`, `backend`

@@ -2,7 +2,6 @@ packages:
   # アプリケーション
   - "apps/public-viewer"
   - "apps/admin"
-  - "apps/static-site-builder"
   # 共通パッケージ
   - "packages/*"
   # プラグイン

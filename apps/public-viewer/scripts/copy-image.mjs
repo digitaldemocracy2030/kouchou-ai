@@ -10,7 +10,7 @@ const customDir = path.join(__dirname, "../../api/public/meta/custom");
 const destDir = path.join(__dirname, "../public/meta");
 
 // API の /meta/*.png から取得する画像。
-// static-site-builder のコンテナが持つ apps/api/public はイメージ作成時点のコピーなので、
+// ビルドする場所の apps/api/public は最新とは限らないので、
 // ビルドのたびに API から最新の画像を取り直す。
 const META_IMAGES = ["icon.png", "ogp.png", "reporter.png"];
 

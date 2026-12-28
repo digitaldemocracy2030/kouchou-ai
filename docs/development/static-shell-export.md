@@ -1,6 +1,6 @@
 # shell配布物の組み立て
 
-shell方式は画面をリリース時に一度ビルドし、レポート出力時には共通assetsと公開用JSONから配布物を作ります。従来の`static-site-builder`の`/build`は変更していません。この方式は明示的に選んで使うもので、FastAPIの[書き出しAPI](#fastapi)からも使えます。管理画面のHTML書き出しも、[設定](#admin)でこのAPIに切り替えられます。
+shell方式は画面をリリース時に一度ビルドし、レポート出力時には共通assetsと公開用JSONから配布物を作ります。FastAPIの[書き出しAPI](#fastapi)がこの方式を使い、[管理画面のHTML書き出し](#admin)はこのAPIを呼びます。書き出すたびに`next build`を動かしていた`static-site-builder`は廃止しました。
 
 ## 画面の事前ビルド（開発・リリース時）
 
@@ -58,16 +58,12 @@ curl -X POST http://localhost:8000/admin/reports/static-export \
 
 ## 管理画面から使う {#admin}
 
-管理画面のHTML書き出しは、既定では`static-site-builder`を使います。上のAPIを使うには、`.env`に次の行を足し、`docker compose up -d --build api admin`で作り直します（`docker compose restart`では`.env`の変更が反映されません）。
+管理画面のHTML書き出しは、上のAPIを使います。設定は要りません。
 
-```sh
-STATIC_EXPORT_BACKEND=api
-```
-
-- 値は`static-site-builder`か`api`です。ほかの値では書き出さず、エラーにします。
-- `NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH`と`NEXT_PUBLIC_GA_MEASUREMENT_ID`は、APIのイメージを作るときに画面へ埋め込まれます。変えたら同じコマンドで作り直してください。
+- `NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH`と`NEXT_PUBLIC_GA_MEASUREMENT_ID`は、APIのイメージを作るときに画面へ埋め込まれます。変えたら`docker compose up -d --build api`で作り直してください（`docker compose restart`では反映されません）。
 - 書き出せなかった理由（該当するレポートがない、IDが重なるなど）は、adminのログに出ます。
-- レポート別に付くのはtitleとrobotsだけです。`static-site-builder`の書き出しにあるdescriptionやOGPのmetaは付きません。
+- レポート別に付くのはtitleとrobotsだけです。以前の`static-site-builder`の書き出しにあったdescriptionやOGPのmetaは付きません。
+- 以前のバージョンから更新したときは、使わなくなった`static-site-builder`のコンテナが残ります。`docker compose up -d --build --remove-orphans`で消せます。`.env`の`CLIENT_STATIC_BUILD_BASEPATH`と`STATIC_EXPORT_BACKEND`も使わないので、消してかまいません。Azureは[デプロイの手順](../deployment/azure.md#remove-static-site-builder)を見てください。
 
 ## 閲覧・公開
 

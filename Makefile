@@ -2,7 +2,7 @@
 lint/server-check lint/server-format \
 client-build-static client-setup client-dev client-dev-server client-admin-dev-server dummy-server \
 azure-cli azure-login azure-build azure-push azure-deploy azure-info azure-config-update azure-cleanup azure-status prepare-yaml azure-save-env azure-apply-policies \
-azure-logs-public-viewer azure-logs-api azure-logs-admin azure-logs-static-site-builder
+azure-logs-public-viewer azure-logs-api azure-logs-admin
 
 ##############################################################################
 # envファイル変更チェック機能
@@ -259,6 +259,8 @@ azure-build:
 	if [ "$$changed" = "true" ]; then \
 		echo "envファイルの変更が検出されました。Azure用イメージを再ビルドします...(no-cache)"; \
 		docker build --platform linux/amd64 --no-cache \
+			--build-arg NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH="$(NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH)" \
+			--build-arg NEXT_PUBLIC_GA_MEASUREMENT_ID="$(NEXT_PUBLIC_GA_MEASUREMENT_ID)" \
 			-f ./apps/api/Dockerfile \
 			-t $(AZURE_ACR_NAME).azurecr.io/api:latest . && \
 		docker build --platform linux/amd64 --no-cache \
@@ -271,18 +273,16 @@ azure-build:
 		docker build --platform linux/amd64 --no-cache \
 			--build-arg NEXT_PUBLIC_CLIENT_BASEPATH="$(NEXT_PUBLIC_CLIENT_BASEPATH)" \
 			--build-arg NEXT_PUBLIC_API_BASEPATH="$(NEXT_PUBLIC_API_BASEPATH)" \
-			--build-arg CLIENT_STATIC_BUILD_BASEPATH="$(CLIENT_STATIC_BUILD_BASEPATH)" \
 			--build-arg NEXT_PUBLIC_LOCAL_LLM_ADDRESS="$(NEXT_PUBLIC_LOCAL_LLM_ADDRESS)" \
 			--build-arg NEXT_PUBLIC_USE_AZURE="$(NEXT_PUBLIC_USE_AZURE)" \
 			-f ./apps/admin/Dockerfile \
 			-t $(AZURE_ACR_NAME).azurecr.io/admin:latest . && \
-		docker build --platform linux/amd64 --no-cache \
-			-t $(AZURE_ACR_NAME).azurecr.io/static-site-builder:latest \
-			-f ./apps/static-site-builder/Dockerfile . && \
 		$(update_env_hashes); \
 	else \
 		echo "envファイルに変更はありません。Azure用イメージをビルドします..."; \
 		docker build --platform linux/amd64 \
+			--build-arg NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH="$(NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH)" \
+			--build-arg NEXT_PUBLIC_GA_MEASUREMENT_ID="$(NEXT_PUBLIC_GA_MEASUREMENT_ID)" \
 			-f ./apps/api/Dockerfile \
 			-t $(AZURE_ACR_NAME).azurecr.io/api:latest .; \
 		docker build --platform linux/amd64 \
@@ -295,14 +295,10 @@ azure-build:
 		docker build --platform linux/amd64 \
 			--build-arg NEXT_PUBLIC_CLIENT_BASEPATH="$(NEXT_PUBLIC_CLIENT_BASEPATH)" \
 			--build-arg NEXT_PUBLIC_API_BASEPATH="$(NEXT_PUBLIC_API_BASEPATH)" \
-			--build-arg CLIENT_STATIC_BUILD_BASEPATH="$(CLIENT_STATIC_BUILD_BASEPATH)" \
 			--build-arg NEXT_PUBLIC_LOCAL_LLM_ADDRESS="$(NEXT_PUBLIC_LOCAL_LLM_ADDRESS)" \
 			--build-arg NEXT_PUBLIC_USE_AZURE="$(NEXT_PUBLIC_USE_AZURE)" \
 			-f ./apps/admin/Dockerfile \
 			-t $(AZURE_ACR_NAME).azurecr.io/admin:latest .; \
-		docker build --platform linux/amd64 \
-			-t $(AZURE_ACR_NAME).azurecr.io/static-site-builder:latest \
-			-f ./apps/static-site-builder/Dockerfile .; \
 	fi
 
 # イメージをAzureにプッシュ（ローカルのDockerから）
@@ -311,7 +307,6 @@ azure-push:
 	docker push $(AZURE_ACR_NAME).azurecr.io/api:latest
 	docker push $(AZURE_ACR_NAME).azurecr.io/public-viewer:latest
 	docker push $(AZURE_ACR_NAME).azurecr.io/admin:latest
-	docker push $(AZURE_ACR_NAME).azurecr.io/static-site-builder:latest
 
 # Container Apps環境の作成とデプロイ
 # 外部公開の Container App を作る前に .env を確かめる（手順を分けて実行する場合も）
@@ -383,18 +378,6 @@ azure-deploy:
 	        --registry-password \$$ACR_PASSWORD \
 	        --target-port 4000 \
 	        --ingress external \
-	        --min-replicas 1 && \
-	    echo '>>> 静的サイトビルダーコンテナのデプロイ...' && \
-	    az containerapp create \
-	        --name static-site-builder \
-	        --resource-group $(AZURE_RESOURCE_GROUP) \
-	        --environment $(AZURE_CONTAINER_ENV) \
-	        --image $(AZURE_ACR_NAME).azurecr.io/static-site-builder:latest \
-	        --registry-server $(AZURE_ACR_NAME).azurecr.io \
-	        --registry-username $(AZURE_ACR_NAME) \
-	        --registry-password \$$ACR_PASSWORD \
-	        --target-port 3200 \
-	        --ingress internal \
 	        --min-replicas 1"
 
 # マネージドIDのContainer Appへの割り当て
@@ -431,8 +414,7 @@ azure-config-update:
 	    API_DOMAIN=\$$(az containerapp show --name api --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv) && \
 	    PUBLIC_VIEWER_DOMAIN=\$$(az containerapp show --name public-viewer --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv) && \
 	    ADMIN_DOMAIN=\$$(az containerapp show --name admin --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv) && \
-	    STATIC_SITE_BUILDER_DOMAIN=\$$(az containerapp show --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv) && \
-	    echo '>>> ドメイン情報: API='\$$API_DOMAIN', PUBLIC_VIEWER='\$$PUBLIC_VIEWER_DOMAIN', ADMIN='\$$ADMIN_DOMAIN', STATIC_SITE_BUILDER='\$$STATIC_SITE_BUILDER_DOMAIN && \
+	    echo '>>> ドメイン情報: API='\$$API_DOMAIN', PUBLIC_VIEWER='\$$PUBLIC_VIEWER_DOMAIN', ADMIN='\$$ADMIN_DOMAIN && \
 	    echo '>>> APIの環境変数を更新...' && \
 	    az containerapp update --name api --resource-group $(AZURE_RESOURCE_GROUP) \
 	        --set-env-vars 'OPENAI_API_KEY=$(OPENAI_API_KEY)' 'PUBLIC_API_KEY=$(PUBLIC_API_KEY)' 'ADMIN_API_KEY=$(ADMIN_API_KEY)' 'LOG_LEVEL=info' 'AZURE_BLOB_STORAGE_ACCOUNT_NAME=$(AZURE_BLOB_STORAGE_ACCOUNT_NAME)' 'AZURE_BLOB_STORAGE_CONTAINER_NAME=$(AZURE_BLOB_STORAGE_CONTAINER_NAME)' 'STORAGE_TYPE=azure_blob' \"REVALIDATE_URL=https://\$$PUBLIC_VIEWER_DOMAIN/api/revalidate\" 'REVALIDATE_SECRET=$(REVALIDATE_SECRET)' && \
@@ -441,29 +423,23 @@ azure-config-update:
 	        --set-env-vars 'NEXT_PUBLIC_PUBLIC_API_KEY=$(PUBLIC_API_KEY)' \"NEXT_PUBLIC_API_BASEPATH=https://\$$API_DOMAIN\" \"API_BASEPATH=https://\$$API_DOMAIN\" 'REVALIDATE_SECRET=$(REVALIDATE_SECRET)' && \
 	    echo '>>> 管理画面の環境変数を更新...' && \
 	    az containerapp update --name admin --resource-group $(AZURE_RESOURCE_GROUP) \
-	        --set-env-vars 'NEXT_PUBLIC_ADMIN_API_KEY=$(ADMIN_API_KEY)' 'ADMIN_API_KEY=$(ADMIN_API_KEY)' \"NEXT_PUBLIC_CLIENT_BASEPATH=https://\$$PUBLIC_VIEWER_DOMAIN\" \"NEXT_PUBLIC_API_BASEPATH=https://\$$API_DOMAIN\" \"API_BASEPATH=https://\$$API_DOMAIN\" \"CLIENT_STATIC_BUILD_BASEPATH=https://\$$STATIC_SITE_BUILDER_DOMAIN\" 'BASIC_AUTH_USERNAME=$(BASIC_AUTH_USERNAME)' 'BASIC_AUTH_PASSWORD=$(BASIC_AUTH_PASSWORD)' && \
-	    echo '>>> 静的サイトビルダーの環境変数を更新...' && \
-	    az containerapp update --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) \
-	        --set-env-vars 'NEXT_PUBLIC_PUBLIC_API_KEY=$(PUBLIC_API_KEY)' \"NEXT_PUBLIC_API_BASEPATH=https://\$$API_DOMAIN\" \"API_BASEPATH=https://\$$API_DOMAIN\""
+	        --set-env-vars 'NEXT_PUBLIC_ADMIN_API_KEY=$(ADMIN_API_KEY)' 'ADMIN_API_KEY=$(ADMIN_API_KEY)' \"NEXT_PUBLIC_CLIENT_BASEPATH=https://\$$PUBLIC_VIEWER_DOMAIN\" \"NEXT_PUBLIC_API_BASEPATH=https://\$$API_DOMAIN\" \"API_BASEPATH=https://\$$API_DOMAIN\" 'BASIC_AUTH_USERNAME=$(BASIC_AUTH_USERNAME)' 'BASIC_AUTH_PASSWORD=$(BASIC_AUTH_PASSWORD)'"
 
 # adminアプリの環境変数を修正してビルド
 # 確認は前提ターゲットにする（レシピの $(shell docker ...) は最初の行を実行する前に展開されるため）
 azure-fix-admin: azure-check-deploy-env
 	$(call read-env)
-	@echo ">>> API・公開閲覧用・静的サイトビルダーのドメイン情報を取得しています..."
+	@echo ">>> API・公開閲覧用のドメイン情報を取得しています..."
 	$(eval API_DOMAIN=$(shell docker run --rm -v $(HOME)/.azure:/root/.azure mcr.microsoft.com/azure-cli /bin/bash -c "az containerapp show --name api --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null | tail -n 1"))
 	$(eval PUBLIC_VIEWER_DOMAIN=$(shell docker run --rm -v $(HOME)/.azure:/root/.azure mcr.microsoft.com/azure-cli /bin/bash -c "az containerapp show --name public-viewer --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null | tail -n 1"))
-	$(eval STATIC_SITE_BUILDER_DOMAIN=$(shell docker run --rm -v $(HOME)/.azure:/root/.azure mcr.microsoft.com/azure-cli /bin/bash -c "az containerapp show --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null | tail -n 1"))
 
 	@echo ">>> API_DOMAIN=$(API_DOMAIN)"
 	@echo ">>> PUBLIC_VIEWER_DOMAIN=$(PUBLIC_VIEWER_DOMAIN)"
-	@echo ">>> STATIC_SITE_BUILDER_DOMAIN=$(STATIC_SITE_BUILDER_DOMAIN)"
 
 	@echo ">>> 環境変数を設定し、キャッシュを無効化してadminを再ビルド..."
 	docker build --platform linux/amd64 --no-cache \
 	  --build-arg NEXT_PUBLIC_API_BASEPATH=https://$(API_DOMAIN) \
 	  --build-arg NEXT_PUBLIC_CLIENT_BASEPATH=https://$(PUBLIC_VIEWER_DOMAIN) \
-	  --build-arg CLIENT_STATIC_BUILD_BASEPATH=https://$(STATIC_SITE_BUILDER_DOMAIN) \
 	  --build-arg NEXT_PUBLIC_LOCAL_LLM_ADDRESS="$(NEXT_PUBLIC_LOCAL_LLM_ADDRESS)" \
 	  --build-arg NEXT_PUBLIC_USE_AZURE="$(NEXT_PUBLIC_USE_AZURE)" \
 	  -f ./apps/admin/Dockerfile \
@@ -487,12 +463,10 @@ azure-verify:
 	  API_UP=\$$(az containerapp show --name api --resource-group $(AZURE_RESOURCE_GROUP) --query 'properties.latestRevisionName' -o tsv); \
 	  PUBLIC_VIEWER_UP=\$$(az containerapp show --name public-viewer --resource-group $(AZURE_RESOURCE_GROUP) --query 'properties.latestRevisionName' -o tsv); \
 	  ADMIN_UP=\$$(az containerapp show --name admin --resource-group $(AZURE_RESOURCE_GROUP) --query 'properties.latestRevisionName' -o tsv); \
-	  STATIC_SITE_BUILDER_UP=\$$(az containerapp show --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) --query 'properties.latestRevisionName' -o tsv); \
 	  echo '検証結果:'; \
 	  echo 'API Status: '\$$API_UP; \
 	  echo 'Public Viewer Status: '\$$PUBLIC_VIEWER_UP; \
 	  echo 'Admin Status: '\$$ADMIN_UP; \
-	  echo 'Static Site Builder Status: '\$$STATIC_SITE_BUILDER_UP; \
 	  if [ -z \"\$$API_UP\" ] || [ -z \"\$$PUBLIC_VIEWER_UP\" ] || [ -z \"\$$ADMIN_UP\" ]; then \
 	    echo '警告: いくつかのサービスが正しくデプロイされていません。'; \
 	  else \
@@ -595,8 +569,6 @@ azure-stop:
 	    az containerapp update --name public-viewer --resource-group $(AZURE_RESOURCE_GROUP) --min-replicas 0 && \
 	    echo '>>> 管理画面コンテナをスケールダウン中...' && \
 	    az containerapp update --name admin --resource-group $(AZURE_RESOURCE_GROUP) --min-replicas 0 && \
-	    echo '>>> 静的サイトビルダーコンテナをスケールダウン中...' && \
-	    az containerapp update --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) --min-replicas 0 && \
 	    echo '>>> すべてのコンテナのスケールダウンが完了しました。'"
 
 # コンテナを再起動（使用時）
@@ -609,8 +581,6 @@ azure-start:
 	    az containerapp update --name public-viewer --resource-group $(AZURE_RESOURCE_GROUP) --min-replicas 1 && \
 	    echo '>>> 管理画面コンテナを起動中...' && \
 	    az containerapp update --name admin --resource-group $(AZURE_RESOURCE_GROUP) --min-replicas 1 && \
-	    echo '>>> 静的サイトビルダーコンテナを起動中...' && \
-	    az containerapp update --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) --min-replicas 1 && \
 	    echo '>>> すべてのコンテナの起動が完了しました。'"
 
 # コンテナのステータス確認
@@ -622,9 +592,7 @@ azure-status:
 	    echo '>>> 公開閲覧用コンテナのステータス:' && \
 	    az containerapp revision list --name public-viewer --resource-group $(AZURE_RESOURCE_GROUP) -o table && \
 	    echo '>>> 管理画面コンテナのステータス:' && \
-	    az containerapp revision list --name admin --resource-group $(AZURE_RESOURCE_GROUP) -o table && \
-	    echo '>>> 静的サイトビルダーコンテナのステータス:' && \
-	    az containerapp revision list --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) -o table"
+	    az containerapp revision list --name admin --resource-group $(AZURE_RESOURCE_GROUP) -o table"
 
 # コンテナのログ確認
 azure-logs-public-viewer:
@@ -638,10 +606,6 @@ azure-logs-api:
 azure-logs-admin:
 	$(call read-env)
 	docker run -it --rm -v $(HOME)/.azure:/root/.azure mcr.microsoft.com/azure-cli az containerapp logs show --name admin --resource-group $(AZURE_RESOURCE_GROUP) --follow
-
-azure-logs-static-site-builder:
-	$(call read-env)
-	docker run -it --rm -v $(HOME)/.azure:/root/.azure mcr.microsoft.com/azure-cli az containerapp logs show --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) --follow
 
 # REVALIDATE_SECRETが.envファイルに定義されているか確認
 # 確かめる値は、azure-config-update が Azure の環境変数に設定する値と同じ読み方で取り出す。
@@ -713,7 +677,6 @@ azure-update-deployment:
 	@echo ">>> コンテナ再起動..."
 	@$(MAKE) azure-restart-api
 	@$(MAKE) azure-restart-public-viewer
-	@$(MAKE) azure-restart-static-site-builder
 	@echo ">>> 管理画面コンテナを環境変数を修正して再起動中..."
 	@$(MAKE) azure-fix-admin
 
@@ -756,17 +719,6 @@ azure-restart-admin:
 	  sleep 5 && \
 	  az containerapp update --name admin --resource-group $(AZURE_RESOURCE_GROUP) --min-replicas 1"
 
-# azure-update-deployment時にイメージのpush後にも必要
-azure-restart-static-site-builder:
-	$(call read-env)
-	@echo ">>> 静的サイトビルダーコンテナを再起動（スケールダウン後にスケールアップ）..."
-	docker run --rm -v $(HOME)/.azure:/root/.azure mcr.microsoft.com/azure-cli /bin/bash -c "\
-	  echo '>>> 一時的にスケールダウン...' && \
-	  az containerapp update --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) --min-replicas 0 && \
-	  echo '>>> 再度スケールアップ...' && \
-	  sleep 5 && \
-	  az containerapp update --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) --min-replicas 1"
-
 # リソースの完全削除
 azure-cleanup:
 	$(call read-env)
@@ -800,12 +752,7 @@ azure-apply-policies:
 	    az containerapp update --name admin --resource-group $(AZURE_RESOURCE_GROUP) \
 	        --yaml /workspace/.azure/generated/policies/admin-pull-policy.yaml || echo '警告: 管理画面ポリシー適用に失敗しました' && \
 	    az containerapp update --name admin --resource-group $(AZURE_RESOURCE_GROUP) \
-	        --yaml /workspace/.azure/generated/health/admin-health-probe.yaml || echo '警告: 管理画面ヘルスプローブ適用に失敗しました' && \
-	    echo '>>> 静的サイトビルダーコンテナにヘルスチェック設定とイメージプルポリシーを適用...' && \
-	    az containerapp update --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) \
-	        --yaml /workspace/.azure/generated/policies/static-site-builder-pull-policy.yaml || echo '警告: 静的サイトビルダーポリシー適用に失敗しました' && \
-	    az containerapp update --name static-site-builder --resource-group $(AZURE_RESOURCE_GROUP) \
-	        --yaml /workspace/.azure/generated/health/static-site-builder-health-probe.yaml || echo '警告: 静的サイトビルダーヘルスプローブ適用に失敗しました'"
+	        --yaml /workspace/.azure/generated/health/admin-health-probe.yaml || echo '警告: 管理画面ヘルスプローブ適用に失敗しました'"
 
 # YAMLテンプレートを処理
 prepare-yaml:

@@ -63,13 +63,6 @@ services:
     ports:
       - "${HOST_BIND_ADDRESS:-127.0.0.1}:3000:3000"
 
-  static-site-builder:
-    <<: *frontend-common
-    build:
-      context: .
-      dockerfile: ./apps/static-site-builder/Dockerfile
-      <<: *frontend-build-args
-
   admin:
     <<: *frontend-common
     build:
@@ -79,7 +72,6 @@ services:
         - NEXT_PUBLIC_CLIENT_BASEPATH=${NEXT_PUBLIC_CLIENT_BASEPATH}
         - NEXT_PUBLIC_API_BASEPATH=${NEXT_PUBLIC_API_BASEPATH}
         - API_BASEPATH=http://api:8000
-        - CLIENT_STATIC_BUILD_BASEPATH=${CLIENT_STATIC_BUILD_BASEPATH}
         - NEXT_PUBLIC_ADMIN_GA_MEASUREMENT_ID=${NEXT_PUBLIC_ADMIN_GA_MEASUREMENT_ID:-}
         # 作成フォームの初期値（LocalLLM のアドレス・既定のプロバイダー）はビルド時に埋め込まれる
         - NEXT_PUBLIC_LOCAL_LLM_ADDRESS=${NEXT_PUBLIC_LOCAL_LLM_ADDRESS:-ollama:11434}
@@ -88,8 +80,6 @@ services:
       - "${HOST_BIND_ADDRESS:-127.0.0.1}:4000:4000"
     environment:
       - API_BASEPATH=http://api:8000
-      # HTML 書き出しの担当。static-site-builder（既定）か api（docs/development/static-shell-export.md）
-      - STATIC_EXPORT_BACKEND=${STATIC_EXPORT_BACKEND:-static-site-builder}
 
   ollama:
     image: ollama/ollama:0.40.23@sha256:fd07cd63f1f4bd2243d7d85d1b1b0ab89404ce29f21ad87128bf5e75426c93d8

@@ -4,6 +4,8 @@
 
 > **2026-12 の変更（#547）**: 管理画面の管理キーはサーバー側だけで読むようにした。読む場所は `app/utils/adminApiKey.ts` の `getAdminApiKey()`（`ADMIN_API_KEY` を正とし、旧名の `NEXT_PUBLIC_ADMIN_API_KEY` は移行期間の予備）に集めた。ブラウザでキーを読んでいた 3 か所は、Route Handler（`/api/admin/reports/[slug]/status/step-json`、`/api/admin/models`）と、スプレッドシート取り込みの Server Action（`create/api/spreadsheetActions.ts`）を経由する。以下の本数と「client 露出可」の記述は `b70125d` 時点のもの。Web の管理画面は Next.js のサーバー層を保つ方針になった（#1197）。
 
+> **2026-12 の変更（#885）**: `apps/static-site-builder` を廃止した。管理画面の HTML 書き出し（`/api/download`）は FastAPI の `POST /admin/reports/static-export` を中継し、書き出すときに Node のビルドは動かない。画面のビルド（`build:shell`）は API のイメージを作るときに一度だけ行う（手順は [static-shell-export.md](./static-shell-export.md)）。以下の `static-site-builder` の記述は廃止前の記録として残す。
+
 ## 結論（先に）
 
 - **`apps/admin`**: Node runtime 依存はほぼ「FastAPI への薄い proxy」と「static export を阻害する設定」だけ。**ファイル生成 / zip / build を行う箇所は 0**。Node 固有の API を使うのは、`/api/download` が static-site-builder を `node:http(s)` で呼んで ZIP をストリーム中継する箇所（#1125）、CSV / JSON ダウンロードの Server Action が応答を `Buffer` で base64 化する箇所、middleware が Basic 認証のヘッダーを `Buffer` でデコードする箇所、instrumentation が起動時に `node:fs` で `.env` を診断する箇所の 4 つ。→ client fetch + `output:"export"` 化で runtime Node をほぼ外せる（残課題は API key の threat model と、`/api/download` の中継先）。
@@ -40,7 +42,7 @@
 
 | route | 役割 | 種別 | 使用 env |
 |---|---|---|---|
-| `app/api/download/route.ts` (POST) | body の `slugs` を `${CLIENT_STATIC_BUILD_BASEPATH}/build` に POST し、返ってきた zip ストリームを `Content-Disposition: attachment; filename=kouchou-ai-<JST>.zip` で中継。builder はビルドが終わるまで応答しないので、global fetch（undici の headersTimeout 300 秒）ではなく `node:http(s)` で呼び（`requestStaticBuild.ts`、#1125）、無通信の待ち時間の上限（既定 30 分）を超えたら 504、接続できなければ 502 の JSON を返す | ストリーム中継 + ファイル名生成（**Node固有**：`node:http` / `node:https` / `node:stream`） | `CLIENT_STATIC_BUILD_BASEPATH`, `CLIENT_STATIC_BUILD_TIMEOUT_SECONDS`（任意）, `STATIC_EXPORT_BACKEND`（任意。`api` なら送り先が FastAPI になり、`API_BASEPATH` と `ADMIN_API_KEY` を使う） |
+| `app/api/download/route.ts` (POST) | body の `slugs` を FastAPI の `/admin/reports/static-export` に POST し、返ってきた zip ストリームを `Content-Disposition: attachment; filename=kouchou-ai-<JST>.zip` で中継。API は組み立てが終わるまで応答しないので、global fetch（undici の headersTimeout 300 秒）ではなく `node:http(s)` で呼び（`requestStaticBuild.ts`、#1125）、無通信の待ち時間の上限（既定 30 分）を超えたら 504、接続できなければ 502 の JSON を返す | ストリーム中継 + ファイル名生成（**Node固有**：`node:http` / `node:https` / `node:stream`） | `API_BASEPATH`, `ADMIN_API_KEY`, `CLIENT_STATIC_BUILD_TIMEOUT_SECONDS`（任意） |
 | `app/api/admin/reports/[slug]/config/route.ts` (GET) | `/admin/reports/{slug}/config` 中継。**`ADMIN_API_KEY` をブラウザに出さないための proxy 層**。`reuse/[slug]/page.tsx` と `DuplicateReportDialog.tsx` の client fetch が経由 | proxy | `ADMIN_API_KEY`, `API_BASEPATH ?? NEXT_PUBLIC_API_BASEPATH` |
 | `app/api/healthcheck/route.ts` (GET) | `{status:"ok"}` を返すだけ。middleware の Basic 認証を bypass する対象 | 静的応答 | なし |
 
@@ -113,7 +115,7 @@
 
 （注: 初版で挙げた `dev` script と `src/index.ts` の不一致は解消済み。現在の `dev` は `tsx watch src/index.ts`。）
 
-レポートのデータに依存しない shell ビルド（public-viewer の `build:shell`）と、Python 標準ライブラリだけで配布物を組み立てる `apps/api/src/services/shell_export.py`（`package_shell`）が main に入っている（手順は [static-shell-export.md](./static-shell-export.md)）。admin の `/api/download` は、`STATIC_EXPORT_BACKEND=api` のとき FastAPI の書き出し API（`POST /admin/reports/static-export`）を中継する。未設定のときは今も上記の `/build` を中継する。
+レポートのデータに依存しない shell ビルド（public-viewer の `build:shell`）と、Python 標準ライブラリだけで配布物を組み立てる `apps/api/src/services/shell_export.py`（`package_shell`）が main に入っている（手順は [static-shell-export.md](./static-shell-export.md)）。admin の `/api/download` は、FastAPI の書き出し API（`POST /admin/reports/static-export`）を中継する。上記の `/build` は廃止した。
 
 ---
 

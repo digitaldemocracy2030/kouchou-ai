@@ -13,7 +13,6 @@ Remember that Kouchou-AI is a broadlistening system for the Digital Democracy 20
 - Locate the API (FastAPI) in `apps/api/` and expect it on port 8000.
 - Locate the public viewer (Next.js) in `apps/public-viewer/` and expect it on port 3000.
 - Locate the admin app (Next.js) in `apps/admin/` and expect it on port 4000.
-- Locate the static site builder in `apps/static-site-builder/` and expect it on port 3200.
 - Expect the optional Ollama service on port 11434 for local LLM usage.
 - Expect Ollama to use the `gemma4:e4b` model by default (set `LOCAL_LLM_REASONING_EFFORT=none` to turn its thinking off).
 
