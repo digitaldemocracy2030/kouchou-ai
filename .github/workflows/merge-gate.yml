@@ -1,0 +1,111 @@
+name: Merge Gate
+
+# main に入れてよいかを 1 つのチェック「merge-gate」にまとめる。
+# 必須チェックにするため、paths で絞らずにすべての PR で動かす（絞ると、動かなかった PR が merge できなくなる）。
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # PR では新しい push が来たら古い実行をやめる。main の実行は 1 件ずつ残す
+  group: merge-gate-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  fullstack-e2e:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check whether only documents changed
+        id: changes
+        run: |
+          # PR の checkout は main との merge commit なので、1 つ目の親との差が PR の変更になる
+          # 差が読めないときは、ここで失敗させる（空の一覧を「文書だけ」と取り違えない）
+          other=all
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(git diff --name-only HEAD^1 HEAD)
+            other=$(grep -vE '^docs/|\.md$' <<< "$files" || true)
+          fi
+          if [ -z "$other" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "文書だけの変更なので、通しの E2E は動かしません"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up pnpm
+        if: steps.changes.outputs.run == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9.15.4
+
+      - name: Set up Node.js
+        if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: ./pnpm-lock.yaml
+
+      - name: Install Playwright
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          pnpm install --frozen-lockfile --filter @kouchou-ai/e2e-tests
+          pnpm --filter @kouchou-ai/e2e-tests exec playwright install --with-deps chromium
+
+      - name: Run full-stack E2E
+        if: steps.changes.outputs.run == 'true'
+        run: test/e2e/scripts/fullstack.sh
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fullstack-e2e-report
+          path: |
+            ./test/e2e/playwright-report/
+            ./test/e2e/test-results/
+          retention-days: 14
+
+  merge-gate:
+    needs: fullstack-e2e
+    # 前のジョブが失敗しても必ず動かす。スキップされたジョブは、必須チェックでは成功として扱われるため
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check the full-stack E2E
+        env:
+          RESULT: ${{ needs.fullstack-e2e.result }}
+        run: |
+          echo "fullstack-e2e: $RESULT"
+          [ "$RESULT" = success ]
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the gate itself
+        run: python3 -m unittest discover -s .github/scripts -p 'test_merge_gate.py'
+
+      - name: Wait for the other workflows of this pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/merge_gate.py
