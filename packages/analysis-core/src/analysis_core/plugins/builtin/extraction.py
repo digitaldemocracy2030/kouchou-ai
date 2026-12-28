@@ -41,11 +41,14 @@ def extraction_plugin(
         - workers: Number of parallel workers
         - limit: Maximum comments to process
         - properties: Additional property columns to include
+        - timeout_seconds (optional): Per-request timeout
     """
     # Import here to avoid circular imports
     from analysis_core.steps.extraction import extraction as extraction_impl
 
     step_config = config.get("extraction", config)
+    # 省略できるオプションは、未定義キーをエラーにする workflow の補間を通さずに読む。
+    full_extraction = inputs.config.get("extraction") or {}
     legacy_config = build_legacy_runtime_config(ctx, inputs, include_input=True, include_token_usage=True)
     legacy_config["extraction"] = {
         "model": step_config.get("model", ctx.model),
@@ -53,7 +56,7 @@ def extraction_plugin(
         "workers": step_config.get("workers", 1),
         "limit": step_config.get("limit", 1000),
         "properties": step_config.get("properties", []),
-        "timeout_seconds": step_config.get("timeout_seconds"),
+        "timeout_seconds": step_config.get("timeout_seconds", full_extraction.get("timeout_seconds")),
     }
 
     # Run the extraction
