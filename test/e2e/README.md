@@ -75,6 +75,22 @@ pnpm run test:debug
 pnpm run report
 ```
 
+## 本物の API と分析を通すテスト（fullstack）
+
+上のテストは、画面を dummy-server につないで確かめます。API・分析・画面の**つなぎ目**が壊れていないかは、`fullstack/` のテストで確かめます。利用者と同じ `compose.yaml` で全体を起動し、外部の AI だけを偽物（`fullstack/fake-llm.mjs`）に替えて、「CSV を選ぶ → 分析 → 公開 → 公開画面で読む → 非公開に戻す」を通します。
+
+```bash
+# リポジトリのルートで。API キーは不要で、料金もかかりません
+test/e2e/scripts/fullstack.sh
+# 終わっても止めない（管理画面 http://localhost:14200、公開画面 http://localhost:13200）
+KEEP=1 test/e2e/scripts/fullstack.sh
+```
+
+- 手元の `.env` とレポートは使いません。レポートはテスト用のボリュームに作り、終わると消します
+- 落ちたときは `playwright-report/` に、画面の記録とコンテナのログ（`containers.log`）が残ります
+- 分析に AI の呼び出しを足したら、`fake-llm.mjs` の `ANSWERS` にも答えを足してください。知らない呼び出しには 400 を返します
+- CI では `merge-gate.yml` がすべての PR で動かします。`merge-gate` のチェックは、このテストと、その PR で動いたほかの workflow がすべて成功すると緑になります。落ちた workflow を再実行したら、`merge-gate` も再実行してください
+
 ## ディレクトリ構造とテストファイル
 
 ```
