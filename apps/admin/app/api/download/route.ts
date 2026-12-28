@@ -10,6 +10,9 @@ function jsonResponse(status: number, message: string): Response {
   });
 }
 
+// 失敗の理由を読むのを待つ上限。応答の途中で止まっても、すぐに失敗を返す
+const FAILURE_DETAIL_TIMEOUT_MS = 5000;
+
 type ExportTarget = { url: string; body: string; headers?: Record<string, string> };
 
 /**
@@ -54,11 +57,12 @@ export async function POST(req: NextRequest) {
     return jsonResponse(500, target);
   }
   const timeoutMs = staticBuildTimeoutMs();
+  const abortController = new AbortController();
   let buildRes: Awaited<ReturnType<typeof requestStaticBuild>>;
   try {
     buildRes = await requestStaticBuild(target.url, target.body, {
       timeoutMs,
-      signal: req.signal,
+      signal: AbortSignal.any([req.signal, abortController.signal]),
       headers: target.headers,
     });
   } catch (error) {
@@ -74,7 +78,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (buildRes.status < 200 || buildRes.status >= 300) {
+    const timer = setTimeout(() => abortController.abort(), FAILURE_DETAIL_TIMEOUT_MS);
     const detail = await readFailureDetail(buildRes.body);
+    clearTimeout(timer);
     console.error(`Static export failed with status ${buildRes.status}: ${detail ?? "no detail"}`);
     return detail ? jsonResponse(buildRes.status, detail) : jsonResponse(500, "Build failed");
   }

@@ -173,6 +173,18 @@ describe("STATIC_EXPORT_BACKEND=api", () => {
     expect(await res.json()).toEqual({ message: "No ready public reports to export" });
   });
 
+  it("失敗の応答が途中で止まっても、待ち続けずに 500 の JSON を返す", async () => {
+    process.env.API_BASEPATH = await startBuilder((_req, res) => {
+      res.writeHead(503, { "Content-Type": "application/json" });
+      res.write('{"detail":');
+    });
+
+    const res = await POST(downloadRequest());
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ message: "Build failed" });
+  }, 15_000);
+
   it("管理キーが無ければ、API を呼ばずに理由を返す", async () => {
     const handler = jest.fn();
     process.env.API_BASEPATH = await startBuilder(handler);
