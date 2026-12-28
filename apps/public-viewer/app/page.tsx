@@ -97,6 +97,10 @@ export default async function Page() {
     }
     const apiUrl = getApiBaseUrl();
     const errorMessage = e instanceof Error ? e.message : String(e);
-    return <ApiConnectionError apiUrl={apiUrl} errorMessage={errorMessage} isServerSide={true} />;
+    return (
+      <main>
+        <ApiConnectionError apiUrl={apiUrl} errorMessage={errorMessage} isServerSide={true} />
+      </main>
+    );
   }
 }

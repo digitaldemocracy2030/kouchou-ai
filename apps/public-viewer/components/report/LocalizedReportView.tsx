@@ -25,7 +25,7 @@ export function LocalizedReportView({ result, reporter }: { result: Result; repo
   const showUntranslatedNote = language !== DEFAULT_LANGUAGE && !hasReportTranslation(result, language);
 
   return (
-    <Box className="container" mt="8">
+    <Box as="main" className="container" mt="8">
       <Flex maxW={"750px"} mx={"auto"} mb={4} justifyContent={"flex-end"} alignItems={"center"} gap={3} flexWrap="wrap">
         <LanguageToggle />
       </Flex>

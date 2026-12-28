@@ -240,3 +240,23 @@ describe("ReportListShell", () => {
     expect(screen.queryByText("レポートが0件です")).not.toBeInTheDocument();
   });
 });
+
+describe("本文の範囲を示す main が、どの状態でも 1 つだけある", () => {
+  const listUrl = "/base/data/reports.json";
+  const reportUrl = "/base/data/reports/r.json";
+  const pending = new Promise<Reply>(() => {});
+  it.each<[string, ReactNode, string, Reply | Promise<Reply>]>([
+    ["レポート：表示", <ReportShell key="s" />, reportUrl, { body: report("問い") }],
+    ["レポート：読み込み中", <ReportShell key="s" />, reportUrl, pending],
+    ["レポート：見つからない", <ReportShell key="s" />, reportUrl, { status: 404 }],
+    ["レポート：取得の失敗", <ReportShell key="s" />, reportUrl, { status: 500 }],
+    ["一覧：表示", <ReportListShell key="s" />, listUrl, { body: [] }],
+    ["一覧：読み込み中", <ReportListShell key="s" />, listUrl, pending],
+    ["一覧：取得の失敗", <ReportListShell key="s" />, listUrl, { status: 500 }],
+  ])("%s", async (_, shell, url, reply) => {
+    pathname = "/base/r/";
+    files[url] = reply;
+    await renderShell(shell);
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+  });
+});

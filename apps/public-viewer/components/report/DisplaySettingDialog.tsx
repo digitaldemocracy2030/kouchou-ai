@@ -37,7 +37,7 @@ export function DisplaySettingDialog({
 
   return (
     <DialogRoot lazyMount open={true} onOpenChange={onClose}>
-      <DialogContent>
+      <DialogContent aria-label={messages.displaySettings}>
         <DialogBody>
           {/* 全体に影響する設定 */}
           <Box mb={6} mt={4}>
@@ -63,7 +63,12 @@ export function DisplaySettingDialog({
               <HStack gap={2} alignItems="center">
                 <Text fontSize="sm">{messages.showConvexHull}</Text>
                 <Spacer />
-                <Switch checked={showConvexHull} onChange={() => onToggleConvexHull?.(!showConvexHull)} size="sm" />
+                <Switch
+                  inputProps={{ "aria-label": messages.showConvexHull }}
+                  checked={showConvexHull}
+                  onChange={() => onToggleConvexHull?.(!showConvexHull)}
+                  size="sm"
+                />
               </HStack>
             </Box>
           </Box>

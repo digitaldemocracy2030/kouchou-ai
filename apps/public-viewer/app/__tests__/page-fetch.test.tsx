@@ -180,9 +180,10 @@ describe("レポート一覧のページ", () => {
   it("API に接続できないときは、接続先と原因を示す画面にする", async () => {
     setMode("ssr");
     api.mockRejectedValueOnce(new TypeError("fetch failed"));
-    const page = (await ListPage()) as ReactElement;
-    expect(page.type).toBe(ApiConnectionError);
-    expect(page.props).toEqual({ apiUrl: API, errorMessage: "fetch failed", isServerSide: true });
+    const page = (await ListPage()) as ReactElement<{ children: ReactElement }>;
+    expect(page.type).toBe("main");
+    expect(page.props.children.type).toBe(ApiConnectionError);
+    expect(page.props.children.props).toEqual({ apiUrl: API, errorMessage: "fetch failed", isServerSide: true });
   });
 
   it.each<[string, () => void, string, number]>([
@@ -206,10 +207,11 @@ describe("レポート一覧のページ", () => {
   ])("%sなら、エラーの応答を一覧として描かず、原因を示す画面にする", async (_name, fail, path, status) => {
     setMode("ssr");
     fail();
-    const page = (await ListPage()) as ReactElement<{ errorMessage: string }>;
-    expect(page.type).toBe(ApiConnectionError);
-    expect(page.props.errorMessage).toContain(path);
-    expect(page.props.errorMessage).toContain(String(status));
+    const page = (await ListPage()) as ReactElement<{ children: ReactElement<{ errorMessage: string }> }>;
+    const error = page.props.children;
+    expect(error.type).toBe(ApiConnectionError);
+    expect(error.props.errorMessage).toContain(path);
+    expect(error.props.errorMessage).toContain(String(status));
   });
 
   it.each<[string, () => void, RegExp]>([

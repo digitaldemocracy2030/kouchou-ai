@@ -103,7 +103,7 @@ export function ReportShell() {
 
   if (state.status === "loading") {
     return (
-      <Box className="container" mt="8" textAlign="center" py={24}>
+      <Box as="main" className="container" mt="8" textAlign="center" py={24}>
         <Spinner />
       </Box>
     );
@@ -118,7 +118,7 @@ export function ReportShell() {
     return (
       <>
         <Header />
-        <Box className="container" mt="8" textAlign="center" py={24}>
+        <Box as="main" className="container" mt="8" textAlign="center" py={24}>
           <Text mb={6}>ページが見つかりませんでした</Text>
           <Link href="/">
             <Button>トップに戻る</Button>
