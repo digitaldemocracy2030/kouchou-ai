@@ -602,6 +602,119 @@ def test_azure_other_bad_request_stays_bad_request(azure_env):
             llm.request_to_azure_chatcompletion([{"role": "user", "content": "hi"}])
 
 
+# --- Azure の設定違いを疑う案内（#592） ------------------------------------------
+
+
+@pytest.fixture
+def azure_hint(monkeypatch):
+    """案内はプロセスで 1 度だけ出すので、テストごとに未出力の状態へ戻す。"""
+    from analysis_core.services import azure_hint
+
+    monkeypatch.setattr(azure_hint, "_logged_prefixes", set())
+    return azure_hint
+
+
+def _azure_error(error_name, status=None, body=None):
+    import httpx
+    import openai
+
+    error_class = getattr(openai, error_name)
+    if status is None:
+        return error_class(request=httpx.Request("POST", "https://example.invalid/openai"))
+    return _openai_sdk_error(error_class, status, body)
+
+
+AZURE_CONFIG_ERRORS = [("NotFoundError", 404), ("APIConnectionError", None), ("BadRequestError", 400)]
+
+
+@pytest.mark.parametrize("error_name,status", AZURE_CONFIG_ERRORS)
+def test_azure_chat_config_errors_log_hint_once(azure_env, azure_hint, caplog, no_env_user_key, error_name, status):
+    error = _azure_error(error_name, status)
+    client = MagicMock()
+    client.chat.completions.create.side_effect = error
+    with caplog.at_level(logging.WARNING), patch.object(llm, "AzureOpenAI", return_value=client):
+        for _ in range(2):
+            with pytest.raises(type(error)) as raised:
+                llm.request_to_azure_chatcompletion([{"role": "user", "content": "hi"}], user_api_key=USER_KEY_MARKER)
+            assert raised.value is error  # 型名で分類する処理のため、例外は変えない
+    assert caplog.text.count("AZURE_CHATCOMPLETION_VERSION にはモデルのバージョンではなく API バージョン") == 1
+    assert USER_KEY_MARKER not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "error_name,status,body",
+    [
+        ("BadRequestError", 400, AZURE_CONTENT_FILTER_BODY),
+        ("AuthenticationError", 401, None),
+        ("RateLimitError", 429, None),
+        ("APITimeoutError", None, None),
+    ],
+)
+def test_azure_other_errors_do_not_log_hint(azure_env, azure_hint, monkeypatch, caplog, error_name, status, body):
+    monkeypatch.setenv("AZURE_EMBEDDING_ENDPOINT", "https://example.invalid")
+    monkeypatch.setenv("AZURE_EMBEDDING_API_KEY", "k")
+    monkeypatch.setenv("AZURE_EMBEDDING_VERSION", "2023-05-15")
+    monkeypatch.setenv("AZURE_EMBEDDING_DEPLOYMENT_NAME", "dep")
+    client = MagicMock()
+    client.chat.completions.create.side_effect = _azure_error(error_name, status, body)
+    client.embeddings.create.side_effect = _azure_error(error_name, status, body)
+    with caplog.at_level(logging.WARNING), patch.object(llm, "AzureOpenAI", return_value=client):
+        with pytest.raises(Exception):  # noqa: B017 - 種類は error_name ごとに異なる
+            llm.request_to_azure_chatcompletion([{"role": "user", "content": "hi"}])
+        with pytest.raises(type(client.embeddings.create.side_effect)):
+            llm.request_to_azure_embed(["x"], "m")
+    assert "API バージョン" not in caplog.text
+
+
+@pytest.mark.parametrize("error_name,status", AZURE_CONFIG_ERRORS)
+def test_azure_embedding_config_errors_log_embedding_hint(azure_hint, monkeypatch, caplog, error_name, status):
+    monkeypatch.setenv("AZURE_EMBEDDING_ENDPOINT", "https://example.invalid")
+    monkeypatch.setenv("AZURE_EMBEDDING_API_KEY", "k")
+    monkeypatch.setenv("AZURE_EMBEDDING_VERSION", "2023-05-15")
+    monkeypatch.setenv("AZURE_EMBEDDING_DEPLOYMENT_NAME", "dep")
+    error = _azure_error(error_name, status)
+    client = MagicMock()
+    client.embeddings.create.side_effect = error
+    with caplog.at_level(logging.WARNING), patch.object(llm, "AzureOpenAI", return_value=client):
+        with pytest.raises(type(error)) as raised:
+            llm.request_to_azure_embed(["x"], "m")
+    assert raised.value is error
+    assert "AZURE_EMBEDDING_VERSION にはモデルのバージョンではなく API バージョン" in caplog.text
+    assert "AZURE_CHATCOMPLETION" not in caplog.text
+
+
+@pytest.mark.parametrize("error_name,status", AZURE_CONFIG_ERRORS)
+def test_extraction_batch_error_has_hint_only_for_azure(monkeypatch, azure_hint, error_name, status):
+    def extract(text, *args):
+        raise _azure_error(error_name, status)
+
+    monkeypatch.setattr(extraction, "extract_arguments", extract)
+    messages = {}
+    for provider in ("azure", "openai"):
+        with pytest.raises(extraction.ExtractionBatchError) as error:
+            extraction.extract_batch(["x"], "p", "m", 1, provider, config={}, comment_ids=["c1"])
+        assert error.value.failures == {0: error_name}
+        messages[provider] = str(error.value)
+    hint = azure_hint.azure_config_hint("AZURE_CHATCOMPLETION")
+    assert messages["azure"] == messages["openai"] + hint
+    assert messages["openai"].endswith("詳しい理由は分析ログにあります。")
+    # 管理画面に出る status の文は redact_secrets を通る。案内の変数名が伏せられないこと
+    assert redact_secrets(messages["azure"]).endswith(hint)
+
+
+def test_azure_chat_hint_does_not_suppress_embedding_hint(azure_hint, caplog):
+    """設定する環境変数が違うので、チャットの案内を出した後でも埋め込みの案内は出す。"""
+    for prefix in ("AZURE_CHATCOMPLETION", "AZURE_EMBEDDING"):
+        azure_hint.log_azure_config_hint(_azure_error("NotFoundError", 404), prefix)
+    assert "AZURE_CHATCOMPLETION_VERSION" in caplog.text
+    assert "AZURE_EMBEDDING_VERSION" in caplog.text
+
+
+def test_extraction_batch_error_has_no_hint_for_other_azure_failures():
+    error = extraction.ExtractionBatchError({0: "AuthenticationError", 1: "APITimeoutError"}, provider="azure")
+    assert "API バージョン" not in str(error)
+
+
 def test_gemini_logs_redact_user_api_key_argument(monkeypatch, caplog, no_env_user_key):
     from google.genai import errors as real_genai_errors
 

@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 from analysis_core.config import DEFAULT_CHAT_MODEL
 from analysis_core.env_file import load_env_file
+from analysis_core.services.azure_hint import CHAT_ENV_PREFIX, EMBEDDING_ENV_PREFIX, log_azure_config_hint
 from analysis_core.services.error_summary import redact_secrets
 from analysis_core.services.rate_limit import call_with_rate_limit, chat_http_client
 from analysis_core.services.timeouts import DEFAULT_REQUEST_TIMEOUT_SECONDS, openai_flex_timeout_from_env
@@ -473,6 +474,10 @@ def request_to_azure_chatcompletion(
     except openai.BadRequestError as e:
         logging.error(f"OpenAI API bad request error: {redact_secrets(str(e), (api_key,))}")
         _raise_if_prompt_blocked(e, "Azure OpenAI")
+        log_azure_config_hint(e, CHAT_ENV_PREFIX)
+        raise
+    except (openai.NotFoundError, openai.APIConnectionError) as e:
+        log_azure_config_hint(e, CHAT_ENV_PREFIX)
         raise
     except openai.ContentFilterFinishReasonError as e:
         raise _response_blocked_error("Azure OpenAI") from e
@@ -1230,7 +1235,11 @@ def request_to_azure_embed(args, model, user_api_key: str | None = None):
         api_key=api_key,
     )
 
-    response = client.embeddings.create(input=args, model=deployment)
+    try:
+        response = client.embeddings.create(input=args, model=deployment)
+    except (openai.NotFoundError, openai.APIConnectionError, openai.BadRequestError) as e:
+        log_azure_config_hint(e, EMBEDDING_ENV_PREFIX)
+        raise
     return [item.embedding for item in response.data]
 
 
