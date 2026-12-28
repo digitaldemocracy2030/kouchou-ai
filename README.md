@@ -15,6 +15,8 @@
   - 多数派攻撃（同じ内容の大量投稿）への対処（検討中、[#345](https://github.com/digitaldemocracy2030/kouchou-ai/issues/345)）
 
 > **まず試したい方へ（書籍を読んだ方も）**: インストールなしで使える[ブラウザ版](https://digitaldemocracy2030.github.io/kouchou-ai-serverless/)がおすすめです。このリポジトリはサーバで動く、機能がすべてそろった版で、下記の環境構築が必要です。試し方の道順は[書籍を読んだ方へ](https://digitaldemocracy2030.github.io/kouchou-ai/book)にまとめています。
+>
+> どんなところで使われているかは、公式サイトの[広聴AIの活用事例](https://dd2030.org/kouchou-ai/case)で紹介しています。
 
 ## 前提条件
 
