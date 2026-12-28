@@ -1,5 +1,5 @@
-import type { Argument } from "@/type";
-import { type FilterParams, filterArgumentIds } from "./attributeFilterUtils";
+import type { Argument, Config } from "@/type";
+import { type FilterParams, filterArgumentIds, getAttributeDisplayNames } from "./attributeFilterUtils";
 
 // 空欄の属性の表し方は入力経路で異なる。
 // - スプレッドシート取り込み・CLI の CSV: 属性列が全部空欄の回答は attributes=null、一部だけ空欄なら値が null
@@ -112,5 +112,55 @@ describe("filterArgumentIds", () => {
     it("有効にしていない範囲では絞り込まない", () => {
       expect(filterArgumentIds(ages, { ...range, enabledRanges: { age: false }, textSearch: "意見" })).toHaveLength(7);
     });
+  });
+});
+
+describe("getAttributeDisplayNames", () => {
+  const shown = (names: string[], opinion_classification?: unknown) =>
+    names.map((name) => getAttributeDisplayNames(names, { opinion_classification } as Config).get(name));
+  const label = (id: string, name: unknown) => ({ id, name, includes: "定義" });
+  const defaults = ["hate_or_insult", "policy_proposal", "age"];
+  const defaultNames = ["侮辱・ヘイト表現", "政策・制度への提案", "age"];
+
+  it("利用者が定義したラベルと、ID で書いた既定ラベルを、名前にする", () => {
+    const labels = [label(" safety ", " 安全上の指摘 "), "policy_proposal"];
+    expect(shown(["safety", "policy_proposal", "age"], { enabled: true, labels })).toEqual([
+      "安全上の指摘",
+      "政策・制度への提案",
+      "age",
+    ]);
+  });
+
+  it.each([[undefined], [null], [[]]])("labels が %j なら、既定ラベルの名前を使う", (labels) => {
+    expect(shown(defaults, { enabled: true, labels })).toEqual(defaultNames);
+  });
+
+  it("既定の ID を定義し直していれば、その名前を使う", () => {
+    expect(shown(["policy_proposal"], { enabled: true, labels: [label("policy_proposal", "提案")] })).toEqual(["提案"]);
+  });
+
+  it.each([
+    ["意見の分類が無効", { enabled: false, labels: [label("policy_proposal", "提案")] }],
+    ["意見の分類の設定が無い", undefined],
+    ["labels に載っていない ID", { enabled: true, labels: ["question"] }],
+    ["壊れた labels", { enabled: true, labels: "policy_proposal" }],
+    ["壊れたラベル", { enabled: true, labels: [null, 1, label("policy_proposal", " "), label("hate_or_insult", 3)] }],
+  ])("%sなら、属性名のまま出す", (_name, setting) => {
+    expect(shown(defaults, setting)).toEqual(defaults);
+  });
+
+  it("config の無いレポートでも、属性名のまま出す", () => {
+    expect([...getAttributeDisplayNames(["age"], undefined)]).toEqual([["age", "age"]]);
+  });
+
+  it("同じ名前のラベルや、同じ名前の入力属性があれば、ID を添えて区別する", () => {
+    const labels = [label("a", "課題"), label("b", "課題"), label("c", "地域"), label("d", "提案")];
+    expect(shown(["a", "b", "c", "地域", "d"], { enabled: true, labels })).toEqual([
+      "課題（a）",
+      "課題（b）",
+      "地域（c）",
+      "地域",
+      "提案",
+    ]);
   });
 });

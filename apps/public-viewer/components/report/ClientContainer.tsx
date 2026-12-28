@@ -28,6 +28,7 @@ import {
   computeAttributeMetas,
   countActiveFilters,
   filterArgumentIds,
+  getAttributeDisplayNames,
   hasActiveFilters,
 } from "./attributeFilterUtils";
 import { applyTreemapDensityFilter, resolveFilteredTreemapLevel } from "./treemapContext";
@@ -103,6 +104,14 @@ export function ClientContainer({ result }: Props) {
 
   // --- 属性メタデータ（純粋な派生データなのでuseMemoで計算） ---
   const attributeMetas = useMemo(() => computeAttributeMetas(result.arguments), [result.arguments]);
+  const attributeDisplayNames = useMemo(
+    () =>
+      getAttributeDisplayNames(
+        attributeMetas.map(({ name }) => name),
+        result.config,
+      ),
+    [attributeMetas, result.config],
+  );
 
   // --- 属性フィルター状態 ---
   const [attributeFilters, setAttributeFilters] = useState<AttributeFilters>({});
@@ -330,6 +339,7 @@ export function ClientContainer({ result }: Props) {
           onClose={() => setOpenAttributeFilter(false)}
           onApplyFilters={handleApplyAttributeFilters}
           attributes={attributeMetas}
+          displayNames={attributeDisplayNames}
           initialFilters={attributeFilters}
           initialNumericRanges={numericRanges}
           initialEnabledRanges={enabledRanges}

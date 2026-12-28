@@ -6,6 +6,7 @@ import type { Argument, Result } from "@/type";
 import { Box, Button, Heading, Text } from "@chakra-ui/react";
 import type { Data } from "plotly.js";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { getAttributeDisplayNames } from "./attributeFilterUtils";
 import {
   DEFAULT_EXPLORATION,
   type ExplorationSettings,
@@ -160,6 +161,7 @@ function ExplorationBody({
   const target = useRef<HTMLInputElement>(null);
   const opinions = useMemo(() => coordinateOpinions(result.arguments), [result.arguments]);
   const keys = useMemo(() => categoryKeys(opinions), [opinions]);
+  const displayNames = useMemo(() => getAttributeDisplayNames(keys, result.config), [keys, result.config]);
   const hasStance = useMemo(() => opinions.some((opinion) => opinionStance(opinion) !== undefined), [opinions]);
   const usable = useMemo(() => explorationSettings(settings, opinions, keys), [settings, opinions, keys]);
   const deferred = useDeferredValue(usable);
@@ -228,7 +230,7 @@ function ExplorationBody({
                     <option value="">{copy.none}</option>
                     {keys.map((key) => (
                       <option key={key} value={key}>
-                        {key}
+                        {displayNames.get(key)}
                       </option>
                     ))}
                   </select>

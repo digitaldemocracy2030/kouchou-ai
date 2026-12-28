@@ -8,7 +8,7 @@
 
 1. `args.csv` の意見1件ごとにLLMへ問い合わせ、各ラベルに該当するかを `true` / `false` で受け取る。
 2. `opinion_classifications.csv`（`arg-id` と、ラベルごとの `yes` / `no` 列）と、件数・比率をまとめた `opinion_classification_summary.json` を書く。
-3. `opinion_classification.enabled` が `true` のとき、`hierarchical_aggregation` が `opinion_classifications.csv` を見つけると、`hierarchical_result.json` の `arguments[].attributes` にラベルを追加する。元コメントの `attribute_*` 列と同じ場所なので、公開ビューアの属性フィルタ（`AttributeFilterDialog`）でそのまま絞り込める。ビューア側の変更は不要。
+3. `opinion_classification.enabled` が `true` のとき、`hierarchical_aggregation` が `opinion_classifications.csv` を見つけると、`hierarchical_result.json` の `arguments[].attributes` にラベルを追加する。元コメントの `attribute_*` 列と同じ場所なので、公開ビューアの属性フィルタ（`AttributeFilterDialog`）でそのまま絞り込める。属性名はラベルの `id` のままで、ビューアが公開結果の `config.opinion_classification` を読んで名称を表示する。
 
 ラベルはコメント単位ではなく **意見（argument）単位** です。1つのコメントから抽出された複数の意見がそれぞれ別のラベルを持ちます。
 
@@ -75,8 +75,8 @@
 
 | 項目 | 必須 | 説明 |
 |---|---|---|
-| `id` | ✅ | 英字で始まり、英数字と `_` だけの 64 文字以内。CSV の列名と、ビューアの属性名になります。`stance_score`・`novelty_score` は他のステップが使うので使えません |
-| `name` | ✅ | ラベルの名前。プロンプトとサマリーに入ります |
+| `id` | ✅ | 英字で始まり、英数字と `_` だけの 64 文字以内。CSV の列名と、結果の `attributes` の属性名になります。`stance_score`・`novelty_score` は他のステップが使うので使えません |
+| `name` | ✅ | ラベルの名前。プロンプトとサマリーに入り、ビューアにも表示されます |
 | `includes` | ✅ | 該当するものの定義 |
 | `excludes` | - | 該当しないものの定義。境界で判定が揺れやすいものを書くと安定します |
 
@@ -86,7 +86,7 @@
 - `prompt` を自分で書く場合は、その中の定義が使われます。このときだけ、定義の無い任意のIDの文字列（例: `"question"`）も書けます
 - 誤り（IDの形式、重複、必須項目の欠け、定義の無いIDを `prompt` なしで書いた、など）は、実行前の設定検査で止まります。抽出を終えてから意見分類で止まることはありません
 - 定義した内容は `opinion_classification_summary.json` の `label_definitions` に残ります。比率は定義に対してだけ意味を持つので、数字を示すときはこの定義を添えてください
-- ビューアの属性フィルタには、今は `name` ではなく `id` が属性名として出ます。読み手に分かる `id` を付けてください
+- ビューアの属性フィルタと「意見のグループを切り直す」の選択肢には、`name` が出ます（既定のラベルは上の表の名称）。同じ `name` のラベルや、同じ名前の入力属性があるときは「`name`（`id`）」と出して区別します。定義の無い任意のIDは、`id` のまま出ます
 - 意見分類が有効で、入力 CSV に `attribute_<ラベルID>` 列があると、分析前の入力検証でエラーになります。CSV の列名かラベルの `id` を変更してください
 
 ## 出力

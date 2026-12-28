@@ -243,3 +243,23 @@ describe("ReportExploration と、作成者のグラフの設定", () => {
     expect(screen.getByTestId("chart")).toBeInTheDocument();
   });
 });
+
+it("話題・理由の選択肢には意見の分類ラベルの名前を出し、共有リンクには ID を入れる", async () => {
+  const labelled = opinions.map((o, i) => ({ ...o, attributes: { safety: i % 2 ? "yes" : "no" } }));
+  const config = {
+    question: "問い",
+    intro: "",
+    opinion_classification: { enabled: true, labels: [{ id: "safety", name: "安全上の指摘", includes: "定義" }] },
+  } as unknown as Result["config"];
+  const { container } = await renderAt("/report/", makeResult(labelled, { config }));
+  openPanel();
+  const option = within(field("話題")).getByRole("option", { name: "安全上の指摘" });
+  expect(option).toHaveValue("safety");
+
+  fireEvent.change(field("話題"), { target: { value: "safety" } });
+  fireEvent.change(slider("話題の重み"), { target: { value: "10" } });
+  fireEvent.change(slider("グループ数"), { target: { value: "2" } });
+  expect(listedGroups(container)).toEqual(["ac", "bd"]);
+  fireEvent.click(screen.getByRole("button", { name: "この見方のリンクを作る" }));
+  expect(shareLink().searchParams.get("topicField")).toBe("safety");
+});

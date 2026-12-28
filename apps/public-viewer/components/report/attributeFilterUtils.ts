@@ -1,5 +1,5 @@
 // 属性フィルターのユーティリティ（型定義・フィルタロジック・メタデータ計算）
-import type { Argument } from "@/type";
+import type { Argument, Config } from "@/type";
 
 // ============================================================================
 // 型定義
@@ -155,4 +155,49 @@ export function computeAttributeMetas(args: Argument[]): AttributeMeta[] {
           : undefined,
     };
   });
+}
+
+// ============================================================================
+// 表示名
+// ============================================================================
+
+/** analysis-core の opinion_labels.py にある既定ラベルの名前 */
+const DEFAULT_LABEL_NAMES = new Map([
+  ["hate_or_insult", "侮辱・ヘイト表現"],
+  ["policy_proposal", "政策・制度への提案"],
+]);
+
+/** 意見の分類ラベルの ID → 名前。名前の分からない ID は入れない */
+function opinionLabelNames(config: Config | undefined): Map<string, string> {
+  const setting = config?.opinion_classification;
+  if (setting?.enabled !== true) return new Map();
+  const labels = setting.labels ?? [];
+  if (!Array.isArray(labels)) return new Map();
+  if (labels.length === 0) return DEFAULT_LABEL_NAMES;
+
+  const names = new Map<string, string>();
+  for (const label of labels) {
+    if (typeof label === "string") {
+      const name = DEFAULT_LABEL_NAMES.get(label.trim());
+      if (name) names.set(label.trim(), name);
+    } else if (typeof label?.id === "string" && typeof label.name === "string" && label.name.trim()) {
+      names.set(label.id.trim(), label.name.trim());
+    }
+  }
+  return names;
+}
+
+/**
+ * 属性名 → 画面に出す名前。意見の分類ラベルは ID が属性名になっているので、ラベルの名前に置き換える。
+ * 置き換えた名前がほかの属性と重なるときは「名前（ID）」にして区別する。
+ */
+export function getAttributeDisplayNames(attributeNames: string[], config: Config | undefined): Map<string, string> {
+  const labelNames = opinionLabelNames(config);
+  const shown = attributeNames.map((name) => labelNames.get(name) ?? name);
+  return new Map(
+    attributeNames.map((name, i) => {
+      const duplicated = shown.some((other, j) => j !== i && other === shown[i]);
+      return [name, duplicated && shown[i] !== name ? `${shown[i]}（${name}）` : shown[i]];
+    }),
+  );
 }
