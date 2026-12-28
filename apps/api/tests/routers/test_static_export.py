@@ -232,6 +232,20 @@ def test_broken_report_is_named(client, env, name, content):
     assert "first/index.html" in export(client, ["first"])
 
 
+def test_report_that_cannot_be_serialized_is_named(client, monkeypatch):
+    load = static_export.load_public_report_body
+    monkeypatch.setattr(
+        static_export,
+        "load_public_report_body",
+        lambda slug, visibility: {"broken": object()} if slug == "second" else load(slug, visibility),
+    )
+
+    response = client.post(URL, headers=ADMIN, json={})
+
+    assert response.status_code == 500
+    assert "second" in response.json()["detail"]
+
+
 def test_leaves_no_temporary_files(client, env, monkeypatch):
     created = []
     original = tempfile.TemporaryFile
