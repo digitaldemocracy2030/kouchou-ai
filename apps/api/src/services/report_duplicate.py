@@ -25,7 +25,7 @@ from src.services.report_launcher import disable_umap_model_saving, launch_repor
 from src.services.report_status import add_new_report_to_status_from_config, delete_report_from_status, slug_exists
 from src.services.report_sync import ReportSyncService
 from src.utils.logger import setup_logger
-from src.utils.slug_utils import validate_slug
+from src.utils.slug_utils import reject_reserved_slug, validate_slug
 
 logger = setup_logger()
 
@@ -435,6 +435,7 @@ def duplicate_report(
     requested_slug = (payload.new_slug or "").strip()
     new_slug = requested_slug or _generate_slug(source_slug)
     validate_slug(new_slug)
+    reject_reserved_slug(new_slug)
 
     lock_path = acquire_duplicate_lock(new_slug)
     created_any = False
