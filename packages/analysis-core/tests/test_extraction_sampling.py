@@ -107,9 +107,11 @@ def test_sampled_run_reports_the_same_comments_everywhere(tmp_path, monkeypatch,
     write_comments_without_opinions(comments, relations, config)
     rows = pl.read_csv(report / "comments_without_opinions.csv", infer_schema_length=0)
     reasons = dict(zip(rows["comment-id"], rows["reason"], strict=True))
-    assert reasons.pop("empty") == "本文が空"
-    assert reasons.pop(picked[-1]) == "要確認：意見が取り出されなかった"
-    assert reasons == {i: "件数の上限により対象外" for i in all_ids if i not in picked}
+    assert reasons == {
+        "empty": "本文が空",
+        **{i: "件数の上限により対象外" for i in all_ids if i not in picked},
+        picked[-1]: "要確認：意見が取り出されなかった",
+    }
 
 
 @pytest.mark.parametrize(
