@@ -4,11 +4,12 @@ name: how-to-use reminder
 # docs/user-guide/how-to-use.md を更新していない場合に、PR へリマインダーを
 # コメントする。CI をブロックしない（常に成功で終了する）非ブロッキングチェック。
 #
-# 外部フォーク PR でもコメントできるよう pull_request_target を使う。
-# PR の head コードは一切 checkout／実行せず、REST API 呼び出しのみ行うため安全。
+# pull_request_target は公開リポジトリでは GitHub が既定で止めるため、pull_request を使う。
+# フォークからの PR と Dependabot の実行ではトークンが読み取り専用になり
+# コメントできないので、対象から外す。
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
     paths:
@@ -22,6 +23,7 @@ permissions:
 
 jobs:
   remind:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
