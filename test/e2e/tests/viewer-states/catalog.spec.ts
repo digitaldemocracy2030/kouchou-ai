@@ -74,7 +74,7 @@ test("スマホは一覧を初期表示し明示設定を尊重する", async ({
     )
     .toBeLessThanOrEqual(1);
   // 図の下の一行の説明は、図を縮めずに枠の外へ出す（#1212）
-  const caption = page.getByText("縦軸・横軸に意味はありません。", { exact: false });
+  const caption = page.getByText("縦軸・横軸に意味はありません", { exact: true });
   await expect(caption).toBeVisible();
   const plotBox = await plot.boundingBox();
   const captionBox = await caption.boundingBox();

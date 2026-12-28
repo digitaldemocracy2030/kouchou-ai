@@ -168,7 +168,7 @@ describe("全画面ツールバーの言語切替", () => {
 });
 
 describe("散布図の下の一行の説明（#1212）", () => {
-  const CAPTION = "点 1 つが意見 1 件です。近い点ほど内容が似ています。縦軸・横軸に意味はありません。";
+  const CAPTION = "縦軸・横軸に意味はありません";
   const result = structuredClone(fixture) as unknown as Result;
 
   afterEach(() => {
@@ -177,7 +177,7 @@ describe("散布図の下の一行の説明（#1212）", () => {
   });
 
   it.each(["scatterAll", "scatterDetail", "scatterDensity"])(
-    "%s では「?」を開かなくても、点と距離と軸の見方が読める",
+    "%s では「?」を開かなくても、軸に意味がないことが読める",
     async (selectedChart) => {
       await renderFullscreen({ result, selectedChart, isFullscreen: false });
       expect(screen.getByText(CAPTION)).toBeVisible();
@@ -219,6 +219,6 @@ describe("散布図の下の一行の説明（#1212）", () => {
       </Provider>,
     );
     await flush();
-    expect(screen.getByText(/Each point is one opinion/)).toBeVisible();
+    expect(screen.getByText("The axes have no meaning")).toBeVisible();
   });
 });
