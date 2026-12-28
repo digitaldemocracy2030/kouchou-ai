@@ -36,7 +36,8 @@ def get_app():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # ストレージからファイルを初期化
+    # ストレージからファイルを初期化。レポート一覧を読めないときは例外になり、ここで起動が止まる
+    # （空の一覧で動くと、次の保存でストレージの一覧を消してしまうため）
     slogger.info(f"Initializing files from storage (type: {settings.STORAGE_TYPE})")
     success = initialize_from_storage()
     if success:

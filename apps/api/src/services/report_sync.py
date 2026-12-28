@@ -10,6 +10,21 @@ from src.utils.logger import setup_logger
 logger = setup_logger()
 
 
+class StatusRestoreError(Exception):
+    """レポート一覧（report_status.json）を起動時に読めなかったことを表す例外"""
+
+
+def _read_status_file(path: Path) -> dict:
+    """一覧を読む。壊れていれば StatusRestoreError（非公開レポートの題名を含むので、中身は出さない）"""
+    try:
+        report_status = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        raise StatusRestoreError(f"{path.name} is not valid JSON") from None
+    if not isinstance(report_status, dict):
+        raise StatusRestoreError(f"{path.name} is not a JSON object")
+    return report_status
+
+
 class ReportSyncService:
     REMOTE_INPUT_DIR_PREFIX = "inputs"
     REMOTE_REPORT_DIR_PREFIX = "outputs"
@@ -196,6 +211,44 @@ class ReportSyncService:
             logger.error(f"ステータスファイルのダウンロードに失敗しました: {e}")
             return False
 
+    def restore_status_file(self) -> None:
+        """起動時に、ストレージからレポート一覧を復元する。読めなければ起動を止めるために例外を投げる
+
+        読めないまま空の一覧で動くと、次にレポートが完成したときの同期で、ストレージの一覧を
+        上書きして失う。通信エラーの再試行は Azure の SDK が行うので、ここでは繰り返さない。
+
+        Raises:
+            StatusRestoreError: 一覧を読めない、壊れている、またはレポートの出力があるのに一覧が無い場合
+        """
+        local_path = self.LOCAL_STATUS_FILE_PATH
+        if local_path.exists() and local_path.stat().st_size > 0:
+            try:
+                report_status = _read_status_file(local_path)
+            except StatusRestoreError as e:
+                raise StatusRestoreError(f"Local report list is broken: {local_path} ({e})") from None
+            if report_status:
+                logger.info("ローカルにレポート一覧があるため、ダウンロードをスキップします")
+                return
+
+        remote_path = f"{self.REMOTE_STATUS_FILE_PREFIX}/report_status.json"
+        try:
+            found = self.storage_service.fetch_file(remote_path, str(local_path))
+            lost = not found and self.storage_service.has_files(f"{self.REMOTE_REPORT_DIR_PREFIX}/")
+        except Exception as e:
+            raise StatusRestoreError(f"Failed to read {remote_path} from storage: {e}") from e
+        if lost:
+            raise StatusRestoreError(f"{remote_path} is missing in storage although report outputs exist")
+        if not found:
+            logger.info("保存済みのレポートが無いため、空の一覧で始めます")
+            return
+
+        try:
+            _read_status_file(local_path)
+        except StatusRestoreError as e:
+            # 残すと、ストレージ側を直して再起動しても、壊れたローカルの一覧を読んでしまう
+            local_path.unlink()
+            raise StatusRestoreError(f"{remote_path} in storage is broken ({e})") from None
+
     def _download_directory_from_storage(
         self,
         remote_dir_prefix: str,
@@ -316,14 +369,13 @@ def initialize_from_storage() -> bool:
     """サーバー起動時にストレージからファイルを初期化する
 
     Returns:
-        bool: 初期化に成功した場合はTrue、失敗した場合はFalse
+        bool: 初期化に成功した場合はTrue、一覧以外の取得に失敗した場合はFalse
+
+    Raises:
+        StatusRestoreError: レポート一覧を読めなかった場合（起動を止める）
     """
     report_sync_service = ReportSyncService()
-    try:
-        status_success = report_sync_service.download_status_file_from_storage()
-    except Exception as e:
-        logger.error(f"ステータスファイルのダウンロードに失敗しました: {e}")
-        return False
+    report_sync_service.restore_status_file()
     try:
         reports_success = report_sync_service.download_all_report_results_from_storage()
     except Exception as e:
@@ -341,4 +393,4 @@ def initialize_from_storage() -> bool:
         logger.error(f"入力ファイルのダウンロードに失敗しました: {e}")
         return False
 
-    return status_success and reports_success and config_success and input_success
+    return reports_success and config_success and input_success

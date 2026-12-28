@@ -11,6 +11,23 @@ API 起動時は `initialize_from_storage()` で status / reports / configs / in
 
 したがって、運用上の backup / restore は API scrape ではなく storage 直接操作を基準にします。
 
+## 一覧を読めないとき、API は起動しない
+
+`status/report_status.json` は、どのレポートがあるかと、公開・限定公開・非公開の別を持つ唯一のファイルです。
+読めないまま空の一覧で動くと、次にレポートが完成したときに storage の一覧を上書きして失うので、
+API は次の場合に起動を止め、理由をログに `StatusRestoreError` として出します。
+
+| ログの内容 | 状態 | 対処 |
+|---|---|---|
+| `Failed to read ...` | 通信や権限のエラーで読めない | 権限と storage の状態を確かめる。一時的な障害なら、コンテナの再起動で回復する |
+| `... in storage is broken` | JSON として壊れている | 手元の控えなどから正しい一覧を置き直す |
+| `... is missing in storage although report outputs exist` | レポートの出力（`outputs/`）はあるのに一覧が無い | 同上 |
+| `Local report list is broken` | ローカルの `report_status.json` が壊れている | ファイルを直すか、別の場所に移してから起動する |
+
+- 一覧も `outputs/` も無ければ新しい環境とみなし、空の一覧で起動します
+- 一覧を失ったことを承知のうえで空から始めるときは、`{}` とだけ書いた `report_status.json` を storage の `status/` に置きます。それまでのレポートは画面に出なくなります
+- レポートの結果・設定・入力を取得できないときは、一覧は壊れないので、警告を出して起動を続けます
+
 ## スクリプト一覧
 
 ### 1. 接続確認

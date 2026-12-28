@@ -46,6 +46,27 @@ class StorageService(ABC):
         pass
 
     @abstractmethod
+    def fetch_file(self, remote_blob_path: str, local_file_path: str) -> bool:
+        """ファイルをダウンロードする。「無い」と「読めない」を区別したいときに download_file の代わりに使う
+
+        Returns:
+            bool: ダウンロードできたらTrue、ストレージにファイルが無ければFalse
+
+        Raises:
+            Exception: 通信や権限のエラーなどで読めなかった場合
+        """
+        pass
+
+    @abstractmethod
+    def has_files(self, remote_dir_prefix: str) -> bool:
+        """指定プレフィックスに一致するファイルが 1 つでもあるかを返す
+
+        Raises:
+            Exception: 通信や権限のエラーなどで調べられなかった場合
+        """
+        pass
+
+    @abstractmethod
     def download_directory(
         self,
         remote_dir_prefix: str,
@@ -101,6 +122,14 @@ class LocalStorageService(StorageService):
         """
         logger.debug(f"LocalStorageService: download_file は何もしません - {remote_path} -> {local_path}")
         return True
+
+    def fetch_file(self, remote_path: str, local_path: str | Path) -> bool:
+        """外部のストレージが無いので、取得できるファイルは常に無い"""
+        return False
+
+    def has_files(self, remote_dir_prefix: str) -> bool:
+        """外部のストレージが無いので、ファイルは常に無い"""
+        return False
 
     def download_directory(
         self,
@@ -301,39 +330,47 @@ class AzureBlobStorageService(StorageService):
             FileNotFoundError: 指定されたBlobが存在しない場合
         """
         try:
-            blob_client = self.container_client.get_blob_client(remote_blob_path)
-            try:
-                downloader = blob_client.download_blob()
-            except ResourceNotFoundError:
-                logger.error(
-                    f"ファイルが見つかりませんでした。パス: '{remote_blob_path}' コンテナ: '{self.container_client.container_name}'."
-                )
-                return False
-
-            local_dir = os.path.dirname(local_file_path)
-            if local_dir:
-                os.makedirs(local_dir, exist_ok=True)
-            # 保存先に直接書くと、読み込みが途中で失敗したときに 0 バイトや途中までのファイルが残り、
-            # 呼び出し側が「取得済み」とみなしてしまう。同じディレクトリの一時ファイルに書き切ってから
-            # os.replace で置き換え、失敗したら一時ファイルを消す（既存のファイルはそのまま残る）。
-            temp_path = os.path.join(
-                local_dir, f".{os.path.basename(local_file_path)}.{uuid.uuid4().hex}{DOWNLOAD_TEMP_SUFFIX}"
+            if self.fetch_file(remote_blob_path, local_file_path):
+                return True
+            logger.error(
+                f"ファイルが見つかりませんでした。パス: '{remote_blob_path}' コンテナ: '{self.container_client.container_name}'."
             )
-            try:
-                with open(temp_path, "xb") as file:
-                    downloader.readinto(file)
-                os.replace(temp_path, local_file_path)
-            finally:
-                if os.path.exists(temp_path):
-                    os.remove(temp_path)
-            logger.info(f"ファイルをダウンロードしました。パス: '{remote_blob_path}' ローカルパス: '{local_file_path}'")
-            return True
+            return False
         except Exception as e:
             if not isinstance(e, FileNotFoundError):
                 logger.error(
                     f"ファイルのダウンロードに失敗しました。パス: '{remote_blob_path}' ローカルパス: '{local_file_path}' エラー: {str(e)}"
                 )
             return False
+
+    def fetch_file(self, remote_blob_path: str, local_file_path: str) -> bool:
+        blob_client = self.container_client.get_blob_client(remote_blob_path)
+        try:
+            downloader = blob_client.download_blob()
+        except ResourceNotFoundError:
+            return False
+
+        local_dir = os.path.dirname(local_file_path)
+        if local_dir:
+            os.makedirs(local_dir, exist_ok=True)
+        # 保存先に直接書くと、読み込みが途中で失敗したときに 0 バイトや途中までのファイルが残り、
+        # 呼び出し側が「取得済み」とみなしてしまう。同じディレクトリの一時ファイルに書き切ってから
+        # os.replace で置き換え、失敗したら一時ファイルを消す（既存のファイルはそのまま残る）。
+        temp_path = os.path.join(
+            local_dir, f".{os.path.basename(local_file_path)}.{uuid.uuid4().hex}{DOWNLOAD_TEMP_SUFFIX}"
+        )
+        try:
+            with open(temp_path, "xb") as file:
+                downloader.readinto(file)
+            os.replace(temp_path, local_file_path)
+        finally:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+        logger.info(f"ファイルをダウンロードしました。パス: '{remote_blob_path}' ローカルパス: '{local_file_path}'")
+        return True
+
+    def has_files(self, remote_dir_prefix: str) -> bool:
+        return next(iter(self.container_client.list_blobs(name_starts_with=remote_dir_prefix)), None) is not None
 
     def download_directory(
         self,

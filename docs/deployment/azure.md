@@ -327,6 +327,8 @@ make azure-fix-admin
 make azure-verify
 ```
 
+API が起動せず、ログに `StatusRestoreError` が出ているときは、Blob Storage のレポート一覧を読めていません。初回のセットアップの直後は、API に付けた権限が反映されるまで数分かかり、その間は起動に失敗することがあります。続く場合は [一覧を読めないとき、API は起動しない](./storage-snapshot-operations.md#一覧を読めないときapi-は起動しない) を見てください。
+
 ### 3. コンテナの再起動
 
 問題が発生した場合、コンテナを再起動することで解決することがあります：

@@ -130,9 +130,9 @@ def test_reports_survive_a_restart_on_an_empty_disk(azure):
     }
 
 
-@pytest.mark.parametrize("missing", ["status/", "outputs/", "configs/", "inputs/"])
+@pytest.mark.parametrize("missing", ["outputs/", "configs/", "inputs/"])
 def test_startup_reports_failure_when_any_kind_of_file_is_missing(azure, missing):
-    """4 種類のどれか 1 つでも戻せなければ、起動時の復元を成功と報告しない。戻せる分は戻す"""
+    """一覧以外のどれか 1 つでも戻せなければ、起動時の復元を成功と報告しない。戻せる分は戻す"""
     _save_everything(azure.root)
     for name in [n for n in azure.container.blobs if n.startswith(missing)]:
         del azure.container.blobs[name]
