@@ -176,9 +176,16 @@
       "input": 0.75,
       "output": 3.75,
       "source": "https://ai.google.dev/gemini-api/docs/pricing",
-      "checked_at": "2026-09-08",
+      "checked_at": "2026-12-29",
       "conditions": "通常のテキスト入出力単価による概算。キャッシュ割引・追加サービスは含まない。",
       "valid_until": "2026-12-31"
+    },
+    "next_price": {
+      "input": 1.5,
+      "output": 7.5,
+      "source": "https://ai.google.dev/gemini-api/docs/pricing",
+      "checked_at": "2026-12-29",
+      "conditions": "通常のテキスト入出力単価による概算。キャッシュ割引・追加サービスは含まない。"
     },
     "verification_issue": "https://github.com/digitaldemocracy2030/kouchou-ai/issues/913",
     "unverified_label": "動作未確認",

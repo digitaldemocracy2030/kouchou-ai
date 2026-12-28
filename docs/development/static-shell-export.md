@@ -33,7 +33,8 @@ python3 apps/api/src/services/shell_export.py \
 
 Python標準ライブラリだけで動作し、組立時のNodeやAPIキーは不要です。`package_shell`関数をFastAPIなどから呼ぶこともできます。出力先はassetsの外側にある新しいディレクトリを指定します。古いレポートが残らないよう、既存の配布物への上書きは受け付けません。
 
-- 各レポートHTMLに「質問 - レポーター」のタイトルをHTMLエスケープして挿入します。
+- 各レポートHTMLに「質問 - レポーター」のタイトルと、レポートの概要（`overview`）を使った説明文（description）をHTMLエスケープして挿入します。一覧の説明文には、`metadata.json`の`message`を使います。
+- `--site-url https://example.com`のように公開先のURLを渡すと、全ページ共通のOGP画像（`meta/ogp.png`）の指定も付けます。配下パスは画面のビルド時の値を使うので、URLには含めません。画像ファイルは、共通assetsに入っているものを使います。
 - 限定公開には`noindex, nofollow`を最初から含めます。公開には`index, follow`を設定します。
 - 限定公開は配布物内の一覧にも載せません。privateや公開状態の不整合はエラーにします。
 - ブラウザで一覧・詳細を移動した場合も同じタイトルとrobotsを設定します。検索除外はJavaScriptの実行だけには依存しません。
@@ -62,7 +63,9 @@ curl -X POST http://localhost:8000/admin/reports/static-export \
 
 - `NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH`と`NEXT_PUBLIC_GA_MEASUREMENT_ID`は、APIのイメージを作るときに画面へ埋め込まれます。変えたら`docker compose up -d --build api`で作り直してください（`docker compose restart`では反映されません）。
 - 書き出せなかった理由（該当するレポートがない、IDが重なるなど）は、adminのログに出ます。
-- レポート別に付くのはtitleとrobotsだけです。以前の`static-site-builder`の書き出しにあったdescriptionやOGPのmetaは付きません。
+- レポート別のtitle・robots・説明文（description）が付きます。SNSなどで共有したときの画像（OGP画像）は、全ページ共通の`meta/ogp.png`です。
+- OGP画像の指定には、公開先のURLが要ります。`.env`の`NEXT_PUBLIC_SITE_URL`に`https://example.com`のように設定し、`docker compose up -d api`で反映してから書き出してください（イメージの作り直しは不要です）。配下パスで公開する場合も、このURLには配下パスを含めません。未設定や`http://localhost:3000`のままなら、画像の指定だけを省いて書き出し、APIのログで知らせます。
+- レポートの本文は、JavaScriptで同梱のJSONから読み込みます。本文を最初のHTMLに含めたい場合は、`make client-build-static`を使ってください。
 - 以前のバージョンから更新したときは、使わなくなった`static-site-builder`のコンテナが残ります。`docker compose up -d --build --remove-orphans`で消せます。`.env`の`CLIENT_STATIC_BUILD_BASEPATH`と`STATIC_EXPORT_BACKEND`も使わないので、消してかまいません。Azureは[デプロイの手順](../deployment/azure.md#remove-static-site-builder)を見てください。
 
 ## 閲覧・公開
@@ -71,6 +74,6 @@ curl -X POST http://localhost:8000/admin/reports/static-export \
 python3 -m http.server 3000 --bind 127.0.0.1 --directory packaged-site
 ```
 
-ローカル閲覧はこのHTTPサーバーで行います。Web公開する場合は配布物全体を配置してください。`noindex`は検索エンジン向けの指示で、閲覧制限・認証の代わりにはなりません。OGP画像の生成はこの処理の対象外です。
+ローカル閲覧はこのHTTPサーバーで行います。Web公開する場合は配布物全体を配置してください。`noindex`は検索エンジン向けの指示で、閲覧制限・認証の代わりにはなりません。レポート別のOGP画像の生成はこの処理の対象外です。
 
 #939は#935作者が挙げたレポート別title / noindexの制約への対応です。E2Eの`package-shell.mjs`はfixtureを用意するアダプターであり、実際の組立処理には上のPython実装を使います。

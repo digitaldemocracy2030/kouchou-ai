@@ -49,7 +49,12 @@ for case in read_json(fixture_dir / "shell-metadata-cases.json"):
 with tempfile.TemporaryDirectory(dir=assets.parent) as temporary:
     output = Path(temporary) / "site"
     package_shell(
-        assets, output, metadata, [r for r in reports if r not in missing], results
+        assets,
+        output,
+        metadata,
+        [r for r in reports if r not in missing],
+        results,
+        site_url="https://example.org",
     )
     # Only the E2E fixture intentionally creates a broken package for the 404 test.
     listed = read_json(output / "data/reports.json")

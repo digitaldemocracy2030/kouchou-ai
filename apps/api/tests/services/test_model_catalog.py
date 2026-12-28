@@ -161,9 +161,9 @@ def test_gemini_2_5_flash_price_matches_checked_official_rate():
 def test_catalog_price_with_source_has_checked_date():
     """出典を書いた単価には確認日も入れる（いつ時点の値かを辿れるようにする）"""
     for row in CATALOG:
-        price = row.get("price")
-        if price and price.get("source"):
-            assert price.get("checked_at"), (row["provider"], row["value"])
+        for price in (row.get("price"), row.get("next_price")):
+            if price and price.get("source"):
+                assert price.get("checked_at"), (row["provider"], row["value"])
 
 
 def test_azure_ignores_ui_model_for_pricing(monkeypatch):
@@ -187,6 +187,38 @@ def test_expired_price_is_unknown(monkeypatch):
     )
     assert price_for_model("test", "old") is None
     assert LLMPricing.calculate_cost("test", "old", 1000, 1000) is None
+
+
+def test_gemini_3_8_flash_switches_to_the_announced_price_in_2027(monkeypatch):
+    """公式の料金ページ（Standard・有料枠）: 2026-12-31 まで 0.75 / 3.75、2027-01-01 から 1.50 / 7.50 USD/100万token"""
+    for today, expected in (((2026, 12, 31), (0.75, 3.75)), ((2027, 1, 1), (1.5, 7.5))):
+        monkeypatch.setattr("src.services.model_catalog.date", _fixed_today(*today))
+        row = next(r for r in models_for_provider("gemini") if r["value"] == "gemini-3.8-flash")
+        assert (row["price"]["input"], row["price"]["output"]) == expected
+        assert "next_price" not in row  # 管理画面には、いま有効な単価だけを渡す
+        assert LLMPricing.pricing_table()["gemini"]["gemini-3.8-flash"] == row["price"]
+        assert LLMPricing.calculate_cost("gemini", "gemini-3.8-flash", 1_000_000, 1_000_000) == pytest.approx(
+            sum(expected)
+        )
+
+
+def test_next_price_is_only_used_after_a_dated_price_and_can_expire_too(monkeypatch):
+    # 切り替わる日が決まらない next_price は使われないので、書き忘れをここで見つける
+    for row in CATALOG:
+        if row.get("next_price"):
+            assert (row.get("price") or {}).get("valid_until"), (row["provider"], row["value"])
+
+    row = {
+        "provider": "test",
+        "value": "m",
+        "price": {"input": 1, "output": 2, "valid_until": "2026-12-31"},
+        "next_price": {"input": 3, "output": 4, "valid_until": "2027-01-31"},
+    }
+    monkeypatch.setattr("src.services.model_catalog.CATALOG", [row])
+    monkeypatch.setattr("src.services.model_catalog.date", _fixed_today(2027, 1, 31))
+    assert price_for_model("test", "m") == row["next_price"]
+    monkeypatch.setattr("src.services.model_catalog.date", _fixed_today(2027, 2, 1))
+    assert price_for_model("test", "m") is None
 
 
 def test_model_stays_selectable_after_price_expires(monkeypatch):
