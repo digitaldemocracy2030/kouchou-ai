@@ -40,7 +40,7 @@
 
 | route | 役割 | 種別 | 使用 env |
 |---|---|---|---|
-| `app/api/download/route.ts` (POST) | body の `slugs` を `${CLIENT_STATIC_BUILD_BASEPATH}/build` に POST し、返ってきた zip ストリームを `Content-Disposition: attachment; filename=kouchou-ai-<JST>.zip` で中継。builder はビルドが終わるまで応答しないので、global fetch（undici の headersTimeout 300 秒）ではなく `node:http(s)` で呼び（`requestStaticBuild.ts`、#1125）、無通信の待ち時間の上限（既定 30 分）を超えたら 504、接続できなければ 502 の JSON を返す | ストリーム中継 + ファイル名生成（**Node固有**：`node:http` / `node:https` / `node:stream`） | `CLIENT_STATIC_BUILD_BASEPATH`, `CLIENT_STATIC_BUILD_TIMEOUT_SECONDS`（任意） |
+| `app/api/download/route.ts` (POST) | body の `slugs` を `${CLIENT_STATIC_BUILD_BASEPATH}/build` に POST し、返ってきた zip ストリームを `Content-Disposition: attachment; filename=kouchou-ai-<JST>.zip` で中継。builder はビルドが終わるまで応答しないので、global fetch（undici の headersTimeout 300 秒）ではなく `node:http(s)` で呼び（`requestStaticBuild.ts`、#1125）、無通信の待ち時間の上限（既定 30 分）を超えたら 504、接続できなければ 502 の JSON を返す | ストリーム中継 + ファイル名生成（**Node固有**：`node:http` / `node:https` / `node:stream`） | `CLIENT_STATIC_BUILD_BASEPATH`, `CLIENT_STATIC_BUILD_TIMEOUT_SECONDS`（任意）, `STATIC_EXPORT_BACKEND`（任意。`api` なら送り先が FastAPI になり、`API_BASEPATH` と `ADMIN_API_KEY` を使う） |
 | `app/api/admin/reports/[slug]/config/route.ts` (GET) | `/admin/reports/{slug}/config` 中継。**`ADMIN_API_KEY` をブラウザに出さないための proxy 層**。`reuse/[slug]/page.tsx` と `DuplicateReportDialog.tsx` の client fetch が経由 | proxy | `ADMIN_API_KEY`, `API_BASEPATH ?? NEXT_PUBLIC_API_BASEPATH` |
 | `app/api/healthcheck/route.ts` (GET) | `{status:"ok"}` を返すだけ。middleware の Basic 認証を bypass する対象 | 静的応答 | なし |
 
@@ -113,7 +113,7 @@
 
 （注: 初版で挙げた `dev` script と `src/index.ts` の不一致は解消済み。現在の `dev` は `tsx watch src/index.ts`。）
 
-レポートのデータに依存しない shell ビルド（public-viewer の `build:shell`）と、Python 標準ライブラリだけで配布物を組み立てる `apps/api/src/services/shell_export.py`（`package_shell`）が main に入っている（手順は [static-shell-export.md](./static-shell-export.md)）。ただし admin の `/api/download` は今も上記の `/build` を中継しており、FastAPI の書き出し API（`POST /admin/reports/static-export`）にはまだ切り替えていない。
+レポートのデータに依存しない shell ビルド（public-viewer の `build:shell`）と、Python 標準ライブラリだけで配布物を組み立てる `apps/api/src/services/shell_export.py`（`package_shell`）が main に入っている（手順は [static-shell-export.md](./static-shell-export.md)）。admin の `/api/download` は、`STATIC_EXPORT_BACKEND=api` のとき FastAPI の書き出し API（`POST /admin/reports/static-export`）を中継する。未設定のときは今も上記の `/build` を中継する。
 
 ---
 

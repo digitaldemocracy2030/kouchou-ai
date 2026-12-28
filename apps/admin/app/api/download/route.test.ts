@@ -124,3 +124,74 @@ it("undici の既定の headersTimeout（300 秒）に縛られない経路で b
   expect(fetchSpy).not.toHaveBeenCalled();
   fetchSpy.mockRestore();
 });
+
+describe("STATIC_EXPORT_BACKEND=api", () => {
+  beforeEach(() => {
+    process.env.STATIC_EXPORT_BACKEND = "api";
+    process.env.ADMIN_API_KEY = "admin-key";
+  });
+
+  it.each([
+    ["全件（空文字）は空の配列にする", "", []],
+    ["1 件", "x", ["x"]],
+    ["複数", "x,y", ["x", "y"]],
+  ])("API に管理キーと slug の配列を送り、ZIP を中継する：%s", async (_name, slugs, expected) => {
+    let received = "";
+    let apiRequest: http.IncomingMessage | undefined;
+    process.env.API_BASEPATH = await startBuilder((req, res) => {
+      apiRequest = req;
+      req.on("data", (chunk) => {
+        received += chunk;
+      });
+      req.on("end", () => {
+        res.writeHead(200, { "Content-Type": "application/zip" });
+        res.end("PK\u0003\u0004zip");
+      });
+    });
+
+    const res = await POST(downloadRequest(slugs));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Disposition")).toMatch(/^attachment; filename=kouchou-ai-.+\.zip$/);
+    expect(await res.text()).toBe("PK\u0003\u0004zip");
+    expect(apiRequest?.method).toBe("POST");
+    expect(apiRequest?.url).toBe("/admin/reports/static-export");
+    expect(apiRequest?.headers["x-api-key"]).toBe("admin-key");
+    expect(apiRequest?.headers["content-type"]).toBe("application/json");
+    expect(JSON.parse(received)).toEqual({ slugs: expected });
+  });
+
+  it("API が返したステータスと理由をそのまま返す", async () => {
+    process.env.API_BASEPATH = await startBuilder((_req, res) => {
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end('{"detail":"No ready public reports to export"}');
+    });
+
+    const res = await POST(downloadRequest());
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ message: "No ready public reports to export" });
+  });
+
+  it("管理キーが無ければ、API を呼ばずに理由を返す", async () => {
+    const handler = jest.fn();
+    process.env.API_BASEPATH = await startBuilder(handler);
+    process.env.ADMIN_API_KEY = "";
+    process.env.NEXT_PUBLIC_ADMIN_API_KEY = "";
+
+    const res = await POST(downloadRequest());
+
+    expect(res.status).toBe(500);
+    expect((await res.json()).message).toContain("ADMIN_API_KEY is not set");
+    expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+it("STATIC_EXPORT_BACKEND の値が間違っていれば、既定に戻さずに理由を返す", async () => {
+  process.env.STATIC_EXPORT_BACKEND = "fastapi";
+
+  const res = await POST(downloadRequest());
+
+  expect(res.status).toBe(500);
+  expect((await res.json()).message).toContain("STATIC_EXPORT_BACKEND");
+});

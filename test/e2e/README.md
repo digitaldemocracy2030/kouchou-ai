@@ -77,7 +77,7 @@ pnpm run report
 
 ## 本物の API と分析を通すテスト（fullstack）
 
-上のテストは、画面を dummy-server につないで確かめます。API・分析・画面の**つなぎ目**が壊れていないかは、`fullstack/` のテストで確かめます。利用者と同じ `compose.yaml` で全体を起動し、外部の AI だけを偽物（`fullstack/fake-llm.mjs`）に替えて、「CSV を選ぶ → 分析 → 公開 → 公開画面で読む → 非公開に戻す」を通します。
+上のテストは、画面を dummy-server につないで確かめます。API・分析・画面の**つなぎ目**が壊れていないかは、`fullstack/` のテストで確かめます。利用者と同じ `compose.yaml` で全体を起動し、外部の AI だけを偽物（`fullstack/fake-llm.mjs`）に替えて、「CSV を選ぶ → 分析 → 公開 → 公開画面で読む → HTML に書き出して静的に配信する → 非公開に戻す」を通します。
 
 ```bash
 # リポジトリのルートで。API キーは不要で、料金もかかりません

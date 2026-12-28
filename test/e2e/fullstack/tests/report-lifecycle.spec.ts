@@ -1,4 +1,6 @@
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { type Page, expect, test } from "@playwright/test";
 import { CreateReportPage } from "../../pages/admin/create-report";
@@ -19,7 +21,18 @@ async function setVisibility(admin: Page, from: string, to: string) {
   }, `公開状態が「${from}」から「${to}」に変わる`).toPass({ timeout: 30_000 });
 }
 
-test("CSV からレポートを作り、公開し、公開画面で読み、非公開に戻せる", async ({ page, context }) => {
+/** 書き出しを始め、届いた zip を展開した場所を返す */
+async function exportSite(admin: Page, name: string, start: () => Promise<void>) {
+  const downloading = admin.waitForEvent("download", { timeout: 60_000 });
+  await start();
+  const zip = test.info().outputPath(`${name}.zip`);
+  await (await downloading).saveAs(zip);
+  const site = test.info().outputPath(name);
+  execFileSync("python3", ["-m", "zipfile", "-e", zip, site]);
+  return site;
+}
+
+test("CSV からレポートを作り、公開し、公開画面で読み、HTML に書き出し、非公開に戻せる", async ({ page, context }) => {
   const slug = `e2e-${randomUUID()}`;
   const title = `市民の要望 ${slug}`;
   const viewerErrors: string[] = [];
@@ -70,6 +83,54 @@ test("CSV からレポートを作り、公開し、公開画面で読み、非�
     await viewer.reload();
     await viewer.getByText(title).click();
     await expect(viewer.getByRole("heading", { name: title })).toBeVisible();
+  });
+
+  await test.step("書き出した HTML を静的に配信すると、API なしで一覧と詳細を読める", async () => {
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    const site = await exportSite(page, "all", () =>
+      page.getByRole("button", { name: "全レポートをエクスポート" }).click(),
+    );
+
+    // docs/development/static-shell-export.md の手順と同じ配信のしかた
+    const server = spawn("python3", ["-m", "http.server", "13300", "--bind", "127.0.0.1", "--directory", site], {
+      stdio: "ignore",
+    });
+    try {
+      const origin = "http://127.0.0.1:13300";
+      const exported = await context.newPage();
+      const outside: string[] = [];
+      exported.on("pageerror", (error) => viewerErrors.push(error.message));
+      exported.on("request", (request) => {
+        // フォントは公開画面と同じく Google Fonts から読む
+        const allowed = [`${origin}/`, "https://fonts.googleapis.com/", "https://fonts.gstatic.com/"];
+        const url = request.url();
+        if (/^https?:/.test(url) && !allowed.some((prefix) => url.startsWith(prefix))) outside.push(url);
+      });
+
+      await expect(async () => {
+        await exported.goto(`${origin}/`);
+      }).toPass({ timeout: 15_000 });
+      await exported.getByText(title).click();
+      await expect(exported).toHaveURL(`${origin}/${slug}/`);
+      await expect(exported.getByRole("heading", { name: title })).toBeVisible();
+      await expect(exported.getByText("偽のAIによる要約です。話題はバス・公園・図書館です。")).toBeVisible();
+      await expect(exported.locator(".js-plotly-plot").first()).toBeVisible();
+
+      // 一覧から移動したときだけでなく、URL を直接開いても読める
+      await exported.goto(`${origin}/${slug}/`);
+      await expect(exported.getByRole("heading", { name: title })).toBeVisible();
+      expect(outside, "配布物の外への通信").toEqual([]);
+      await exported.close();
+    } finally {
+      server.kill();
+    }
+  });
+
+  await test.step("レポートを 1 件だけ選んで書き出せる", async () => {
+    await page.getByTestId(`report-actions-${slug}`).click();
+    const site = await exportSite(page, "single", () => page.getByRole("menuitem", { name: "HTML書き出し" }).click());
+    expect(existsSync(path.join(site, slug, "index.html"))).toBe(true);
   });
 
   await test.step("非公開にすると、URL を知っていても読めない", async () => {
