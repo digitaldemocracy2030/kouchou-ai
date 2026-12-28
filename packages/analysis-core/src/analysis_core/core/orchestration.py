@@ -23,6 +23,7 @@ from analysis_core.config import (
 )
 from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids, write_json_atomic
 from analysis_core.env_file import load_env_file
+from analysis_core.purpose import apply_purpose_defaults
 from analysis_core.services.error_summary import redact_secrets
 from analysis_core.services.timeouts import openai_flex_timeout_from_env
 
@@ -466,6 +467,7 @@ def validate_config(config: dict[str, Any], specs: list[dict[str, Any]] | None =
         "name",
         "intro",
         "is_pubcom",
+        "purpose",
         "is_embedded_at_local",
         "provider",
         "analysis_mode",
@@ -1010,6 +1012,7 @@ def initialization(
 
     # Validate config
     validate_config(config, specs)
+    apply_purpose_defaults(config)
     if "hierarchical_aggregation" in config:
         if config["hierarchical_aggregation"].get(OLD_HIDE_COMMENTS_OPTION):
             print(f"Note: '{OLD_HIDE_COMMENTS_OPTION}' was renamed to '{HIDE_COMMENTS_OPTION}'. The old name still works.")

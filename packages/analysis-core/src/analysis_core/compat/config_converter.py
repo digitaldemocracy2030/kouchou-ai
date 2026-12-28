@@ -15,6 +15,7 @@ from analysis_core.config import (
     validate_clustering_seed,
 )
 from analysis_core.prompts import get_default_prompt
+from analysis_core.purpose import apply_purpose_defaults
 from analysis_core.workflow import WorkflowDefinition
 from analysis_core.workflows import get_workflow_for_mode
 
@@ -79,6 +80,7 @@ def normalize_config(config: dict[str, Any], include_source_code: bool = True) -
     """
     # Copy to avoid mutating input
     result = config.copy()
+    apply_purpose_defaults(result)
 
     # Get source codes if needed
     source_codes = _get_step_source_codes() if include_source_code else {}

@@ -84,6 +84,7 @@ comment-id,comment-body,source
 | `provider` | LLMプロバイダー（`openai`, `azure`, `gemini`, `openrouter`, `local`） |
 | `is_embedded_at_local` | ローカルでエンベディングを行うか |
 | `embedding.model` | 埋め込みモデル。チャット用の `model` とは独立に指定でき、省略時は `text-embedding-3-small`。`provider` が `openai` の場合は `text-embedding-3-small` / `text-embedding-3-large` が選択可能（`gemini` は自動的に `gemini-embedding-001` に解決、`is_embedded_at_local: true` ではローカル埋め込みを使用） |
+| `purpose` | 分析の用途（`general` / `public_comment`）。省略時は `general`。`public_comment` は[パブリックコメントを分析する](#パブリックコメントを分析する実験的)を参照 |
 | `extraction.workers` | 並列処理数 |
 | `extraction.limit` | 処理するコメント数の上限。空のコメントを除いた先頭からこの件数だけを分析し、超えた分は分析しない（警告を出す）。省略時は 1000。全件を分析するにはコメント数以上の値を指定する |
 | `hierarchical_clustering.cluster_nums` | 階層クラスタリングの各レベルのクラスター数。省略時は extraction 後の argument 数からおすすめ値を自動計算 |
@@ -311,6 +312,33 @@ Job already running and locked. Try again in 5 minutes.
 - **レート制限（埋め込み）**: 埋め込み（`embedding` ステップ）の要求はこの自動調整の対象外で、SDK の短い再試行だけです。429 で失敗した場合は時間をおいて再実行してください（完了済みの抽出は再利用されます）。`is_embedded_at_local: true` でローカル埋め込みに切り替えると、外部 API のレート制限を受けません。
 
 ## 9. 発展的な使い方
+
+### パブリックコメントを分析する（実験的）
+
+既定の抽出は意見を取り出すためのもので、質問を落としたり、「〜すべき」という要望に書き換えたりすることがあります。寄せられた質問も残したい時は、`config.json` に `purpose` を足します。
+
+```json
+{
+  "purpose": "public_comment",
+  "extraction": {
+    "limit": 5000
+  }
+}
+```
+
+書いていない項目の既定値が、次のように変わります。
+
+| 項目 | `public_comment` での既定値 |
+|------|------|
+| `extraction.prompt` | 質問を疑問の形のまま残し、案のページや章の指定も残すように指示するプロンプト |
+| `is_pubcom` | `true`。[原文つきの CSV と、意見が取り出されなかった回答の一覧](#意見が取り出されなかった回答の確認)を出力する |
+
+- 自分で書いた値が優先されます。`extraction.prompt` を書くと、パブリックコメント用のプロンプトは使われません。CSV が不要なら `"is_pubcom": false` と書きます。
+- 出力される CSV には回答の原文が入ります。公開物に含めないでください。
+- `extraction.limit` の既定値は 1000 のままです。回答が 1000 件を超える時は、件数以上の値を指定してください。
+- 分析済みの設定に `purpose` を足すと、抽出からやり直しになり、LLM の費用がかかります。`--dry-run` で事前に確かめられます。`--only` で後の工程だけを動かすと、前の抽出結果がそのまま使われます。
+
+確かめたのは、自治体が公表した結果 3 件を提出に近い形に戻し、1 つのモデル（gemma-4-31B）で抽出した範囲だけです。質問が落ちたり書き換わったりすることは減りましたが、意見を細かく分けすぎることや、言い回しが変わることがあります。1 つの回答の一部だけが落ちた場合は、一覧にも出ません。公表などに使う前に、原文と照らし合わせてください。
 
 ### 保存済みの埋め込みでクラスタリングを比較する
 
