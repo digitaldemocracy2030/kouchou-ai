@@ -15,8 +15,9 @@ on:
       PJ_APP_PEM:
         required: true
 
+# Issue の Status は PROJECT_TOKEN で書き換える。GITHUB_TOKEN は Issue を読むだけ
 permissions:
-  issues: write
+  issues: read
   contents: read
 
 jobs:

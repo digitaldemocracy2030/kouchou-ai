@@ -1,7 +1,6 @@
 name: Update issue status based on comment commands
 
 permissions:
-  issues: write
   contents: read
 
 on:
@@ -43,6 +42,9 @@ jobs:
   status-update-call:
     needs: read-comment
     if: needs.read-comment.outputs.should_update == 'true'
+    permissions:
+      issues: read
+      contents: read
     uses: ./.github/workflows/status-update-call.yml
     with:
       issue_number: ${{ needs.read-comment.outputs.issue_number }}

@@ -42,6 +42,9 @@ on:
       # app/api/revalidate/__tests__/deployEnv.test.ts が読む
       - 'Makefile'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-26.04

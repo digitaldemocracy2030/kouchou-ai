@@ -23,6 +23,9 @@ on:
       - scripts/check_setup_env.py
       - .github/workflows/setup-scripts-env.yml
 
+permissions:
+  contents: read
+
 jobs:
   setup-scripts-env:
     runs-on: ubuntu-latest

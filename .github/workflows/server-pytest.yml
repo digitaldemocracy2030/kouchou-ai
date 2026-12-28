@@ -30,6 +30,9 @@ on:
       - 'packages/analysis-core/requirements*.lock'
       - '.github/workflows/server-pytest.yml'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

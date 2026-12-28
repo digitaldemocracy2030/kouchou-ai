@@ -17,6 +17,9 @@ on:
     - cron: "0 18 * * 0"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: codeql-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

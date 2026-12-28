@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: azure-deploy-${{ github.ref }}
   cancel-in-progress: false
