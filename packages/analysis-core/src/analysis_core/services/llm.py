@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 
 import openai
 from openai import AzureOpenAI, OpenAI
+from openai.types.chat import ChatCompletion, ChatCompletionMessage
+from openai.types.chat.chat_completion import Choice
 from pydantic import BaseModel, ValidationError
 
 from analysis_core.config import DEFAULT_CHAT_MODEL
@@ -29,6 +31,13 @@ except (ModuleNotFoundError, ImportError):  # pragma: no cover - library might b
 # Load environment variables from .env file if present
 # Look in current directory first, then parent directories
 load_env_file()
+
+# SDK の応答の型は、最初に使われたときに組み立てられる（defer_build）。この組み立ては並列に行えず、
+# 複数のスレッドが同時に最初の応答を受け取ると、構造化出力の parse が作りかけの型で応答を書き出し、
+# message.content などが None になる。正しい応答なのに抽出の失敗になり、分析全体が止まるので、
+# スレッドを使い始める前（import 時）に組み立てておく。
+for _response_type in (ChatCompletionMessage, Choice, ChatCompletion):
+    _response_type.model_rebuild()
 
 
 # Flex Processing (https://developers.openai.com/api/docs/guides/flex-processing)
