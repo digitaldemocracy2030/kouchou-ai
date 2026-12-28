@@ -66,7 +66,8 @@ Azure Storage内のファイル確認方法:
 
 注意事項:
    - LocalStorageService（STORAGE_TYPE=local）では実際の外部ストレージ保存は行われないため、失敗として扱います
-   - report_status.json がまだ無い場合は新しい環境とみなし、警告だけを出して成功とします
+   - report_status.json もレポートの出力（outputs/）も無い場合は新しい環境とみなし、警告だけを出して成功とします
+   - レポートの出力があるのに report_status.json が無い場合は、一覧が失われているので失敗として扱います
    - Azure Container Apps上で実行された場合、ローカル環境にはファイルが存在しません
 """
 
@@ -128,7 +129,13 @@ def check_report_status(storage_service: AzureBlobStorageService, work_dir: Path
     """
     remote_path = f"{ReportSyncService.REMOTE_STATUS_FILE_PREFIX}/report_status.json"
     # download_file は「無い」と「読めない」をどちらも False で返すので、先に有無を確かめる
-    if not storage_service.container_client.get_blob_client(remote_path).exists():
+    container_client = storage_service.container_client
+    if not container_client.get_blob_client(remote_path).exists():
+        # レポートの出力が残っているなら、新しい環境ではなく一覧だけが失われている
+        reports = container_client.list_blobs(name_starts_with=f"{ReportSyncService.REMOTE_REPORT_DIR_PREFIX}/")
+        if next(iter(reports), None) is not None:
+            print("❌ report_status.json is missing although report outputs exist")
+            return False
         print("⚠️ report_status.json does not exist yet; skipping read-back (new environment)")
         return True
 

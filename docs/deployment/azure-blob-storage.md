@@ -60,7 +60,7 @@ cd apps/api
 rye run python scripts/test_storage.py
 ```
 
-`scripts/test_storage.py` では、現在の storage 設定で初期化できること、テストファイルの upload が通ること、同じ blob を download して内容一致することを確認します。続けて、保存済みの `report_status.json` を読み戻し、JSON として読めることを確認します（まだ無い場合は警告だけを出します）。失敗すると終了コード 1 を返します。
+`scripts/test_storage.py` では、現在の storage 設定で初期化できること、テストファイルの upload が通ること、同じ blob を download して内容一致することを確認します。続けて、保存済みの `report_status.json` を読み戻し、JSON として読めることを確認します（`report_status.json` もレポートの出力もまだ無い場合は警告だけを出し、レポートの出力があるのに `report_status.json` が無い場合は失敗とします）。失敗すると終了コード 1 を返します。
 
 実行時は `STORAGE_TYPE`, `AZURE_BLOB_STORAGE_ACCOUNT_NAME`, `AZURE_BLOB_STORAGE_CONTAINER_NAME` に加え、`apps/api/src/config.py` が読む `ADMIN_API_KEY`, `PUBLIC_API_KEY`, `OPENAI_API_KEY` も環境変数として必要です。
 

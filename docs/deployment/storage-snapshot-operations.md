@@ -28,7 +28,8 @@ rye run python scripts/test_storage.py
 
 結果:
 - すべて通れば終了コード 0、失敗すれば 1 を返す。Azure へのデプロイの workflow は、失敗するとデプロイの前で止まる
-- `report_status.json` がまだ無い場合は新しい環境とみなし、警告だけを出して成功とする
+- `report_status.json` もレポートの出力（`outputs/`）も無い場合は新しい環境とみなし、警告だけを出して成功とする
+- レポートの出力があるのに `report_status.json` が無い場合は、一覧が失われているので失敗とする
 - `STORAGE_TYPE=azure_blob` でない場合は、確認できていないので失敗とする
 
 前提:

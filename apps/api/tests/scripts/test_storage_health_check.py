@@ -60,6 +60,10 @@ class FakeContainer:
 
         return MagicMock(upload_blob=upload_blob, download_blob=download_blob, exists=exists)
 
+    def list_blobs(self, name_starts_with):
+        self._check("list", name_starts_with)
+        return iter([MagicMock() for path in self.blobs if path.startswith(name_starts_with)])
+
     def delete_blob(self, path, delete_snapshots):
         self._check("delete", path)
         del self.blobs[path]
@@ -102,6 +106,28 @@ def test_missing_status_file_is_a_new_environment(container, capfd):
     assert health_check.main() == 0
 
     assert "report_status.json does not exist yet" in capfd.readouterr().out
+    assert container.blobs == {}
+
+
+def test_missing_status_file_fails_when_report_outputs_exist(container, capfd):
+    """レポートが残っているのに一覧だけが無いのは、新しい環境ではなくデータの欠落"""
+    report_blob = f"outputs/{PRIVATE_SLUG}/hierarchical_result.json"
+    container.blobs = {report_blob: b"{}"}
+
+    assert health_check.main() == 1
+
+    output = "".join(capfd.readouterr())
+    assert "report_status.json is missing although report outputs exist" in output
+    assert PRIVATE_SLUG not in output
+    assert container.blobs == {report_blob: b"{}"}
+
+
+def test_missing_status_file_fails_when_report_outputs_cannot_be_listed(container):
+    container.blobs.clear()
+    container.fail.add(("list", "outputs/"))
+
+    assert health_check.main() == 1
+
     assert container.blobs == {}
 
 
