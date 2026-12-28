@@ -1,0 +1,69 @@
+# 利用者と同じ compose.yaml に重ね、外部の AI だけを偽物に替える設定。使い方は ../README.md
+# パスは compose.yaml のあるリポジトリのルートから数える。
+x-frontend-healthcheck: &frontend-healthcheck
+  interval: 2s
+  timeout: 10s
+  retries: 30
+
+services:
+  fake-llm:
+    image: node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+    command: ["node", "/fake-llm.mjs"]
+    volumes:
+      - ./test/e2e/fullstack/fake-llm.mjs:/fake-llm.mjs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 1s
+      retries: 30
+    networks:
+      - app-network
+
+  api:
+    env_file: !override
+      - .env.example
+      - test/e2e/fullstack/fullstack.env
+    ports: !override
+      - "127.0.0.1:18200:8000"
+    # 手元のレポートに触れないよう、書き込み先だけをテスト用のボリュームにする
+    volumes:
+      - e2e-inputs:/app/broadlistening/pipeline/inputs
+      - e2e-configs:/app/broadlistening/pipeline/configs
+      - e2e-outputs:/app/broadlistening/pipeline/outputs
+      - e2e-data:/app/data
+    healthcheck:
+      interval: 2s
+      retries: 60
+    depends_on:
+      fake-llm:
+        condition: service_healthy
+
+  public-viewer:
+    env_file: !override
+      - .env.example
+      - test/e2e/fullstack/fullstack.env
+    ports: !override
+      - "127.0.0.1:13200:3000"
+    healthcheck:
+      <<: *frontend-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+
+  admin:
+    env_file: !override
+      - .env.example
+      - test/e2e/fullstack/fullstack.env
+    ports: !override
+      - "127.0.0.1:14200:4000"
+    healthcheck:
+      <<: *frontend-healthcheck
+      # standalone の Next.js は、127.0.0.1 ではなくコンテナのホスト名で待ち受ける
+      test: ["CMD-SHELL", "wget -qO- http://$$HOSTNAME:4000/"]
+
+  # 起動しないが、compose は全サービスの env_file を読むので差し替える
+  static-site-builder:
+    env_file: !override []
+
+volumes:
+  e2e-inputs:
+  e2e-configs:
+  e2e-outputs:
+  e2e-data:

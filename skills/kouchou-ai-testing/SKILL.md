@@ -15,6 +15,7 @@ Use this skill to run and debug tests across the repo.
 - Run public viewer tests with `pnpm test` in `apps/public-viewer/`.
 - Run admin tests with `pnpm test` in `apps/admin/`.
 - Run Playwright E2E tests with `pnpm test` in `test/e2e/`.
+- Run the full-stack E2E (real API, pipeline and screens; only the LLM is faked) with `test/e2e/scripts/fullstack.sh`. Run it when you change how the API, analysis-core and the screens connect.
 - Run Playwright with UI or debug mode using `pnpm run test:ui` or `pnpm run test:debug` in `test/e2e/`.
 
 ## Testing strategy
