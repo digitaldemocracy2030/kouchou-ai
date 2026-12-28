@@ -264,6 +264,20 @@ make azure-logs-api
 make azure-logs-admin
 ```
 
+### 書き出すHTMLの公開先とGoogle Analyticsを設定する（任意） {#static-export-settings}
+
+管理画面から書き出すHTMLには、次の値がAPIのイメージを作るときに埋め込まれます。どちらも、使わなければ空のままでかまいません。
+
+- `NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH`: 書き出したHTMLを`https://example.com/reports/`のような配下のパスで公開するときに、そのパスを指定します（例: `/reports`）。ドメイン直下で公開するなら不要です
+- `NEXT_PUBLIC_GA_MEASUREMENT_ID`: Google Analyticsの測定ID
+
+設定する場所は、デプロイの方法で変わります。
+
+- **`make`でデプロイする場合**: `.env`に書き、`make azure-update-deployment`を実行します
+- **GitHub Actionsの`azure-deploy.yml`でデプロイする場合**: リポジトリのSettings → Secrets and variables → Actions → Variablesに同じ名前で登録し、ワークフローを実行し直します
+
+値を変えたときは、APIのイメージを作り直してデプロイしたあとに、HTMLを書き出し直してください。
+
 ### 以前の `static-site-builder` を削除する {#remove-static-site-builder}
 
 管理画面のHTML書き出しはAPIが担当するようになり、`static-site-builder`は使いません。以前のバージョンでデプロイした環境には、このContainer Appが残り、費用がかかり続けることがあります。更新後に管理画面からHTMLを書き出せることを確かめてから、次のコマンドで削除してください。

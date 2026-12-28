@@ -68,7 +68,6 @@ def package_shell(assets: Path, output: Path, metadata: dict, reports: list[dict
 
     `metadata`, `reports`, and `results` use the public API JSON shapes. The caller
     supplies selected unlisted results explicitly; private reports are rejected.
-    The normal /build endpoint is not switched to this opt-in export service.
     """
     assets, output = assets.resolve(), output.resolve()
     if output.exists() or output == assets or output in assets.parents or assets in output.parents:
