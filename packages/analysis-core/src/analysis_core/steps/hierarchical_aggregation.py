@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Collection
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Any, TypedDict
 
 import numpy as np
@@ -16,7 +17,7 @@ from analysis_core.config import HIDE_COMMENTS_OPTION, rename_old_aggregation_op
 from analysis_core.core.utils import atomic_output_path, read_input_csv
 from analysis_core.opinion_sources import CommentReferences, comment_source_fields
 from analysis_core.public_result import write_result_files
-from analysis_core.steps.extraction import filter_empty_comments
+from analysis_core.steps.extraction import extraction_diagnostics_path, filter_empty_comments
 from analysis_core.steps.hierarchical_translation import TRANSLATIONS_FILENAME, fresh_translations
 from analysis_core.steps.opinion_attributes import (
     OPINION_SCORE_ATTRIBUTES,
@@ -204,6 +205,7 @@ def hierarchical_aggregation(config) -> bool:
         write_result_files(path, results)
         if config["is_pubcom"]:
             add_original_comments(labels, arguments, relation_df, clusters, config)
+            write_comments_without_opinions(comments, relation_df, config)
         return True
     except Exception as e:
         print("error")
@@ -327,6 +329,67 @@ def add_original_comments(labels, arguments, relation_df, clusters, config):
     # 保存
     with atomic_output_path(f"{output_base_dir}/{config['output_dir']}/final_result_with_comments.csv") as tmp_path:
         final_df.write_csv(tmp_path)
+
+
+COMMENTS_WITHOUT_OPINIONS_FILENAME = "comments_without_opinions.csv"
+
+
+def write_comments_without_opinions(comments: pl.DataFrame, relation_df: pl.DataFrame, config: dict) -> None:
+    """意見が 1 件も結び付かなかった入力行を、理由を付けて comments_without_opinions.csv に書き出す。
+
+    final_result_with_comments.csv は意見を起点に作るので、意見の無い行は出てこない。人が見落としを確かめられるよう、
+    0 件でもヘッダだけのファイルを書く（書かないと、前回の結果が残ったり、確かめていないのか無いのかが分からない）。
+    """
+    output_base_dir = config.get("_output_base_dir", "outputs")
+
+    # 空行の除外と limit の適用順は extraction と同じ
+    non_empty_ids = filter_empty_comments(comments)["comment-id"].to_list()
+    over_limit_ids = set(non_empty_ids[config["extraction"]["limit"] :])
+    non_empty_ids = set(non_empty_ids)
+    blocked_ids = _blocked_comment_ids(extraction_diagnostics_path(output_base_dir, config["output_dir"]))
+
+    def reason(comment_id: str | None) -> str:
+        if comment_id not in non_empty_ids:
+            return "本文が空"
+        if comment_id in over_limit_ids:
+            return "件数の上限により対象外"
+        if comment_id in blocked_ids:
+            return "コンテンツフィルタにより除外"
+        return "要確認：意見が取り出されなかった"
+
+    ids_with_opinions = set(relation_df["comment-id"].to_list())
+    without_opinions = comments.filter(
+        pl.Series([comment_id not in ids_with_opinions for comment_id in comments["comment-id"]], dtype=pl.Boolean)
+    )
+    reasons = pl.Series("reason", [reason(comment_id) for comment_id in without_opinions["comment-id"]], dtype=pl.Utf8)
+    optional_columns = [c for c in ["source", "url"] if c in comments.columns]
+    optional_columns += [c for c in comments.columns if c.startswith("attribute_")]
+    result = without_opinions.select(
+        "comment-id", pl.col("comment-body").alias("original-comment"), reasons, *optional_columns
+    )
+
+    # 回答者が書いた値を、表計算ソフトで開いたときに数式として実行させない
+    result = _neutralize_spreadsheet_formulas(result)
+    path = f"{output_base_dir}/{config['output_dir']}/{COMMENTS_WITHOUT_OPINIONS_FILENAME}"
+    with atomic_output_path(path) as tmp_path:
+        result.write_csv(tmp_path)
+
+    needs_check = sum(value.startswith("要確認") for value in reasons)
+    if needs_check:
+        logging.warning(
+            "意見が 1 件も取り出されなかった回答が %d件あります。%s で確かめてください。",
+            needs_check,
+            COMMENTS_WITHOUT_OPINIONS_FILENAME,
+        )
+
+
+def _blocked_comment_ids(diagnostics_path: Path) -> set[str | None]:
+    """抽出診断から、コンテンツフィルタに止められた回答の ID を読む。診断が削除されていれば空を返す。"""
+    if not diagnostics_path.exists():
+        return set()
+    with open(diagnostics_path, encoding="utf-8") as f:
+        records = [json.loads(line) for line in f]
+    return {record["comment_id"] for record in records if record["status"] == "blocked"}
 
 
 # 表計算ソフトが数式の始まりとして扱う文字（OWASP「CSV Injection」の一覧に合わせ、全角の ＝ ＋ － ＠ も含める）
