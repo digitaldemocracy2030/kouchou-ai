@@ -131,6 +131,23 @@ describe("一覧を取得できないとき", () => {
     expect(document.body).not.toHaveTextContent("admin-key");
   });
 
+  it("API が一覧を読めていない（503 と理由）ときは、内部エラーでなくその理由を示す", async () => {
+    mockFetch.mockResolvedValue(respond({ detail: "一覧を読めていない理由" }, 503));
+    await open();
+    expect(screen.getByText("レポート一覧を表示できません")).toBeInTheDocument();
+    expect(screen.getByText("一覧を読めていない理由")).toBeInTheDocument();
+    expect(screen.queryByText("レポートが0件です")).not.toBeInTheDocument();
+  });
+
+  it("API の手前のサーバーが返す、JSON でない 503 でも画面を出す", async () => {
+    const json = async () => {
+      throw new SyntaxError("not JSON");
+    };
+    mockFetch.mockResolvedValue({ ...respond(null, 503), json });
+    await open();
+    expect(screen.getByText(/内部エラー/)).toBeInTheDocument();
+  });
+
   it.each(["fetch failed", "connect ECONNREFUSED 127.0.0.1:8000"])(
     "接続できない（%s）なら接続先を示す",
     async (message) => {

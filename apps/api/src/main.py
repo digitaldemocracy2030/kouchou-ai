@@ -8,6 +8,7 @@ from src.config import settings
 from src.middleware.security_middleware import register_security_middleware
 from src.routers import router
 from src.services.report_launcher import recover_interrupted_reports
+from src.services.report_list_gate import keep_loading_report_list
 from src.services.report_status import load_status
 from src.services.report_sync import initialize_from_storage
 from src.utils.logger import setup_logger
@@ -34,8 +35,7 @@ def get_app():
         )
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+def _restore_reports() -> None:
     # ストレージからファイルを初期化
     slogger.info(f"Initializing files from storage (type: {settings.STORAGE_TYPE})")
     success = initialize_from_storage()
@@ -48,7 +48,13 @@ async def lifespan(app: FastAPI):
     load_status()
     # 再起動前に処理中だったレポートが processing のまま固着しないよう status を確定する
     recover_interrupted_reports()
-    yield
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # 一覧を読めないときも起動し、読めるまでレポートの API は 503 を返す
+    with keep_loading_report_list(_restore_reports):
+        yield
 
 
 app = get_app()

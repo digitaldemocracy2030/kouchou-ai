@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+from typing import Literal
 
 from src.config import settings
 from src.schemas.report import ReportStatus
@@ -8,6 +9,25 @@ from src.services.storage import get_storage_service
 from src.utils.logger import setup_logger
 
 logger = setup_logger()
+
+
+class StatusRestoreError(Exception):
+    """レポート一覧（report_status.json）を起動時に読めなかったことを表す例外"""
+
+    def __init__(self, reason: Literal["unreadable", "broken", "missing"], message: str):
+        super().__init__(message)
+        self.reason = reason
+
+
+def _read_status_file(path: Path) -> dict:
+    """一覧を読む。壊れていれば StatusRestoreError（非公開レポートの題名を含むので、中身は出さない）"""
+    try:
+        report_status = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        raise StatusRestoreError("broken", f"{path.name} is not valid JSON") from None
+    if not isinstance(report_status, dict):
+        raise StatusRestoreError("broken", f"{path.name} is not a JSON object")
+    return report_status
 
 
 class ReportSyncService:
@@ -196,6 +216,46 @@ class ReportSyncService:
             logger.error(f"ステータスファイルのダウンロードに失敗しました: {e}")
             return False
 
+    def restore_status_file(self) -> None:
+        """起動時に、ストレージからレポート一覧を復元する。読めなければ、空の一覧とみなさずに例外を投げる
+
+        レポートがまだ無い環境では、空の一覧をストレージに作る。以後は「一覧が無い」を、失われた
+        ものとして扱える。書き込めないことにも、分析に費用をかける前に気づける。
+
+        Raises:
+            StatusRestoreError: 一覧を読めない、壊れている、またはレポートの出力があるのに一覧が無い場合
+        """
+        local_path = self.LOCAL_STATUS_FILE_PATH
+        if local_path.exists() and local_path.stat().st_size > 0:
+            try:
+                report_status = _read_status_file(local_path)
+            except StatusRestoreError as e:
+                raise StatusRestoreError("broken", f"Local report list is broken: {local_path} ({e})") from None
+            if report_status:
+                logger.info("ローカルにレポート一覧があるため、ダウンロードをスキップします")
+                return
+
+        remote_path = f"{self.REMOTE_STATUS_FILE_PREFIX}/report_status.json"
+        try:
+            found = self.storage_service.fetch_file(remote_path, str(local_path))
+            lost = not found and self.storage_service.has_files(f"{self.REMOTE_REPORT_DIR_PREFIX}/")
+            if not found and not lost:
+                self.storage_service.create_file(remote_path, b"{}")
+        except Exception as e:
+            raise StatusRestoreError("unreadable", f"Failed to read or create {remote_path} in storage: {e}") from e
+        if lost:
+            raise StatusRestoreError("missing", f"{remote_path} is missing in storage although report outputs exist")
+        if not found:
+            logger.info("保存済みのレポートが無いため、空の一覧で始めます")
+            return
+
+        try:
+            _read_status_file(local_path)
+        except StatusRestoreError as e:
+            # 残すと、ストレージ側を直しても、壊れたローカルの一覧を読んでしまう
+            local_path.unlink()
+            raise StatusRestoreError("broken", f"{remote_path} in storage is broken ({e})") from None
+
     def _download_directory_from_storage(
         self,
         remote_dir_prefix: str,
@@ -316,14 +376,13 @@ def initialize_from_storage() -> bool:
     """サーバー起動時にストレージからファイルを初期化する
 
     Returns:
-        bool: 初期化に成功した場合はTrue、失敗した場合はFalse
+        bool: 初期化に成功した場合はTrue、一覧以外の取得に失敗した場合はFalse
+
+    Raises:
+        StatusRestoreError: レポート一覧を読めなかった場合
     """
     report_sync_service = ReportSyncService()
-    try:
-        status_success = report_sync_service.download_status_file_from_storage()
-    except Exception as e:
-        logger.error(f"ステータスファイルのダウンロードに失敗しました: {e}")
-        return False
+    report_sync_service.restore_status_file()
     try:
         reports_success = report_sync_service.download_all_report_results_from_storage()
     except Exception as e:
@@ -341,4 +400,4 @@ def initialize_from_storage() -> bool:
         logger.error(f"入力ファイルのダウンロードに失敗しました: {e}")
         return False
 
-    return status_success and reports_success and config_success and input_success
+    return reports_success and config_success and input_success
