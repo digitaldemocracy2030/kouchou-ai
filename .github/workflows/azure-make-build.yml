@@ -1,0 +1,48 @@
+name: Azure make build
+
+# Makefile の Azure 手順のビルドは、ほかの CI では動かない。フォルダ構成を変えた時に直し漏れ、
+# 必ず失敗する状態が約 11 か月続いた（#1369）ので、関係するファイルが変わったら本物の docker で通す。
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - Makefile
+      - .dockerignore
+      - .env.example
+      - .npmrc
+      - pnpm-workspace.yaml
+      - apps/*/Dockerfile
+      - scripts/check_azure_make_build.sh
+      - .github/workflows/azure-make-build.yml
+  push:
+    branches: [main]
+    paths:
+      - Makefile
+      - .dockerignore
+      - .env.example
+      - .npmrc
+      - pnpm-workspace.yaml
+      - apps/*/Dockerfile
+      - scripts/check_azure_make_build.sh
+      - .github/workflows/azure-make-build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # merge-gate が待つ時間（40 分）より短くする
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [azure-build, azure-fix-admin]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build images with make ${{ matrix.target }}
+        run: scripts/check_azure_make_build.sh ${{ matrix.target }}
