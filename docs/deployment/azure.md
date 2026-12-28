@@ -95,6 +95,7 @@ AZURE_BLOB_STORAGE_ACCOUNT_NAME=your_account_name
   - 「japaneast」等のAzureがサービスを提供しているリージョンが指定できます
   - 日本国内のユーザーを想定して広聴AIをホスティングする場合、基本的にはjapaneastを指定することをおすすめします
     - 国内からアクセスした際のレイテンシーが低く、また提供されているサービスの種類も国内の他のリージョンと比べて多いため
+  - ここで決まるのは広聴AI本体を置く場所です。LLM が処理される場所は別に決まります（[Azure OpenAI を国内で処理する設定で使う](../self-hosting/azure-openai-japan.md)を参照）
 - **設定例**
   - japaneast
 
