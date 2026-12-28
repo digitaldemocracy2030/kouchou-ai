@@ -121,6 +121,7 @@ it.each([
   const res = await POST(downloadRequest(slugs));
 
   expect(res.status).toBe(200);
+  expect(res.headers.get("Content-Type")).toBe("application/zip");
   expect(res.headers.get("Content-Disposition")).toMatch(/^attachment; filename=kouchou-ai-.+\.zip$/);
   expect(await res.text()).toBe("PK\u0003\u0004zip");
   expect(apiRequest?.method).toBe("POST");

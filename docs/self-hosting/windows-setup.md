@@ -128,3 +128,11 @@ Docker Desktopの設定からリソース割り当て（メモリ、CPU）を増
 
 - メモリ: 4GB以上
 - CPU: 2コア以上
+
+メモリを増やせない場合は、イメージを 1 つずつビルドすると、必要なメモリを減らせます。終わったら、普段どおり起動してください。
+
+```bash
+docker compose build api
+docker compose build public-viewer
+docker compose build admin
+```

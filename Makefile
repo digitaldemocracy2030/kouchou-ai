@@ -284,14 +284,14 @@ azure-build:
 			--build-arg NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH="$(NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH)" \
 			--build-arg NEXT_PUBLIC_GA_MEASUREMENT_ID="$(NEXT_PUBLIC_GA_MEASUREMENT_ID)" \
 			-f ./apps/api/Dockerfile \
-			-t $(AZURE_ACR_NAME).azurecr.io/api:latest .; \
+			-t $(AZURE_ACR_NAME).azurecr.io/api:latest . && \
 		docker build --platform linux/amd64 \
 			--build-arg NEXT_PUBLIC_API_BASEPATH="$(NEXT_PUBLIC_API_BASEPATH)" \
 			--build-arg NEXT_PUBLIC_PUBLIC_API_KEY="$(NEXT_PUBLIC_PUBLIC_API_KEY)" \
 			--build-arg NEXT_PUBLIC_SITE_URL="$(NEXT_PUBLIC_SITE_URL)" \
 			--build-arg API_BASEPATH="$(API_BASEPATH)" \
 			-f ./apps/public-viewer/Dockerfile \
-			-t $(AZURE_ACR_NAME).azurecr.io/public-viewer:latest .; \
+			-t $(AZURE_ACR_NAME).azurecr.io/public-viewer:latest . && \
 		docker build --platform linux/amd64 \
 			--build-arg NEXT_PUBLIC_CLIENT_BASEPATH="$(NEXT_PUBLIC_CLIENT_BASEPATH)" \
 			--build-arg NEXT_PUBLIC_API_BASEPATH="$(NEXT_PUBLIC_API_BASEPATH)" \

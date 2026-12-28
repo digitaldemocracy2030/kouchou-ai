@@ -156,9 +156,9 @@ docker compose up --build
 | 旧ターゲット名 | 新ターゲット名 |
 |---------------|---------------|
 | `azure-logs-client` | `azure-logs-public-viewer` |
-| `azure-logs-client-static-build` | `azure-logs-static-site-builder` |
+| `azure-logs-client-static-build` | `azure-logs-static-site-builder`（#885 で廃止） |
 | `azure-restart-client` | `azure-restart-public-viewer` |
-| `azure-restart-client-static-build` | `azure-restart-static-site-builder` |
+| `azure-restart-client-static-build` | `azure-restart-static-site-builder`（#885 で廃止） |
 | `azure-fix-client-admin` | `azure-fix-admin` |
 
 ### GitHub Actions 環境変数
