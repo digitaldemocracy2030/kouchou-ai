@@ -91,6 +91,7 @@ def models_for_provider(provider: str, kind: str | None = None) -> list[dict]:
         for row in rows:
             row["kind"] = model_kind(row)
             row["price"] = price_for_model(provider, row["value"])
+            row.pop("next_price", None)
     if kind is not None:
         rows = [row for row in rows if model_kind(row) == kind]
     return rows
@@ -121,6 +122,10 @@ def enrich_models(provider: str, discovered: list[dict], kind: str = CHAT_KIND) 
     return list(models.values())
 
 
+def _is_expired(price: dict | None) -> bool:
+    return bool(price and price.get("valid_until") and date.today().isoformat() > price["valid_until"])
+
+
 def price_for_model(provider: str, model: str) -> dict | None:
     # Azure rates depend on the deployment contract/region, not OpenAI rates.
     if provider == "azure":
@@ -128,10 +133,13 @@ def price_for_model(provider: str, model: str) -> dict | None:
     row = next(
         (r for r in CATALOG if r["provider"] == provider and r["value"] == normalize_model(provider, model)), None
     )
-    price = row.get("price") if row else None
-    if price and price.get("valid_until") and date.today().isoformat() > price["valid_until"]:
+    if row is None:
         return None
-    return price
+    price = row.get("price")
+    if _is_expired(price):
+        # 値上げなどが予告されている時は、期限の翌日から next_price に切り替える
+        price = row.get("next_price")
+    return None if _is_expired(price) else price
 
 
 def pricing_table() -> dict:
