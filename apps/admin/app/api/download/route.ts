@@ -13,20 +13,10 @@ function jsonResponse(status: number, message: string): Response {
 // 失敗の理由を読むのを待つ上限。応答の途中で止まっても、すぐに失敗を返す
 const FAILURE_DETAIL_TIMEOUT_MS = 5000;
 
-type ExportTarget = { url: string; body: string; headers?: Record<string, string> };
+type ExportTarget = { url: string; body: string; headers: Record<string, string> };
 
-/**
- * 書き出しの担当を STATIC_EXPORT_BACKEND で選ぶ。設定が足りなければ、理由（文字列）を返す。
- * api は事前ビルド済みの画面から組み立て、static-site-builder（未設定のとき）は書き出すたびにビルドする。
- */
+/** API の書き出しの送り先を組み立てる。設定が足りなければ、理由（文字列）を返す */
 function resolveExportTarget(slugs: unknown): ExportTarget | string {
-  const backend = process.env.STATIC_EXPORT_BACKEND || "static-site-builder";
-  if (backend === "static-site-builder") {
-    return { url: `${process.env.CLIENT_STATIC_BUILD_BASEPATH}/build`, body: JSON.stringify({ slugs }) };
-  }
-  if (backend !== "api") {
-    return "STATIC_EXPORT_BACKEND には static-site-builder か api を設定してください";
-  }
   const adminApiKey = getAdminApiKey();
   if (!adminApiKey) {
     return ADMIN_API_KEY_MISSING_MESSAGE;
@@ -43,7 +33,7 @@ function resolveExportTarget(slugs: unknown): ExportTarget | string {
   };
 }
 
-/** 書き出せなかった理由（API の detail）を取り出す。static-site-builder の応答には無い */
+/** 書き出せなかった理由（API の detail）を取り出す */
 async function readFailureDetail(body: ReadableStream<Uint8Array>): Promise<string | undefined> {
   const data = await new Response(body).json().catch(() => undefined);
   return typeof data?.detail === "string" ? data.detail : undefined;
@@ -67,13 +57,13 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     if (error instanceof StaticBuildTimeoutError) {
-      console.error(`Static build timed out after ${timeoutMs}ms`);
+      console.error(`Static export timed out after ${timeoutMs}ms`);
       return jsonResponse(
         504,
-        `静的ビルドが待ち時間の上限（${timeoutMs / 1000} 秒）内に終わりませんでした（CLIENT_STATIC_BUILD_TIMEOUT_SECONDS で変更できます）`,
+        `HTML の書き出しが待ち時間の上限（${timeoutMs / 1000} 秒）内に終わりませんでした（CLIENT_STATIC_BUILD_TIMEOUT_SECONDS で変更できます）`,
       );
     }
-    console.error("Static build request failed:", error);
+    console.error("Static export request failed:", error);
     return jsonResponse(502, "Build failed");
   }
 
@@ -98,7 +88,7 @@ export async function POST(req: NextRequest) {
     .replace(/:/g, "-");
   const ZIP_FILE_NAME = `kouchou-ai-${nowDateTime}.zip`;
 
-  // 指定のうち書き出さなかった slug（API だけが付ける）
+  // 指定のうち書き出さなかった slug
   const skippedSlugs = buildRes.headers["x-skipped-slugs"];
 
   return new Response(buildRes.body, {

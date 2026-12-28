@@ -262,9 +262,15 @@ make azure-logs-api
 
 # 管理画面ログ
 make azure-logs-admin
+```
 
-# クライアントビルドログ
-make azure-logs-static-site-builder
+### 以前の `static-site-builder` を削除する {#remove-static-site-builder}
+
+管理画面のHTML書き出しはAPIが担当するようになり、`static-site-builder`は使いません。以前のバージョンでデプロイした環境には、このContainer Appが残り、費用がかかり続けることがあります。更新後に管理画面からHTMLを書き出せることを確かめてから、次のコマンドで削除してください。
+
+```bash
+docker run -it --rm -v $HOME/.azure:/root/.azure mcr.microsoft.com/azure-cli \
+  az containerapp delete --name static-site-builder --resource-group <リソースグループ名>
 ```
 
 ### コスト最適化

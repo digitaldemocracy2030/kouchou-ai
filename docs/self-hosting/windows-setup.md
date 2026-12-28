@@ -128,3 +128,11 @@ Docker Desktopの設定からリソース割り当て（メモリ、CPU）を増
 
 - メモリ: 4GB以上
 - CPU: 2コア以上
+
+メモリを増やせない場合は、イメージを 1 つずつビルドすると、必要なメモリを減らせます。展開した広聴AIのフォルダ（`compose.yaml` がある場所）をエクスプローラーで開き、アドレスバーに `powershell` と入力して Enter を押すと、そのフォルダで PowerShell が開きます。そこで次のコマンドを順に実行し、終わったら普段どおり起動してください。
+
+```bash
+docker compose build api
+docker compose build public-viewer
+docker compose build admin
+```
