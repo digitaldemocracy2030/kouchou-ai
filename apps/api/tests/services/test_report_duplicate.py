@@ -381,7 +381,7 @@ def _plan(env, config_path) -> dict:
     """API が起動するコマンドに --dry-run を付けたときと同じく、書き込みなしで実行計画を出す"""
     from analysis_core.core import initialization
 
-    config = initialization(
+    config = orchestration.initialization(
         config_path,
         skip_interaction=True,
         without_html=True,
@@ -698,6 +698,7 @@ def test_duplicate_from_embedded_config_keeps_hidden_attributes(monkeypatch, tmp
 
     消えると、隠していた属性値のコメントが複製先で公開される。
     """
+    pytest.importorskip("analysis_core")
     source_code = {"source_code": "def step(): ..."}  # 結果ファイルには実行時の情報も混ざっている
     attributes = {"properties": ["年代", "地域"], "categories": {"地域": {"東": "東側"}}}
     hidden = {"年代": ["10代"]}
@@ -740,7 +741,7 @@ def test_duplicate_drops_removed_categories_only_when_extraction_runs(
 
     残すと analysis-core が開始前に止める。抽出を再利用するなら、分類の結果が args.csv にあるので引き継ぐ。
     """
-    from analysis_core.core.orchestration import initialization, validate_input_file
+    orchestration = pytest.importorskip("analysis_core.core.orchestration")
 
     from src.schemas.admin_report import ReportDuplicateOverrides, ReportDuplicateRequest
 
@@ -781,7 +782,7 @@ def test_duplicate_drops_removed_categories_only_when_extraction_runs(
     assert warnings == expected
 
     # 起動した analysis-core が、開始前の検査で止まらない
-    config = initialization(
+    config = orchestration.initialization(
         config_path,
         skip_interaction=True,
         validate_api_keys_early=False,
@@ -790,7 +791,7 @@ def test_duplicate_drops_removed_categories_only_when_extraction_runs(
         input_base_dir=env.inputs,
     )
     assert next(step for step in config["plan"] if step["step"] == "extraction")["run"] is extraction_runs
-    validate_input_file(config, env.inputs, config["plan"])
+    orchestration.validate_input_file(config, env.inputs, config["plan"])
 
 
 def test_duplicate_llm_grouping_config_gets_no_clustering_section(monkeypatch, tmp_path):
