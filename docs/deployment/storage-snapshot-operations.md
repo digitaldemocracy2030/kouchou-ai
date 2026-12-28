@@ -24,11 +24,18 @@ rye run python scripts/test_storage.py
 - storage client を初期化できるか確認する
 - テストファイルを upload できるか確認する
 - 同じ blob を download して内容一致するか確認する
+- 保存済みの `status/report_status.json` を読み戻し、JSON として読めるか確認する（書き換えはしない。中身はログに出さない）
+
+結果:
+- すべて通れば終了コード 0、失敗すれば 1 を返す
+- `report_status.json` もレポートの出力（`outputs/`）も無い場合は新しい環境とみなし、警告だけを出して成功とする
+- レポートの出力があるのに `report_status.json` が無い場合は、一覧が失われているので失敗とする
+- `STORAGE_TYPE=azure_blob` でない場合は、確認できていないので失敗とする
 
 前提:
 - `.env` または環境変数で `ADMIN_API_KEY`, `PUBLIC_API_KEY`, `OPENAI_API_KEY`, `STORAGE_TYPE`, `AZURE_BLOB_STORAGE_ACCOUNT_NAME`, `AZURE_BLOB_STORAGE_CONTAINER_NAME` を与える
 
-これは health check です。レポート全件の退避や復元には使いません。
+これは手動で使う health check です。確かめるのは実行した人（または ID）の権限での読み書きで、API コンテナの権限ではありません。Azure へのデプロイの workflow では実行しません。レポート全件の退避や復元には使いません。
 
 ### 2. Storage からローカルへ復元
 
@@ -69,7 +76,7 @@ python tools/scripts/upload_reports_to_azure.py
 
 ### 新規環境を立てた直後
 
-1. `scripts/test_storage.py` で read/write を確認
+1. `scripts/test_storage.py` で read/write と、既存データがあれば `report_status.json` の読み戻しを確認
 2. 必要なら `download_reports_from_azure.py` で既存データを復元
 
 ### 既存 Azure 環境を壊す前に退避したい

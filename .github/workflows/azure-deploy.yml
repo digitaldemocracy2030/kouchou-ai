@@ -63,12 +63,6 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Python依存関係のインストール
-        run: |
-          python -m pip install --upgrade pip
-          pip install requests==2.34.2 python-dotenv==1.2.4  # apps/api/requirements.lock と同じ版
-          pip install -r apps/api/requirements.lock
-
       - name: 環境変数ファイルの準備
         run: |
           # .env.azureファイルの作成（Makefileで使用）
@@ -93,11 +87,6 @@ jobs:
           echo "ADMIN_DOMAIN=$(az containerapp show --name admin \
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
             --query properties.configuration.ingress.fqdn -o tsv)" >> $GITHUB_ENV
-
-      - name: Blob Storage health check
-        run: |
-          cd apps/api
-          python scripts/test_storage.py
 
       - name: Azure環境のデプロイ
         run: |
