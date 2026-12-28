@@ -27,6 +27,9 @@ services:
       args:
         - ENVIRONMENT=${ENVIRONMENT}
         - WITH_GPU=${WITH_GPU:-false}
+        # 静的サイトの書き出しに使う画面は、API のイメージを作るときにビルドする
+        - NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH=${NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH:-}
+        - NEXT_PUBLIC_GA_MEASUREMENT_ID=${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
     ports:
       # 既定ではホストのループバック（127.0.0.1）だけに公開し、同じ LAN の他の端末からは接続できないようにする
       # 他の端末から接続させたい場合だけ .env の HOST_BIND_ADDRESS を変える（admin の BASIC_AUTH_* も設定すること）
@@ -85,6 +88,8 @@ services:
       - "${HOST_BIND_ADDRESS:-127.0.0.1}:4000:4000"
     environment:
       - API_BASEPATH=http://api:8000
+      # HTML 書き出しの担当。static-site-builder（既定）か api（docs/development/static-shell-export.md）
+      - STATIC_EXPORT_BACKEND=${STATIC_EXPORT_BACKEND:-static-site-builder}
 
   ollama:
     image: ollama/ollama:0.40.23@sha256:fd07cd63f1f4bd2243d7d85d1b1b0ab89404ce29f21ad87128bf5e75426c93d8

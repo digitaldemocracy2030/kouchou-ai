@@ -1,13 +1,27 @@
 import { ApiConnectionError } from "@/components/ApiConnectionError";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
+import { ShellFooter } from "@/components/ShellFooter";
 import type { Meta } from "@/type";
 import { Box } from "@chakra-ui/react";
 import { connection } from "next/server";
 import { getApiBaseUrl } from "../utils/api";
-import { isStaticExportBuild } from "../utils/static-build";
+import { isStaticExportBuild, isStaticShellBuild } from "../utils/static-build";
 import { Contact } from "./Contact";
 import { Faq } from "./Faq";
+
+async function loadFooter() {
+  // shell ビルドはビルド時に API を読まない。フッターの情報は実行時に同梱 JSON から読む。
+  if (isStaticShellBuild()) {
+    return <ShellFooter />;
+  }
+
+  const metaResponse = await fetch(`${getApiBaseUrl()}/meta/metadata.json`, {
+    next: { tags: ["meta"] },
+  });
+  const meta: Meta = await metaResponse.json();
+  return <Footer meta={meta} />;
+}
 
 export default async function Page() {
   if (!isStaticExportBuild()) {
@@ -15,10 +29,7 @@ export default async function Page() {
   }
 
   try {
-    const metaResponse = await fetch(`${getApiBaseUrl()}/meta/metadata.json`, {
-      next: { tags: ["meta"] },
-    });
-    const meta: Meta = await metaResponse.json();
+    const footer = await loadFooter();
 
     return (
       <>
@@ -29,7 +40,7 @@ export default async function Page() {
             <Contact />
           </Box>
         </Box>
-        <Footer meta={meta} />
+        {footer}
       </>
     );
   } catch (e) {

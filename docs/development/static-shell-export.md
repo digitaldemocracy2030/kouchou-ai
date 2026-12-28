@@ -1,6 +1,6 @@
 # shell配布物の組み立て
 
-shell方式は画面をリリース時に一度ビルドし、レポート出力時には共通assetsと公開用JSONから配布物を作ります。従来の`static-site-builder`の`/build`は変更していません。この方式は明示的に選んで使うもので、FastAPIの[書き出しAPI](#fastapi)からも使えます。管理画面のダウンロードをこのAPIに切り替えるのは#885の後続作業です。
+shell方式は画面をリリース時に一度ビルドし、レポート出力時には共通assetsと公開用JSONから配布物を作ります。従来の`static-site-builder`の`/build`は変更していません。この方式は明示的に選んで使うもので、FastAPIの[書き出しAPI](#fastapi)からも使えます。管理画面のHTML書き出しも、[設定](#admin)でこのAPIに切り替えられます。
 
 ## 画面の事前ビルド（開発・リリース時）
 
@@ -40,7 +40,7 @@ Python標準ライブラリだけで動作し、組立時のNodeやAPIキーは�
 
 ## FastAPIから書き出す {#fastapi}
 
-`POST /admin/reports/static-export`は、公開中（readyかつpublic）のレポートを組み立ててzipで返します。APIの環境変数`STATIC_SHELL_ASSETS_DIR`に、事前ビルドした共通assetsの場所を設定してください。
+`POST /admin/reports/static-export`は、公開中（readyかつpublic）のレポートを組み立ててzipで返します。APIのDockerイメージには事前ビルドした共通assetsが入っていて、設定は要りません。Dockerを使わない場合や別の共通assetsを使う場合は、APIの環境変数`STATIC_SHELL_ASSETS_DIR`にその場所を設定してください。
 
 ```sh
 curl -X POST http://localhost:8000/admin/reports/static-export \
@@ -55,6 +55,19 @@ curl -X POST http://localhost:8000/admin/reports/static-export \
 - 該当するレポートがなければ404、`STATIC_SHELL_ASSETS_DIR`が未設定か共通assetsがなければ503、`metadata.json`に`reporter`がない、共通assetsに以前のデータが残っているなど、組み立てられない状態なら409を返します。
 - レポートのIDが`faq`や`images`など画面側の出力と重なる場合と、`Survey`と`survey`のように大文字小文字だけが違うIDを一緒に書き出す場合も、409を返します。`detail`に出るIDを外し、残りを`slugs`で指定すれば書き出せます。画面側の出力と重なるIDは、レポートの作成・複製のときに断ります（`apps/api/src/utils/slug_utils.py`の`RESERVED_SLUGS`）。画面にページや共通ファイルの置き場を足したときは、ここにも足してください。
 - 選んだレポートに結果を読めないものが1件でもあれば、zipは作らず、そのslugを添えて500を返します。
+
+## 管理画面から使う {#admin}
+
+管理画面のHTML書き出しは、既定では`static-site-builder`を使います。上のAPIを使うには、`.env`に次の行を足し、`docker compose up -d --build api admin`で作り直します（`docker compose restart`では`.env`の変更が反映されません）。
+
+```sh
+STATIC_EXPORT_BACKEND=api
+```
+
+- 値は`static-site-builder`か`api`です。ほかの値では書き出さず、エラーにします。
+- `NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH`と`NEXT_PUBLIC_GA_MEASUREMENT_ID`は、APIのイメージを作るときに画面へ埋め込まれます。変えたら同じコマンドで作り直してください。
+- 書き出せなかった理由（該当するレポートがない、IDが重なるなど）は、adminのログに出ます。
+- レポート別に付くのはtitleとrobotsだけです。`static-site-builder`の書き出しにあるdescriptionやOGPのmetaは付きません。
 
 ## 閲覧・公開
 
