@@ -90,6 +90,35 @@ def test_build_config_llm_grouping_mode_omits_hierarchical_only_sections():
     assert "hierarchical_aggregation" in config
 
 
+def test_build_config_passes_predefined_groups_without_filling_omitted_fields():
+    from src.services.report_launcher import _build_config
+
+    options = {
+        "predefined_groups": [{"id": "traffic", "label": "交通", "description": "道路と鉄道"}, {"label": "福祉"}],
+        "other_group_label": "そのほか",
+    }
+
+    config = _build_config(make_report_input(analysis_mode="llm_grouping", llm_grouping=options))
+
+    assert config["llm_grouping"] == {"workers": 1, "discovery_sample_size": 200, **options}
+
+
+def test_build_config_without_predefined_groups_adds_no_keys():
+    from src.services.report_launcher import _build_config
+
+    config = _build_config(make_report_input(analysis_mode="llm_grouping", llm_grouping={"assignment_batch_size": 10}))
+
+    assert config["llm_grouping"] == {"workers": 1, "discovery_sample_size": 200, "assignment_batch_size": 10}
+
+
+def test_build_config_hierarchical_ignores_predefined_groups():
+    from src.services.report_launcher import _build_config
+
+    config = _build_config(make_report_input(llm_grouping={"predefined_groups": [{"label": "交通"}]}))
+
+    assert "llm_grouping" not in config
+
+
 def test_build_config_includes_embedding_model_when_specified():
     from src.services.report_launcher import _build_config
 

@@ -21,10 +21,40 @@ class Prompt(SchemaBaseModel):
     overview: str
 
 
+class PredefinedGroup(SchemaBaseModel):
+    id: str | None = None  # 省略時は analysis-core が並び順で g1, g2, ... を付ける
+    label: str
+    description: str | None = None
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("label must not be empty")
+        return v
+
+
 class LLMGroupingOptions(SchemaBaseModel):
     discovery_sample_size: int | None = Field(default=None, strict=True, ge=1)
     assignment_batch_size: int | None = Field(default=None, strict=True, ge=1)
     use_all_arguments: StrictBool | None = None
+    # 指定カテゴリ分類の枠。未指定か空の配列なら、LLM が枠を決める自動グルーピングになる
+    predefined_groups: list[PredefinedGroup] | None = None
+    other_group_label: str | None = None  # どの枠にも入らない意見の受け皿の名前（既定は「その他」）
+
+    @field_validator("predefined_groups")
+    @classmethod
+    def validate_group_ids(cls, v: list[PredefinedGroup] | None) -> list[PredefinedGroup] | None:
+        """id の規則を analysis-core（steps/llm_grouping.py の _resolve_predefined_groups）に合わせ、課金の前に断る"""
+        seen_ids: set[str] = set()
+        for index, group in enumerate(v or [], start=1):
+            group_id = (group.id or "").strip() or f"g{index}"
+            if group_id == "0":
+                raise ValueError("predefined_groups: id '0' is reserved")
+            if group_id in seen_ids:
+                raise ValueError(f"predefined_groups: duplicate id '{group_id}'")
+            seen_ids.add(group_id)
+        return v
 
 
 class ReportInput(SchemaBaseModel):

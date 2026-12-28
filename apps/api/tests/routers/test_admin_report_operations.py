@@ -114,6 +114,45 @@ class TestUserApiKey:
         assert (slug, payload.overrides.question, user_api_key) == (source, "新しい題名", expected)
 
 
+class TestPredefinedGroups:
+    """指定カテゴリ分類の枠を、作成と複製の要求で受け取る"""
+
+    @pytest.mark.parametrize(
+        ("groups", "reason"),
+        [
+            ([{"description": "説明だけ"}], "Field required"),
+            ([{"label": " "}], "label must not be empty"),
+            ([{"id": "a", "label": "交通"}, {"id": " a ", "label": "福祉"}], "duplicate id 'a'"),
+            ([{"id": "g2", "label": "交通"}, {"label": "福祉"}], "duplicate id 'g2'"),
+            ([{"id": "0", "label": "交通"}], "id '0' is reserved"),
+        ],
+        ids=["no-label", "blank-label", "duplicate-id", "duplicate-with-automatic-id", "reserved-id"],
+    )
+    def test_invalid_groups_are_rejected(self, client, monkeypatch, groups, reason):
+        launch = MagicMock()
+        monkeypatch.setattr(admin_report, "launch_report_generation", launch)
+        monkeypatch.setattr(admin_report, "duplicate_report", launch)
+        options = {"predefined_groups": groups}
+
+        responses = [
+            client.post(
+                "/admin/reports",
+                json={**REPORT_BODY, "analysis_mode": "llm_grouping", "llm_grouping": options},
+                headers=ADMIN,
+            ),
+            client.post(
+                "/admin/reports/ready-report/duplicate",
+                json={"overrides": {"llm_grouping": options}},
+                headers=ADMIN,
+            ),
+        ]
+
+        for response in responses:
+            assert response.status_code == 422
+            assert reason in response.json()["detail"][0]["msg"]
+        launch.assert_not_called()
+
+
 class TestLaunchFailures:
     """起動の失敗を成功扱いにせず、直せる理由（ValueError）だけを利用者に見せる"""
 
@@ -256,6 +295,20 @@ class TestReportConfig:
         assert returned["llm_grouping"]["group_count"] == 6
         assert returned["llm_grouping"]["discovery_sample_size"] == 80
         assert "hierarchical_clustering" not in returned
+
+    @pytest.mark.parametrize(
+        "groups",
+        [[{"id": "traffic", "label": "交通", "description": "道路と鉄道"}, {"label": "福祉"}], ["交通", "福祉"]],
+    )
+    def test_get_returns_predefined_groups(self, client, env, groups):
+        """再利用の画面が、CLI で作ったものも含めて、指定したカテゴリを読める"""
+        options = {"predefined_groups": groups, "other_group_label": "そのほか"}
+        config = _config(analysis_mode="llm_grouping", llm_grouping=options)
+        (env.configs / "ready-report.json").write_text(json.dumps(config), encoding="utf-8")
+
+        returned = client.get(self.URL, headers=ADMIN).json()["config"]["llm_grouping"]
+
+        assert {key: returned[key] for key in options} == options
 
     def test_get_distinguishes_missing_and_broken_config(self, client, env):
         assert client.get(self.URL, headers=ADMIN).status_code == 404
