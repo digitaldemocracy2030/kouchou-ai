@@ -159,6 +159,24 @@ def test_exports_only_the_requested_reports(client):
     assert "unlisted/index.html" not in files
 
 
+@pytest.mark.parametrize(
+    ("slugs", "expected"),
+    [
+        ([], None),
+        (["first", "second"], None),
+        (["second", "unlisted", "running", "unknown", "unknown"], "unlisted,running,unknown"),
+        # ヘッダーに書けない文字や区切りのカンマが入っていても、応答を壊さない
+        (["first", "a,b", "日本\r\nX-Evil: 1"], "a%2Cb,%E6%97%A5%E6%9C%AC%0D%0AX-Evil%3A%201"),
+    ],
+)
+def test_requested_reports_left_out_are_listed_in_a_header(client, slugs, expected):
+    response = client.post(URL, headers=ADMIN, json={"slugs": slugs})
+
+    assert response.status_code == 200
+    assert response.headers.get("X-Skipped-Slugs") == expected
+    assert "X-Evil" not in response.headers
+
+
 @pytest.mark.parametrize("slugs", [["unlisted"], ["private"], ["running"], ["deleted"], ["../first"], [""]])
 def test_returns_404_when_nothing_can_be_exported(client, slugs):
     assert client.post(URL, headers=ADMIN, json={"slugs": slugs}).status_code == 404
@@ -271,8 +289,9 @@ def test_closes_the_temporary_file_when_the_client_disconnects(client, monkeypat
     original = static_export._build_zip
 
     def record(*args):
-        created.append(original(*args))
-        return created[-1]
+        archive, skipped = original(*args)
+        created.append(archive)
+        return archive, skipped
 
     monkeypatch.setattr(static_export, "_build_zip", record)
     request = iter([{"type": "http.request", "body": b"{}", "more_body": False}])

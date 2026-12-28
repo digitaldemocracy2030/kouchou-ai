@@ -6,6 +6,7 @@ import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import IO
+from urllib.parse import quote
 
 import orjson
 from fastapi import APIRouter, Depends, HTTPException
@@ -29,6 +30,8 @@ router = APIRouter()
 
 ZIP_FILE_NAME = "kouchou-ai.zip"
 CHUNK_SIZE = 1024 * 1024
+# 指定されたのに書き出さなかった slug を知らせるヘッダー（slug ごとに URL エンコードし、カンマで区切る）
+SKIPPED_SLUGS_HEADER = "X-Skipped-Slugs"
 
 
 class StaticExportRequest(SchemaBaseModel):
@@ -85,10 +88,15 @@ def _replace_meta_images(site: Path) -> None:
         shutil.copyfile(source, destination / name)
 
 
-def _build_zip(slugs: list[str], metadata: Metadata) -> IO[bytes]:
-    """配布物の zip を作り、先頭に戻した一時ファイルを返す。閉じると一時ファイルも消える。"""
+def _build_zip(slugs: list[str], metadata: Metadata) -> tuple[IO[bytes], list[str]]:
+    """配布物の zip を作り、先頭に戻した一時ファイルと、指定のうち書き出さなかった slug を返す。
+
+    一時ファイルは、閉じると消える。
+    """
     assets = _shell_assets_dir()
     reports = _select_reports(slugs)
+    exported = {report.slug for report in reports}
+    skipped = [slug for slug in dict.fromkeys(slugs) if slug not in exported]
     if metadata.reporter is None:
         raise HTTPException(status_code=409, detail="metadata.json must have a reporter to export reports")
     results = _load_results(reports)
@@ -118,7 +126,7 @@ def _build_zip(slugs: list[str], metadata: Metadata) -> IO[bytes]:
         except BaseException:
             archive.close()
             raise
-        return archive
+        return archive, skipped
 
 
 def _iter_chunks(archive: IO[bytes]) -> Iterator[bytes]:
@@ -129,12 +137,11 @@ def _iter_chunks(archive: IO[bytes]) -> Iterator[bytes]:
 class _ZipResponse(StreamingResponse):
     """zip を送り、送信が途中で切れたときも含めて、終わったら一時ファイルを閉じる"""
 
-    def __init__(self, archive: IO[bytes]):
-        super().__init__(
-            _iter_chunks(archive),
-            media_type="application/zip",
-            headers={"Content-Disposition": f"attachment; filename={ZIP_FILE_NAME}"},
-        )
+    def __init__(self, archive: IO[bytes], skipped: list[str]):
+        headers = {"Content-Disposition": f"attachment; filename={ZIP_FILE_NAME}"}
+        if skipped:
+            headers[SKIPPED_SLUGS_HEADER] = ",".join(quote(slug, safe="") for slug in skipped)
+        super().__init__(_iter_chunks(archive), media_type="application/zip", headers=headers)
         self._archive = archive
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -149,5 +156,5 @@ async def export_static_site(payload: StaticExportRequest) -> StreamingResponse:
     """公開中のレポートを、そのまま配信できる静的サイトの zip にして返す"""
     metadata = await meta.get_metadata_json()
     # 組み立てと圧縮は同期 I/O なので、ほかのリクエストを止めないよう別スレッドで行う
-    archive = await run_in_threadpool(_build_zip, payload.slugs, metadata)
-    return _ZipResponse(archive)
+    archive, skipped = await run_in_threadpool(_build_zip, payload.slugs, metadata)
+    return _ZipResponse(archive, skipped)

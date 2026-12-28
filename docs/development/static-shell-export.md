@@ -49,9 +49,11 @@ curl -X POST http://localhost:8000/admin/reports/static-export \
 ```
 
 - `slugs`を空にすると、公開中の全レポートを書き出します。限定公開・非公開のレポートは、指定しても含めません。
+- 指定したslugの一部だけを書き出せなかった場合（限定公開・非公開、処理中、存在しないなど）は、残りをzipにして200を返し、含めなかったslugを`X-Skipped-Slugs`ヘッダーで知らせます。値はslugごとにURLエンコードし、カンマで区切ります。すべて書き出せたときは、このヘッダーを付けません。
 - 一覧と本文は公開APIと同じ内容です。
 - `meta/`の画像は、共通assetsをビルドした時点のものではなく、書き出す時点の`apps/api/public/meta`のものを使います（`custom`を優先し、見本の`reporter.png`は含めません）。
 - 該当するレポートがなければ404、`STATIC_SHELL_ASSETS_DIR`が未設定か共通assetsがなければ503、`metadata.json`に`reporter`がない、共通assetsに以前のデータが残っているなど、組み立てられない状態なら409を返します。
+- レポートのIDが`faq`や`images`など画面側の出力と重なる場合と、`Survey`と`survey`のように大文字小文字だけが違うIDを一緒に書き出す場合も、409を返します。`detail`に出るIDを外し、残りを`slugs`で指定すれば書き出せます。画面側の出力と重なるIDは、レポートの作成・複製のときに断ります（`apps/api/src/utils/slug_utils.py`の`RESERVED_SLUGS`）。画面にページや共通ファイルの置き場を足したときは、ここにも足してください。
 - 選んだレポートに結果を読めないものが1件でもあれば、zipは作らず、そのslugを添えて500を返します。
 
 ## 閲覧・公開
