@@ -16,7 +16,7 @@ import polars as pl
 from pydantic import BaseModel, create_model
 
 from analysis_core.core import update_progress
-from analysis_core.services.llm import request_to_chat_ai
+from analysis_core.services.llm import raise_if_json_refusal, request_to_chat_ai
 from analysis_core.services.timeouts import DEFAULT_REQUEST_TIMEOUT_SECONDS, resolve_timeout
 from analysis_core.steps._per_opinion import PerOpinionBatchError, run_per_opinion
 from analysis_core.steps.opinion_labels import (
@@ -25,6 +25,7 @@ from analysis_core.steps.opinion_labels import (
     compute_label_ratios,
     format_label_value,
     label_definitions_for_summary,
+    load_classification_response,
     parse_classification_response,
     resolve_classification_prompt,
     resolve_label_spec,
@@ -75,7 +76,11 @@ def classify_argument(
         user_api_key=user_api_key or os.getenv("USER_API_KEY"),
         timeout_seconds=timeout_seconds,
     )
-    labels = parse_classification_response(response, label_ids)
+    data = load_classification_response(response)
+    # error / refusal という名前のラベルも定義できるので、ラベルが 1 つでもあれば拒否とみなさない
+    if not any(label_id in data for label_id in label_ids):
+        raise_if_json_refusal(data)
+    labels = parse_classification_response(data, label_ids)
     return labels, token_input, token_output, token_total
 
 

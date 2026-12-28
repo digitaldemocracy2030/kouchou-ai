@@ -1,6 +1,8 @@
 import json
 import re
 
+from analysis_core.services.llm import raise_if_json_refusal
+
 COMMA_AND_SPACE_AND_RIGHT_BRACKET = re.compile(r",\s*(\])")
 
 TEST = """Response was: 以下は、提供されたテキストの要約です。
@@ -75,13 +77,17 @@ def parse_response(response):
 
 
 def parse_extraction_response(response: str | dict) -> list[str]:
-    """Parse a valid extraction response; malformed output is not an empty result."""
+    """Parse a valid extraction response; malformed output is not an empty result.
+
+    A JSON object that only reports a refusal raises LLMRefusalError (a ValueError).
+    """
     try:
         data = json.loads(response) if isinstance(response, str) else response
     except json.JSONDecodeError:
         raise ValueError("Invalid extraction response: malformed JSON") from None
     if not isinstance(data, dict):
         raise ValueError("Invalid extraction response: expected an object")
+    raise_if_json_refusal(data)
     items = data.get("extractedOpinionList")
     if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
         raise ValueError("Invalid extraction response: expected extractedOpinionList to be a list of strings")
