@@ -61,11 +61,12 @@ def _load_results(reports: list[PublicReport]) -> dict[str, dict]:
     for report in reports:
         try:
             body = load_public_report_body(report.slug, report.visibility)
-        except HTTPException as e:
-            # どのレポートが原因で書き出せないのかを返す
-            raise HTTPException(status_code=500, detail=f"Failed to load report {report.slug}: {e.detail}") from e
-        # 公開 API の応答（ORJSONResponse）と同じく、JSON で表せない NaN と Infinity を null にする
-        results[report.slug] = orjson.loads(orjson.dumps(body))
+            # 公開 API の応答（ORJSONResponse）と同じく、JSON で表せない NaN と Infinity を null にする
+            results[report.slug] = orjson.loads(orjson.dumps(body))
+        except Exception as e:
+            # 文字コードや型の誤りなど、どんな壊れ方でも、どのレポートが原因で書き出せないのかを返す
+            slogger.exception(f"Failed to load report {report.slug} for static export")
+            raise HTTPException(status_code=500, detail=f"Failed to load report {report.slug}") from e
     return results
 
 

@@ -211,8 +211,18 @@ def test_missing_reporter_is_reported(client, env):
     assert "reporter" in response.json()["detail"]
 
 
-def test_broken_report_is_named(client, env):
-    (env / "outputs" / "second" / "hierarchical_result.json").write_text("{broken", encoding="utf-8")
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("hierarchical_result.json", b"{broken"),
+        ("hierarchical_result.json", b"\xff"),
+        ("hierarchical_result.json", b'{"clusters": 1, "arguments": 1}'),
+        ("visualization_config.json", b"\xff"),
+    ],
+    ids=["not-json", "not-utf8", "wrong-type", "config-not-utf8"],
+)
+def test_broken_report_is_named(client, env, name, content):
+    (env / "outputs" / "second" / name).write_bytes(content)
 
     response = client.post(URL, headers=ADMIN, json={})
 
