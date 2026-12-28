@@ -72,6 +72,20 @@ test("CSV からレポートを作り、公開し、公開画面で読み、非�
     await expect(viewer.getByRole("heading", { name: title })).toBeVisible();
   });
 
+  await test.step("調査概要を直した直後に開かれても、集計が終われば公開画面に反映される", async () => {
+    const intro = "公開した後に直した調査概要です。";
+    await page.getByRole("button", { name: "report-actions" }).click();
+    await page.getByRole("menuitem", { name: "レポート名編集" }).click();
+    await page.locator('textarea[name="intro"]').fill(intro);
+    await page.getByRole("button", { name: "保存" }).click();
+    await expect(page.locator('textarea[name="intro"]')).toHaveCount(0);
+    // 集計のやり直しが終わる前から開き続ける。古い本文がキャッシュに残ると、5 分ほど直らない
+    await expect(async () => {
+      await viewer.goto(`${VIEWER}/${slug}/`);
+      await expect(viewer.getByText(intro)).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 90_000 });
+  });
+
   await test.step("非公開にすると、URL を知っていても読めない", async () => {
     await setVisibility(page, "公開", "非公開");
     await expect(async () => {

@@ -15,6 +15,16 @@ class DummyThread:
         pass
 
 
+@pytest.fixture(autouse=True)
+def invalidated(monkeypatch):
+    """公開画面のキャッシュを消す通信を止め、対象の slug を記録する"""
+    from src.services import report_launcher
+
+    slugs = []
+    monkeypatch.setattr(report_launcher, "invalidate_report_cache", slugs.append)
+    return slugs
+
+
 def make_report_input(**overrides) -> ReportInput:
     base = {
         "input": "dummy",
@@ -1147,6 +1157,24 @@ def _setup_deleted_report(monkeypatch, tmp_path, slug):
 
     monkeypatch.setattr(report_launcher, "ReportSyncService", DummyReportSyncService)
     return report_dir
+
+
+def test_monitor_process_invalidates_viewer_cache_only_after_process_exits(monkeypatch, tmp_path, invalidated):
+    # 集計中に開かれた公開画面は古い結果をキャッシュするので、終わった後に消さないと古い本文が残る
+    from src.services import report_launcher
+
+    _setup_deleted_report(monkeypatch, tmp_path, "demo")
+    invalidated_while_running = []
+
+    class DummyProcess:
+        def wait(self):
+            invalidated_while_running.extend(invalidated)
+            return 0
+
+    report_launcher._monitor_process(DummyProcess(), "demo")
+
+    assert invalidated_while_running == []
+    assert invalidated == ["demo"]
 
 
 def test_monitor_process_keeps_deleted_status_when_aggregation_completes(monkeypatch, tmp_path):
