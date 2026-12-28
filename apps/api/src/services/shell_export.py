@@ -2,13 +2,17 @@
 
 import argparse
 import html
+import ipaddress
 import json
 import re
 import shutil
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 SHELL_SLUG = "__shell__"
+ICON_PATH = "/meta/icon.png"
+OGP_IMAGE_PATH = "/meta/ogp.png"
 
 
 class _HeadParser(HTMLParser):
@@ -23,6 +27,7 @@ class _HeadParser(HTMLParser):
         self.in_head = False
         self.head_end: int | None = None
         self.title_start: int | None = None
+        self.base_path: str | None = None
         self.removals: list[tuple[int, int]] = []
         self.feed(source)
 
@@ -37,6 +42,10 @@ class _HeadParser(HTMLParser):
             return
         if tag == "title":
             self.title_start = self._position()
+        if tag == "link" and dict(attrs).get("rel") == "icon":
+            href = dict(attrs).get("href") or ""
+            if href.endswith(ICON_PATH):
+                self.base_path = href.removesuffix(ICON_PATH)
         if tag == "meta" and (dict(attrs).get("name") or "").lower() == "robots":
             self.removals.append((self._position(), self._position() + len(self.get_starttag_text())))
 
@@ -50,12 +59,50 @@ class _HeadParser(HTMLParser):
             self.in_head = False
 
 
-def render_metadata(source: str, title: str, *, noindex: bool) -> str:
+def is_public_site_url(url: str) -> bool:
+    """Whether crawlers can resolve images against the URL (the localhost defaults cannot be used)."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+        _ = parts.port  # raises ValueError when invalid
+    except ValueError:
+        return False
+    if parts.scheme not in {"http", "https"} or not host or re.search(r"\s", url):
+        return False
+    if host == "localhost" or host.endswith(".localhost"):
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    return not (address.is_loopback or address.is_unspecified)
+
+
+def _ogp_image_url(source: str, site_url: str | None) -> str | None:
+    """Resolve the shared OGP image with the base path the shell was actually built with."""
+    if not site_url or not is_public_site_url(site_url):
+        return None
+    base_path = _HeadParser(source).base_path
+    if base_path is None:
+        return None
+    return f"{site_url.rstrip('/')}{base_path}{OGP_IMAGE_PATH}"
+
+
+def render_metadata(
+    source: str, title: str, *, noindex: bool, description: str | None = None, image: str | None = None
+) -> str:
     parser = _HeadParser(source)
     if parser.head_end is None:
         raise ValueError("Shell HTML must contain a closing head tag")
     robots = "noindex, nofollow" if noindex else "index, follow"
     tags = f'<title>{html.escape(title)}</title><meta name="robots" content="{robots}"/>'
+    tags += f'<meta property="og:title" content="{html.escape(title)}"/>'
+    if description:
+        content = html.escape(description)
+        tags += f'<meta name="description" content="{content}"/><meta property="og:description" content="{content}"/>'
+    if image:
+        tags += f'<meta property="og:image" content="{html.escape(image)}"/>'
+        tags += '<meta name="twitter:card" content="summary_large_image"/>'
     edits = [(start, end, "") for start, end in parser.removals]
     edits.append((parser.head_end, parser.head_end, tags))
     for start, end, replacement in sorted(edits, reverse=True):
@@ -63,7 +110,19 @@ def render_metadata(source: str, title: str, *, noindex: bool) -> str:
     return source
 
 
-def package_shell(assets: Path, output: Path, metadata: dict, reports: list[dict], results: dict[str, dict]) -> None:
+def _description(value: object) -> str | None:
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def package_shell(
+    assets: Path,
+    output: Path,
+    metadata: dict,
+    reports: list[dict],
+    results: dict[str, dict],
+    *,
+    site_url: str | None = None,
+) -> None:
     """Write a NEW directory from selected ready reports; exclude unlisted from the index.
 
     `metadata`, `reports`, and `results` use the public API JSON shapes. The caller
@@ -108,9 +167,22 @@ def package_shell(assets: Path, output: Path, metadata: dict, reports: list[dict
 
     # Validate metadata and inputs before creating output. Never reuse an older
     # package: otherwise a deleted or newly private report could remain on disk.
-    index = render_metadata(index, "広聴AI", noindex=False)
+    index = render_metadata(
+        index,
+        "広聴AI",
+        noindex=False,
+        description=_description(metadata.get("message")),
+        image=_ogp_image_url(index, site_url),
+    )
+    image = _ogp_image_url(template, site_url)
     pages = {
-        slug: render_metadata(template, title, noindex=body["visibility"] == "unlisted")
+        slug: render_metadata(
+            template,
+            title,
+            noindex=body["visibility"] == "unlisted",
+            description=_description(body.get("overview")),
+            image=image,
+        )
         for slug, _, body, title in prepared
     }
     shutil.copytree(assets, output)
@@ -134,6 +206,7 @@ def main():
     parser.add_argument("--assets", required=True, type=Path, help="Fresh build:shell output")
     parser.add_argument("--data", required=True, type=Path, help="metadata.json, reports.json, reports/<slug>.json")
     parser.add_argument("--output", required=True, type=Path, help="New package directory")
+    parser.add_argument("--site-url", help="Public origin used for og:image, e.g. https://example.com")
     args = parser.parse_args()
 
     def read_json(path):
@@ -147,7 +220,8 @@ def main():
             if not isinstance(slug, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", slug):
                 raise ValueError("Invalid report slug")
             results[slug] = read_json(args.data / "reports" / f"{slug}.json")
-    package_shell(args.assets, args.output, read_json(args.data / "metadata.json"), reports, results)
+    metadata = read_json(args.data / "metadata.json")
+    package_shell(args.assets, args.output, metadata, reports, results, site_url=args.site_url)
 
 
 if __name__ == "__main__":

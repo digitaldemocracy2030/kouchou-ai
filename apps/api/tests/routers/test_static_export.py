@@ -65,7 +65,10 @@ def env(tmp_path, monkeypatch):
     for name in ("reporter.png", "icon.png", "ogp.png"):
         (default / name).write_bytes(f"default {name}".encode())
     for page in (assets / "index.html", assets / "__shell__" / "index.html"):
-        page.write_text("<html><head></head><body>shell</body></html>", encoding="utf-8")
+        page.write_text(
+            '<html><head><link rel="icon" href="/reports/meta/icon.png"/></head><body>shell</body></html>',
+            encoding="utf-8",
+        )
     (assets / "_next").mkdir()
     (assets / "_next" / "app.js").write_bytes(b"shared")
     for name in ("reporter.png", "icon.png", "removed.png"):
@@ -199,6 +202,30 @@ def test_replaces_images_fixed_at_build_time(client, env):
     assert files["meta/ogp.png"] == b"default ogp.png"
     # 元の assets は書き換えない
     assert (env / "assets" / "meta" / "icon.png").read_bytes() == b"old image from the build"
+
+
+def test_html_has_description_and_ogp_image(client, env, monkeypatch):
+    monkeypatch.setattr(static_export.settings, "NEXT_PUBLIC_SITE_URL", "https://example.org")
+    (env / "custom" / "metadata.json").write_text(
+        json.dumps({"reporter": "作成者", "message": "一覧の説明"}), encoding="utf-8"
+    )
+
+    files = export(client)
+
+    for page, description in (("index.html", "一覧の説明"), ("first/index.html", "概要")):
+        source = files[page].decode()
+        assert f'<meta name="description" content="{description}"/>' in source
+        assert '<meta property="og:image" content="https://example.org/reports/meta/ogp.png"/>' in source
+
+
+@pytest.mark.parametrize("site_url", ["http://localhost:3000", "", "http://["])
+def test_exports_without_ogp_image_when_the_site_url_is_unusable(client, monkeypatch, site_url):
+    monkeypatch.setattr(static_export.settings, "NEXT_PUBLIC_SITE_URL", site_url)
+
+    source = export(client)["first/index.html"].decode()
+
+    assert '<meta name="description" content="概要"/>' in source
+    assert "og:image" not in source
 
 
 @pytest.mark.parametrize("missing", ["setting", "empty setting", "directory", "shell page"])

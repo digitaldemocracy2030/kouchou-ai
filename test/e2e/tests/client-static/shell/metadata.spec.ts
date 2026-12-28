@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import metadata from "../../../fixtures/client/metadata.json";
+import report from "../../../fixtures/client/report-test-report-1.json";
 import cases from "../../../fixtures/client/shell-metadata-cases.json";
 
 const [publicCase, unlistedCase] = cases;
@@ -19,6 +21,25 @@ test.describe("配布HTMLのメタデータ（JavaScriptなし）", () => {
         item.visibility === "unlisted" ? "noindex, nofollow" : "index, follow",
       );
       await expect(page.locator("head script:not([src])")).toHaveCount(0);
+    });
+  }
+
+  for (const [path, description] of [
+    [`/${publicCase.slug}/`, report.overview],
+    ["/", metadata.message],
+  ]) {
+    test(`${path} に説明文とOGP画像が最初から含まれる`, async ({ page }) => {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      for (const selector of ['meta[name="description"]', 'meta[property="og:description"]']) {
+        await expect(page.locator(`head ${selector}`)).toHaveAttribute("content", description);
+      }
+      // 画像の場所は、ビルドした画面のアイコンの指定から求めている（shell_export.py）
+      await expect(page.locator('head meta[property="og:image"]')).toHaveAttribute(
+        "content",
+        "https://example.org/meta/ogp.png",
+      );
+      expect((await page.request.get("/meta/ogp.png")).status()).toBe(200);
     });
   }
 });
