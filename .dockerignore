@@ -38,10 +38,11 @@ test/
 
 # Development
 # ビルドはリポジトリのルートを context にするため、apps/*/.dockerignore は使われない。
-# どの階層の .env / ログも、ここでまとめて除外する（API キーなどがイメージに焼き込まれないように）
+# どの階層の .env / ログ / 秘密鍵（.pem）も、ここでまとめて除外する（API キーなどがイメージに焼き込まれないように）
 **/.env
 **/.env.*
 **/*.log
+**/*.pem
 .env.example
 .env.local
 .env.*.local
