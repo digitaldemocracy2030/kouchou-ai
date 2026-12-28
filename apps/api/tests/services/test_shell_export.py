@@ -3,7 +3,7 @@ from html.parser import HTMLParser
 
 import pytest
 
-from src.services.shell_export import package_shell, render_metadata
+from src.services.shell_export import is_public_site_url, package_shell, render_metadata
 
 
 class Head(HTMLParser):
@@ -11,6 +11,7 @@ class Head(HTMLParser):
         super().__init__()
         self.titles = []
         self.robots = []
+        self.meta = {}
         self.in_title = False
         self.feed(source)
 
@@ -20,6 +21,10 @@ class Head(HTMLParser):
             self.titles.append("")
         if tag == "meta" and dict(attrs).get("name") == "robots":
             self.robots.append(dict(attrs)["content"])
+        if tag == "meta":
+            name = dict(attrs).get("name") or dict(attrs)["property"]
+            assert name not in self.meta, name
+            self.meta[name] = dict(attrs)["content"]
 
     def handle_endtag(self, tag):
         if tag == "title":
@@ -152,3 +157,74 @@ def test_refuses_assets_containing_previous_report_data(assets, tmp_path):
     with pytest.raises(ValueError, match="fresh shell build"):
         package_shell(assets, tmp_path / "site", {"reporter": "作成者"}, [], {})
     assert not (tmp_path / "site").exists()
+
+
+def with_icon(assets, base_path=""):
+    """実際の build:shell と同じく、画面のビルド時のベースパスが入ったアイコンの指定を置く"""
+    for page in [assets / "index.html", assets / "__shell__/index.html"]:
+        head = f'<head><link rel="icon" href="{base_path}/meta/icon.png" sizes="any"/></head>'
+        page.write_text(f"<html>{head}<body></body></html>", encoding="utf-8")
+
+
+def test_adds_description_without_a_site_url(assets, tmp_path):
+    with_icon(assets)
+    reports, results = inputs()
+    overview = '"引用" & <b>強調</b>\n</head><script>alert(1)</script>'
+    results["public"]["overview"] = overview
+    site = tmp_path / "site"
+
+    package_shell(assets, site, {"reporter": "作成者", "message": "一覧の'説明'"}, reports, results)
+
+    report = (site / "public/index.html").read_text(encoding="utf-8")
+    assert Head(report).meta["description"] == overview
+    assert Head(report).meta["og:description"] == overview
+    assert Head(report).meta["og:title"] == Head(report).titles[0]
+    assert "<script>" not in report
+    index = Head((site / "index.html").read_text(encoding="utf-8")).meta
+    assert index["description"] == index["og:description"] == "一覧の'説明'"
+    assert not {"og:image", "twitter:card"} & (index.keys() | Head(report).meta.keys())
+
+
+@pytest.mark.parametrize("empty", [None, "", " \n"])
+def test_omits_an_empty_description(assets, tmp_path, empty):
+    reports, results = inputs()
+    results["public"]["overview"] = empty
+    package_shell(assets, tmp_path / "site", {"reporter": "作成者", "message": empty}, reports, results)
+    for page in ("index.html", "public/index.html", "unlisted/index.html"):
+        meta = Head((tmp_path / "site" / page).read_text(encoding="utf-8")).meta
+        assert not {"description", "og:description"} & meta.keys()
+
+
+@pytest.mark.parametrize("site_url", ["https://example.org", "https://example.org/"])
+@pytest.mark.parametrize("base_path", ["", "/reports"])
+def test_ogp_image_uses_the_base_path_of_the_built_shell(assets, tmp_path, site_url, base_path):
+    with_icon(assets, base_path)
+    reports, results = inputs()
+    package_shell(assets, tmp_path / "site", {"reporter": "作成者"}, reports, results, site_url=site_url)
+    for page in ("index.html", "public/index.html"):
+        meta = Head((tmp_path / "site" / page).read_text(encoding="utf-8")).meta
+        assert meta["og:image"] == f"https://example.org{base_path}/meta/ogp.png"
+        assert meta["twitter:card"] == "summary_large_image"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://example.org", True),
+        ("http://192.168.0.10:8080", True),
+        ("http://[2001:db8::1]", True),
+        ("", False),
+        ("not a url", False),
+        ("example.org", False),
+        ("https://", False),
+        ("https://exa mple.org", False),
+        ("http://[", False),
+        ("https://example.org:port", False),
+        ("http://localhost:3000", False),
+        ("http://127.0.0.1:3000", False),
+        ("http://[::1]:3000", False),
+        ("http://0.0.0.0", False),
+    ],
+)
+def test_public_site_url(url, expected):
+    assert is_public_site_url(url) is expected

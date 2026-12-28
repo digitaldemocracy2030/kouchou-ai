@@ -22,7 +22,7 @@ from src.routers.report import list_public_reports, load_public_report_body
 from src.schemas.base import SchemaBaseModel
 from src.schemas.metadata import Metadata
 from src.schemas.report import PublicReport
-from src.services.shell_export import SHELL_SLUG, package_shell
+from src.services.shell_export import SHELL_SLUG, is_public_site_url, package_shell
 from src.utils.logger import setup_logger
 
 slogger = setup_logger()
@@ -100,6 +100,10 @@ def _build_zip(slugs: list[str], metadata: Metadata) -> tuple[IO[bytes], list[st
     if metadata.reporter is None:
         raise HTTPException(status_code=409, detail="metadata.json must have a reporter to export reports")
     results = _load_results(reports)
+    if not is_public_site_url(settings.NEXT_PUBLIC_SITE_URL):
+        slogger.warning(
+            "NEXT_PUBLIC_SITE_URL に公開先の URL が設定されていないため、書き出す HTML に OGP 画像を指定しません"
+        )
 
     with tempfile.TemporaryDirectory(prefix="kouchou-static-export-") as temporary:
         site = Path(temporary) / "site"
@@ -110,6 +114,7 @@ def _build_zip(slugs: list[str], metadata: Metadata) -> tuple[IO[bytes], list[st
                 metadata.model_dump(mode="json", by_alias=True),
                 [report.model_dump(mode="json", by_alias=True) for report in reports],
                 results,
+                site_url=settings.NEXT_PUBLIC_SITE_URL,
             )
         except ValueError as e:
             slogger.error(f"Failed to package static export: {e}")

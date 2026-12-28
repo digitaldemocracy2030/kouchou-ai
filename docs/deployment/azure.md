@@ -278,6 +278,16 @@ make azure-logs-admin
 
 値を変えたときは、APIのイメージを作り直してデプロイしたあとに、HTMLを書き出し直してください。
 
+書き出したHTMLをSNSなどで共有したときに画像（OGP画像）を出すには、公開先のURLを`api`の環境変数`NEXT_PUBLIC_SITE_URL`に設定します。上の2つと違い、書き出すときに読むので、イメージの作り直しは不要です。配下のパスは含めません。
+
+```bash
+docker run -it --rm -v $HOME/.azure:/root/.azure mcr.microsoft.com/azure-cli \
+  az containerapp update --name api --resource-group <リソースグループ名> \
+  --set-env-vars NEXT_PUBLIC_SITE_URL=https://example.com
+```
+
+設定しなければ、画像の指定だけを省いて書き出します。
+
 ### 以前の `static-site-builder` を削除する {#remove-static-site-builder}
 
 管理画面のHTML書き出しはAPIが担当するようになり、`static-site-builder`は使いません。以前のバージョンでデプロイした環境には、このContainer Appが残り、費用がかかり続けることがあります。更新後に管理画面からHTMLを書き出せることを確かめてから、次のコマンドで削除してください。

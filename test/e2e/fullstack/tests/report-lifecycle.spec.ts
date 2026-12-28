@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { type Page, expect, test } from "@playwright/test";
 import { CreateReportPage } from "../../pages/admin/create-report";
@@ -90,6 +90,11 @@ test("CSV からレポートを作り、公開し、公開画面で読み、HTML
     await page.waitForLoadState("networkidle");
     const site = await exportSite(page, "all", () =>
       page.getByRole("button", { name: "全レポートをエクスポート" }).click(),
+    );
+
+    // JavaScript を実行しないクローラーにも説明文が届く
+    expect(readFileSync(path.join(site, slug, "index.html"), "utf-8")).toContain(
+      '<meta name="description" content="偽のAIによる要約です。話題はバス・公園・図書館です。"/>',
     );
 
     // docs/development/static-shell-export.md の手順と同じ配信のしかた
