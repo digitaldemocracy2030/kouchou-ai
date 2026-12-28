@@ -114,6 +114,7 @@ nav:
       - レポート再利用: user-guide/reuse-report.md
       - ライセンスと結果の公開: user-guide/license.md
       - 結果の信頼性と責任の所在: user-guide/reliability-and-responsibility.md
+      - 会議の文字起こしを分析する: user-guide/meeting-transcript.md
       - CLIクイックスタート: user-guide/cli-quickstart.md
       - Python API からの利用: user-guide/import-quickstart.md
       - FAQ: user-guide/faq.md
