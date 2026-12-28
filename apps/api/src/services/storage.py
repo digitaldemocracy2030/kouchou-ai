@@ -1,6 +1,7 @@
 import os
 import uuid
 from abc import ABC, abstractmethod
+from io import BytesIO
 from pathlib import Path
 
 from azure.core.exceptions import ResourceNotFoundError
@@ -67,6 +68,11 @@ class StorageService(ABC):
         pass
 
     @abstractmethod
+    def create_file(self, remote_blob_path: str, content: bytes) -> None:
+        """ストレージにファイルを新しく作る。既にあれば上書きせず、例外を投げる"""
+        pass
+
+    @abstractmethod
     def download_directory(
         self,
         remote_dir_prefix: str,
@@ -130,6 +136,9 @@ class LocalStorageService(StorageService):
     def has_files(self, remote_dir_prefix: str) -> bool:
         """外部のストレージが無いので、ファイルは常に無い"""
         return False
+
+    def create_file(self, remote_path: str, content: bytes) -> None:
+        """外部のストレージが無いので、何もしない"""
 
     def download_directory(
         self,
@@ -371,6 +380,9 @@ class AzureBlobStorageService(StorageService):
 
     def has_files(self, remote_dir_prefix: str) -> bool:
         return next(iter(self.container_client.list_blobs(name_starts_with=remote_dir_prefix)), None) is not None
+
+    def create_file(self, remote_blob_path: str, content: bytes) -> None:
+        self.container_client.get_blob_client(remote_blob_path).upload_blob(BytesIO(content), overwrite=False)
 
     def download_directory(
         self,

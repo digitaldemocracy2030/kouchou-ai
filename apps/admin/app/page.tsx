@@ -32,7 +32,18 @@ function getErrorInfo(error: unknown, apiUrl: string): ErrorInfo {
   };
 }
 
-function getHttpErrorInfo(status: number, apiUrl: string): ErrorInfo {
+// API は、レポート一覧を読めていない間 503 と理由（detail）を返す。0 件とは区別して伝える。
+// API の手前のサーバーが返す 503 の本文は JSON とは限らないので、読めなければ undefined にする
+async function getUnavailableDetail(response: Response): Promise<string | undefined> {
+  if (response.status !== 503) return undefined;
+  const body = await response.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : undefined;
+}
+
+function getHttpErrorInfo(status: number, apiUrl: string, unavailableDetail?: string): ErrorInfo {
+  if (unavailableDetail) {
+    return { title: "レポート一覧を表示できません", description: unavailableDetail };
+  }
   switch (status) {
     case 401:
       return {
@@ -103,7 +114,7 @@ export default async function Page() {
     });
 
     if (!response.ok) {
-      const errorInfo = getHttpErrorInfo(response.status, apiUrl || "");
+      const errorInfo = getHttpErrorInfo(response.status, apiUrl || "", await getUnavailableDetail(response));
       return <ErrorDisplay errorInfo={errorInfo} />;
     }
 

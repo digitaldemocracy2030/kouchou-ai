@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+from typing import Literal
 
 from src.config import settings
 from src.schemas.report import ReportStatus
@@ -13,15 +14,19 @@ logger = setup_logger()
 class StatusRestoreError(Exception):
     """レポート一覧（report_status.json）を起動時に読めなかったことを表す例外"""
 
+    def __init__(self, reason: Literal["unreadable", "broken", "missing"], message: str):
+        super().__init__(message)
+        self.reason = reason
+
 
 def _read_status_file(path: Path) -> dict:
     """一覧を読む。壊れていれば StatusRestoreError（非公開レポートの題名を含むので、中身は出さない）"""
     try:
         report_status = json.loads(path.read_text(encoding="utf-8"))
     except ValueError:
-        raise StatusRestoreError(f"{path.name} is not valid JSON") from None
+        raise StatusRestoreError("broken", f"{path.name} is not valid JSON") from None
     if not isinstance(report_status, dict):
-        raise StatusRestoreError(f"{path.name} is not a JSON object")
+        raise StatusRestoreError("broken", f"{path.name} is not a JSON object")
     return report_status
 
 
@@ -212,10 +217,10 @@ class ReportSyncService:
             return False
 
     def restore_status_file(self) -> None:
-        """起動時に、ストレージからレポート一覧を復元する。読めなければ起動を止めるために例外を投げる
+        """起動時に、ストレージからレポート一覧を復元する。読めなければ、空の一覧とみなさずに例外を投げる
 
-        読めないまま空の一覧で動くと、次にレポートが完成したときの同期で、ストレージの一覧を
-        上書きして失う。通信エラーの再試行は Azure の SDK が行うので、ここでは繰り返さない。
+        レポートがまだ無い環境では、空の一覧をストレージに作る。以後は「一覧が無い」を、失われた
+        ものとして扱える。書き込めないことにも、分析に費用をかける前に気づける。
 
         Raises:
             StatusRestoreError: 一覧を読めない、壊れている、またはレポートの出力があるのに一覧が無い場合
@@ -225,7 +230,7 @@ class ReportSyncService:
             try:
                 report_status = _read_status_file(local_path)
             except StatusRestoreError as e:
-                raise StatusRestoreError(f"Local report list is broken: {local_path} ({e})") from None
+                raise StatusRestoreError("broken", f"Local report list is broken: {local_path} ({e})") from None
             if report_status:
                 logger.info("ローカルにレポート一覧があるため、ダウンロードをスキップします")
                 return
@@ -234,10 +239,12 @@ class ReportSyncService:
         try:
             found = self.storage_service.fetch_file(remote_path, str(local_path))
             lost = not found and self.storage_service.has_files(f"{self.REMOTE_REPORT_DIR_PREFIX}/")
+            if not found and not lost:
+                self.storage_service.create_file(remote_path, b"{}")
         except Exception as e:
-            raise StatusRestoreError(f"Failed to read {remote_path} from storage: {e}") from e
+            raise StatusRestoreError("unreadable", f"Failed to read or create {remote_path} in storage: {e}") from e
         if lost:
-            raise StatusRestoreError(f"{remote_path} is missing in storage although report outputs exist")
+            raise StatusRestoreError("missing", f"{remote_path} is missing in storage although report outputs exist")
         if not found:
             logger.info("保存済みのレポートが無いため、空の一覧で始めます")
             return
@@ -245,9 +252,9 @@ class ReportSyncService:
         try:
             _read_status_file(local_path)
         except StatusRestoreError as e:
-            # 残すと、ストレージ側を直して再起動しても、壊れたローカルの一覧を読んでしまう
+            # 残すと、ストレージ側を直しても、壊れたローカルの一覧を読んでしまう
             local_path.unlink()
-            raise StatusRestoreError(f"{remote_path} in storage is broken ({e})") from None
+            raise StatusRestoreError("broken", f"{remote_path} in storage is broken ({e})") from None
 
     def _download_directory_from_storage(
         self,
@@ -372,7 +379,7 @@ def initialize_from_storage() -> bool:
         bool: 初期化に成功した場合はTrue、一覧以外の取得に失敗した場合はFalse
 
     Raises:
-        StatusRestoreError: レポート一覧を読めなかった場合（起動を止める）
+        StatusRestoreError: レポート一覧を読めなかった場合
     """
     report_sync_service = ReportSyncService()
     report_sync_service.restore_status_file()

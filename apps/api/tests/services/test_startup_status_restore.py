@@ -1,9 +1,11 @@
-"""起動時にレポート一覧（report_status.json）を読めないまま動き、保存先の一覧を消してしまわないことを確かめる。
+"""レポート一覧（report_status.json）を読めない間、空の一覧とみなして動かないことを確かめる。
 
 本物の起動処理（main の lifespan）を、メモリ上の偽コンテナにつないで通す。
 """
 
 import json
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -11,9 +13,9 @@ from azure.core.exceptions import HttpResponseError, ServiceRequestError
 from fastapi.testclient import TestClient
 
 from src import main
+from src.routers import report_reader
 from src.schemas.admin_report import ReportInput
-from src.services import report_launcher, report_status
-from src.services.report_sync import StatusRestoreError
+from src.services import report_launcher, report_list_gate, report_status
 from tests.services.test_storage_restore import FakeBlobClient, azure  # noqa: F401
 
 STATUS_BLOB = "status/report_status.json"
@@ -44,7 +46,37 @@ def server(azure, monkeypatch):  # noqa: F811
     monkeypatch.setattr(report_status, "STATE_FILE", azure.root / "data" / "report_status.json")
     monkeypatch.setattr(report_status, "_report_status", {})
     monkeypatch.setattr(report_launcher, "invalidate_report_cache", lambda slug: None)
+    monkeypatch.setattr(report_list_gate, "RETRY_INTERVAL_SECONDS", 0.02)
     return azure
+
+
+def _start():
+    return TestClient(main.app)
+
+
+def _list(client, path="/admin/reports"):
+    key = main.settings.ADMIN_API_KEY if path.startswith("/admin") else main.settings.PUBLIC_API_KEY
+    return client.get(path, headers={"x-api-key": key})
+
+
+def _wait_until_available(client):
+    deadline = time.monotonic() + 5
+    while _list(client).status_code == 503:
+        assert time.monotonic() < deadline, "読めるようになっても 503 のまま"
+        time.sleep(0.02)
+    response = _list(client)
+    assert response.status_code == 200
+    return {report["slug"] for report in response.json()}
+
+
+def _assert_unavailable(client, reason):
+    """読めていないと答え、死活確認には応え、0 件や 404 とは答えない"""
+    assert client.get("/").status_code == 200
+    for path in ("/admin/reports", "/reports", "/reports/open"):
+        response = _list(client, path)
+        assert response.status_code == 503, path
+        assert response.json()["detail"] == report_list_gate.MESSAGES[reason]
+        assert response.headers["cache-control"] == "no-store"
 
 
 def _complete_a_report(slug="new"):
@@ -77,7 +109,8 @@ def _fail_download(monkeypatch, error, prefix=STATUS_BLOB, while_reading=False):
 
 
 def test_reports_are_kept_after_a_normal_restart(server):
-    with TestClient(main.get_app()):
+    with _start() as client:
+        assert _wait_until_available(client) == {"open", "secret-slug"}
         _complete_a_report()
 
     assert set(json.loads(server.container.blobs[STATUS_BLOB])) == {"open", "secret-slug", "new"}
@@ -85,78 +118,108 @@ def test_reports_are_kept_after_a_normal_restart(server):
 
 @pytest.mark.parametrize("while_reading", [False, True])
 @pytest.mark.parametrize("error", [ServiceRequestError("unreachable"), HttpResponseError("403")])
-def test_startup_stops_when_the_list_cannot_be_read(server, monkeypatch, error, while_reading):
+def test_unreadable_list_is_not_treated_as_empty_and_recovers_by_itself(server, error, while_reading):
     before = dict(server.container.blobs)
-    _fail_download(monkeypatch, error, while_reading=while_reading)
-
-    with pytest.raises(StatusRestoreError):
-        with TestClient(main.get_app()):
+    with pytest.MonkeyPatch.context() as failing:
+        _fail_download(failing, error, while_reading=while_reading)
+        client = _start()
+        client.__enter__()
+        try:
+            _assert_unavailable(client, "unreadable")
+            assert server.container.blobs == before
+            failing.undo()  # 障害が終わる
+            assert _wait_until_available(client) == {"open", "secret-slug"}
             _complete_a_report()
+        finally:
+            client.__exit__(None, None, None)
 
-    assert server.container.blobs == before
+    assert set(json.loads(server.container.blobs[STATUS_BLOB])) == {"open", "secret-slug", "new"}
 
 
 @pytest.mark.parametrize("content", [b"", b'{"open": {', b"[]", b"\xff\xfe"])
-def test_startup_stops_when_the_stored_list_is_broken(server, content):
+def test_broken_list_is_kept_and_reports_return_once_it_is_fixed(server, content):
     server.container.blobs[STATUS_BLOB] = content
     before = dict(server.container.blobs)
 
-    with pytest.raises(StatusRestoreError):
-        with TestClient(main.get_app()):
-            _complete_a_report()
-    assert server.container.blobs == before
+    with _start() as client:
+        _assert_unavailable(client, "broken")
+        assert server.container.blobs == before
 
-    # 壊れた中身をローカルに残さず、保存先を直して再起動すれば回復する
-    server.container.blobs[STATUS_BLOB] = json.dumps(STORED).encode()
-    with TestClient(main.get_app()):
-        assert set(report_status._report_status) == set(STORED)
+        server.container.blobs[STATUS_BLOB] = json.dumps(STORED).encode()
+        assert _wait_until_available(client) == {"open", "secret-slug"}
 
 
-def test_startup_stops_when_only_the_list_is_lost(server):
-    """レポートの出力があるのに一覧が無いのは、新しい環境ではない"""
+def test_missing_list_with_outputs_is_not_a_new_environment(server):
     del server.container.blobs[STATUS_BLOB]
 
-    with pytest.raises(StatusRestoreError):
-        with TestClient(main.get_app()):
-            pass
+    with _start() as client:
+        _assert_unavailable(client, "missing")
+        assert STATUS_BLOB not in server.container.blobs
 
-    assert STATUS_BLOB not in server.container.blobs
+        # 失ったことを承知で空から始めるときは、運用者が {} を置く
+        server.container.blobs[STATUS_BLOB] = b"{}"
+        assert _wait_until_available(client) == set()
 
 
-def test_startup_stops_when_it_cannot_tell_whether_the_list_was_lost(server):
+def test_unlistable_storage_is_not_a_new_environment(server):
     del server.container.blobs[STATUS_BLOB]
     server.container.list_error = HttpResponseError("403")
 
-    with pytest.raises(StatusRestoreError):
-        with TestClient(main.get_app()):
-            pass
+    with _start() as client:
+        _assert_unavailable(client, "unreadable")
+    assert STATUS_BLOB not in server.container.blobs
 
 
-def test_new_environment_starts_with_an_empty_list(server):
+def test_new_environment_stores_an_empty_list_before_the_first_report(server):
+    """最初のレポートの出力を保存した直後に落ちても、次の起動で「一覧が失われた」と扱わない"""
     server.container.blobs.clear()
 
-    with TestClient(main.get_app()):
-        _complete_a_report()
+    with _start() as client:
+        assert _wait_until_available(client) == set()
+        assert server.container.blobs == {STATUS_BLOB: b"{}"}
+        server.container.blobs[RESULT_BLOB.format("first")] = b"{}"
 
-    assert set(json.loads(server.container.blobs[STATUS_BLOB])) == {"new"}
+    with _start() as client:
+        assert _wait_until_available(client) == set()
 
 
-def test_operator_can_restart_from_an_explicitly_empty_list(server):
-    server.container.blobs[STATUS_BLOB] = b"{}"
+def test_new_environment_that_cannot_be_written_is_unavailable(server, monkeypatch):
+    server.container.blobs.clear()
 
-    with TestClient(main.get_app()):
-        assert report_status._report_status == {}
+    def denied(self, data, overwrite=False):
+        raise HttpResponseError("403")
+
+    monkeypatch.setattr(FakeBlobClient, "upload_blob", denied)
+
+    with _start() as client:
+        _assert_unavailable(client, "unreadable")
+
+
+def test_list_created_by_another_server_is_not_overwritten(server, monkeypatch):
+    """無いと確かめた直後に別の API が一覧を作っても、空の一覧で上書きしない"""
+    server.container.blobs.clear()
+    stored = json.dumps(STORED).encode()
+    original = server.container.list_blobs
+
+    def list_blobs(name_starts_with=None):
+        result = original(name_starts_with)
+        server.container.blobs.setdefault(STATUS_BLOB, stored)
+        return result
+
+    monkeypatch.setattr(server.container, "list_blobs", list_blobs)
+
+    with _start() as client:
+        assert _wait_until_available(client) == {"open", "secret-slug"}
+    assert server.container.blobs[STATUS_BLOB] == stored
 
 
 @pytest.mark.parametrize("prefix", ["outputs/", "configs/", "inputs/"])
-def test_startup_continues_when_other_files_cannot_be_read(server, monkeypatch, prefix):
-    """一覧以外の取得の失敗は、一覧を壊さないので起動を止めない"""
+def test_failure_of_other_files_does_not_block_reports(server, monkeypatch, prefix):
+    """一覧以外の取得の失敗は、一覧を壊さないので 503 にしない"""
     _fail_download(monkeypatch, ServiceRequestError("unreachable"), prefix=prefix)
 
-    with TestClient(main.get_app()):
-        _complete_a_report()
-
-    assert set(json.loads(server.container.blobs[STATUS_BLOB])) == {"open", "secret-slug", "new"}
+    with _start() as client:
+        assert _wait_until_available(client) == {"open", "secret-slug"}
 
 
 @pytest.mark.parametrize("storage_type", ["local", "azure_blob"])
@@ -165,9 +228,8 @@ def test_broken_local_list_is_not_overwritten(server, monkeypatch, storage_type)
     report_status.STATE_FILE.parent.mkdir(parents=True)
     report_status.STATE_FILE.write_text('{"open": {', encoding="utf-8")
 
-    with pytest.raises(StatusRestoreError):
-        with TestClient(main.get_app()):
-            pass
+    with _start() as client:
+        _assert_unavailable(client, "broken")
 
     assert report_status.STATE_FILE.read_text(encoding="utf-8") == '{"open": {'
 
@@ -175,16 +237,50 @@ def test_broken_local_list_is_not_overwritten(server, monkeypatch, storage_type)
 def test_local_storage_starts_without_a_list(server, monkeypatch):
     monkeypatch.setattr(main.settings, "STORAGE_TYPE", "local")
 
-    with TestClient(main.get_app()):
-        assert report_status._report_status == {}
+    with _start() as client:
+        assert _wait_until_available(client) == set()
 
 
-def test_error_does_not_show_the_content(server, capfd):
+def test_incomplete_storage_settings_do_not_look_like_an_empty_list(server, monkeypatch):
+    monkeypatch.setattr(main.settings, "AZURE_BLOB_STORAGE_CONTAINER_NAME", None)
+
+    with _start() as client:
+        _assert_unavailable(client, "unreadable")
+
+
+def test_slow_loading_does_not_block_the_health_check(server, monkeypatch):
+    """読み込みが長引いても、待つ上限を過ぎたら死活確認に応える（待ち続けると再起動を繰り返す）"""
+    monkeypatch.setattr(report_list_gate, "STARTUP_WAIT_SECONDS", 0.05)
+    release = threading.Event()
+    original = main.initialize_from_storage
+    monkeypatch.setattr(main, "initialize_from_storage", lambda: release.wait(5) and original())
+
+    with _start() as client:
+        _assert_unavailable(client, "loading")
+        release.set()
+        assert _wait_until_available(client) == {"open", "secret-slug"}
+
+
+def test_every_report_route_is_blocked(server):
+    """新しい API を足したときに、503 の対象から漏れないようにする"""
+    server.container.blobs[STATUS_BLOB] = b"broken"
+    prefixes = ("/reports", "/admin/reports", "/admin/comments", report_reader.REPORT_READER_PATH)
+    checked = 0
+
+    with _start() as client:
+        for path, operations in main.app.openapi()["paths"].items():
+            if path.startswith(prefixes):
+                for method in operations:
+                    assert client.request(method, path.replace("{slug}", "open")).status_code == 503, (method, path)
+                    checked += 1
+    assert checked >= 20
+
+
+def test_neither_response_nor_log_shows_the_content(server, capfd):
     server.container.blobs[STATUS_BLOB] = json.dumps(STORED).encode()[:-1]
 
-    with pytest.raises(StatusRestoreError) as error:
-        with TestClient(main.get_app()):
-            pass
+    with _start() as client:
+        text = _list(client).text
 
-    assert STATUS_BLOB in str(error.value)
-    assert "secret-slug" not in str(error.value) + "".join(capfd.readouterr())
+    output = "".join(capfd.readouterr())
+    assert "secret-slug" not in text + output
