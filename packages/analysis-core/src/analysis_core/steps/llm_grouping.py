@@ -138,7 +138,8 @@ def llm_grouping(config: dict) -> None:
         require_complete=use_all_arguments,
         summary=assignment_summary,
     )
-    if _UNASSIGNED_GROUP["group_id"] in assignments.values():
+    # 指定カテゴリの受け皿は「その他」。利用者が同じ id のカテゴリを定義していても、二重に足さない
+    if other_group_id is None and _UNASSIGNED_GROUP["group_id"] in assignments.values():
         groups = [*groups, GroupDefinition(**_UNASSIGNED_GROUP)]
     points = _project_embeddings_to_xy(output_base_dir, dataset, arg_ids, random_seed)
 

@@ -251,6 +251,17 @@ def test_unassigned_group_appears_in_outputs_only_when_needed(tmp_path, monkeypa
     assert summary["unresolved"] == {"missing": 0, "invalid_group_id": 4 if has_unassigned else 0}
 
 
+def test_predefined_category_may_use_the_unassigned_id(tmp_path, monkeypatch):
+    out = _write_inputs(tmp_path, 4)
+    _fake_llm(monkeypatch, assign_to="unassigned")
+
+    grouping.llm_grouping(_config(tmp_path, predefined_groups=[{"id": "unassigned", "label": "交通"}]))
+
+    labels = pl.read_csv(out / "hierarchical_merge_labels.csv")
+    assert dict(labels.select("id", "label").rows()) == {"unassigned": "交通", "other": "その他"}
+    assert len(labels) == 2
+
+
 @pytest.mark.parametrize(
     "assignments",
     [
