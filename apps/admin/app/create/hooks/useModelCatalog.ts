@@ -21,6 +21,9 @@ export interface ModelOption {
   } | null;
 }
 
+/** 埋め込みモデルのカタログ行かどうか。kind 未指定はチャットモデル扱い。 */
+export const isEmbeddingRow = (option: ModelOption): boolean => (option.kind ?? "chat") === "embedding";
+
 export function modelLabel(option: ModelOption): string {
   if (option.deprecated) return `${option.label}（提供終了・再選択してください）`;
   if (option.available === false) return `${option.label}（選択不可・再選択してください）`;
