@@ -41,20 +41,27 @@ def by_keyword(statement, texts):
 
 
 class FakeLLM:
-    def __init__(self, propose=None, position=by_keyword):
+    def __init__(self, propose=None, position=by_keyword, conflict=lambda a, b: True):
         self.propose = propose or (
             lambda body: (
                 [{"statement": "無断学習を禁止すべきだ", "agree": [1], "disagree": [2, 3, 4]}] if "g2" in body else []
             )
         )
         self.position = position
-        self.bodies = {"cruxes": [], "positions": []}
+        self.conflict = conflict
+        self.bodies = {"cruxes": [], "positions": [], "pairs": []}
 
     def __call__(self, messages, schema):
         name, body = schema["json_schema"]["name"], messages[1]["content"]
         self.bodies[name].append(body)
         if name == "cruxes":
             return json.dumps({"cruxes": self.propose(body)})
+        if name == "pairs":
+            found = re.findall(r"組 (\d+)\nA\. (.*)\nB\. (.*)", body)
+            relations = {True: "conflict", False: "compatible"}
+            return json.dumps(
+                {"pairs": [{"number": int(n), "relation": relations[self.conflict(a, b)]} for n, a, b in found]}
+            )
         head, *blocks = re.split(r"\n\n参加者 ", body)
         answers = []
         for block in blocks:
@@ -169,8 +176,8 @@ def test_dry_run_does_not_call_llm(tmp_path, capsys):
         raise AssertionError("LLM を呼んではいけない")
 
     assert cx.main(["--result", str(make_result(tmp_path)), "--dry-run"], request=fail) == 0
-    # 候補作り 3 + 範囲 3 × 候補 3 ×（例の読み直し 1 + 1 組 × 2 回）
-    assert "最大およそ 30 回" in capsys.readouterr().out
+    # 候補作り 3 + 範囲 3 × 候補 3 ×（例の読み直し 1 + 1 組 × 2 回 + 両立の確認 3）
+    assert "最大およそ 57 回" in capsys.readouterr().out
 
 
 def test_unknown_level_is_an_error(tmp_path, capsys):
@@ -217,3 +224,55 @@ def test_unreadable_evidence_is_accepted_only_when_there_is_one_opinion(tmp_path
     assert (code, data["cruxes"][0]["agree"], data["cruxes"][0]["disagree"]) == (0, 2, 2)
     # c4 は意見が 2 件あり、どちらが根拠か分からない
     assert run(tmp_path, FakeLLM(position=position))[0] == 1
+
+
+def test_compatible_sides_stay_a_crux_by_default(tmp_path):
+    _, data, markdown = run(tmp_path, FakeLLM(conflict=lambda a, b: False))
+    [crux] = data["cruxes"]
+    assert (crux["split"], crux["mostly_compatible"], crux["set_aside"]) == (True, True, False)
+    assert "4 組のうち 0 組が両立しませんでした" in markdown
+    assert "正面からぶつかる" not in markdown
+
+
+def test_conflicting_pairs_are_shown_as_evidence(tmp_path):
+    llm = FakeLLM(conflict=lambda a, b: {a, b} == {"無断学習を禁止してほしい", "禁止には反対"})
+    _, _, markdown = run(tmp_path, llm)
+    shown = markdown.split("**正面からぶつかる意見の組**")[1].split("**賛成と読み取った意見**")[0]
+    assert "- 賛成：無断学習を禁止してほしい（c2）\n  - 反対：禁止には反対（c4）" in shown
+    assert "学習は禁止すべき" not in shown
+
+
+def test_compatible_crux_is_listed_separately_on_request(tmp_path):
+    llm = FakeLLM(conflict=lambda a, b: False)
+    _, data, markdown = run(tmp_path, llm, "--separate-compatible")
+    [crux] = data["cruxes"]
+    assert (crux["split"], crux["set_aside"], crux["agree"], crux["disagree"]) == (False, True, 2, 2)
+    assert {(p["agree"], p["disagree"]) for p in crux["pairs"]} == {(a, d) for a in ("c1", "c2") for d in ("c4", "c5")}
+    assert "見つかりませんでした" in markdown
+    assert "両立する意見が多かった文" in markdown
+    assert "両立しない組 0/4" in markdown
+    # 争点の文を見せると、文に合わせて答えやすくなる
+    assert "無断学習を禁止すべきだ" not in "".join(llm.bodies["pairs"])
+
+
+@pytest.mark.parametrize(("conflicting", "split"), [(2, True), (1, False)])
+def test_half_of_the_pairs_must_conflict(tmp_path, conflicting, split):
+    answers = iter([True] * conflicting + [False] * (4 - conflicting))
+    _, data, _ = run(tmp_path, FakeLLM(conflict=lambda a, b: next(answers)), "--separate-compatible")
+    assert data["cruxes"][0]["split"] is split
+
+
+def test_pairs_are_not_checked_when_the_smaller_side_is_too_small(tmp_path):
+    llm = FakeLLM()
+    _, data, _ = run(tmp_path, llm, "--min-side", "3")
+    assert (data["cruxes"][0]["mostly_compatible"], llm.bodies["pairs"]) == (False, [])
+
+
+@pytest.mark.parametrize(("agree", "disagree"), [(16, 25), (6, 4), (2, 13), (200, 9), (3, 3)])
+def test_pairs_are_distinct_and_use_everyone_evenly(agree, disagree):
+    pairs = cx._pick_pairs([f"a{i}" for i in range(agree)], [f"d{i}" for i in range(disagree)], 30)
+    assert len(pairs) == len(set(pairs)) == min(30, agree * disagree)
+    for side, size in ((0, agree), (1, disagree)):
+        used = [sum(p[side] == person for p in pairs) for person in {p[side] for p in pairs}]
+        assert len(used) == min(size, 30)
+        assert max(used) - min(used) <= 1
