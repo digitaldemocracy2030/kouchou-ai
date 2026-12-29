@@ -13,12 +13,12 @@ from analysis_core.usage_summary import HIDDEN, main
 SECRET = "HIMITSU"
 
 
-def job(step, model=None, duration=95.4, tokens=(312_345, 42_111), **params):
+def job(step, model=None, duration=95.4, tokens=(312_345, 42_111), completed="2026-12-29T01:02:03", **params):
     if model:
         params["model"] = model
     return {
         "step": step,
-        "completed": "2026-12-29T01:02:03",
+        "completed": completed,
         "duration": duration,
         "params": params,
         "token_usage": sum(tokens),
@@ -34,9 +34,8 @@ def make_status(**overrides):
         "provider": "openai",
         "model": "gpt-5.6-luna",
         "is_embedded_at_local": False,
-        "extraction": {"limit": 100_000},
         "completed_jobs": [
-            job("extraction", "gpt-5.6-luna", workers=30),
+            job("extraction", "gpt-5.6-luna", workers=30, limit=100_000),
             job("hierarchical_aggregation", duration=0.02, tokens=(0, 0)),
         ],
         **overrides,
@@ -191,13 +190,28 @@ def test_small_counts_are_not_exact(summarize):
 
 
 def test_answers_are_capped_by_limit(summarize):
-    _, out, _ = summarize(make_status(extraction={"limit": 100}), make_result())
+    """後から設定の上限だけを変えて別の工程を実行しても、抽出した時の上限を使う。"""
+    status = make_status(
+        extraction={"limit": 500},
+        completed_jobs=[job("hierarchical_aggregation")],
+        previously_completed_jobs=[job("extraction", limit=100)],
+    )
+    _, out, _ = summarize(status, make_result())
 
     assert "- 回答: 約 100 件" in out
 
 
-def test_stale_result_is_not_used_after_extraction_only_rerun(summarize):
-    _, out, _ = summarize(make_status(completed_jobs=[job("extraction", "gpt-5.6-luna")]), make_result())
+@pytest.mark.parametrize("later_step", [None, "embedding"])
+def test_stale_result_is_not_used_until_aggregation_catches_up(summarize, later_step):
+    """抽出だけをやり直した後に、別の工程だけを実行しても、古い結果 JSON の件数は出さない。"""
+    extraction = job("extraction", limit=1000, completed="2026-12-29T02:00:00")
+    aggregation = job("hierarchical_aggregation", completed="2026-12-28T00:00:00")
+    if later_step is None:
+        current, previous = [extraction], [aggregation]
+    else:
+        current = [job(later_step, completed="2026-12-29T03:00:00")]
+        previous = [extraction, aggregation]
+    _, out, _ = summarize(make_status(completed_jobs=current, previously_completed_jobs=previous), make_result())
 
     assert "- 回答: 不明" in out
     assert "- 意見: 不明" in out

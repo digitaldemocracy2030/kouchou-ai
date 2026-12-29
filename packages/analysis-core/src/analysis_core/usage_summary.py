@@ -52,6 +52,17 @@ def _jobs(value: Any) -> list[dict[str, Any]]:
     return [job for job in value if isinstance(job, dict)] if isinstance(value, list) else []
 
 
+def _latest_job(jobs: list[dict[str, Any]], step: str) -> dict[str, Any]:
+    """工程の最新の記録を返す。jobs は、今回の実行、以前の実行の順に並んでいること。"""
+    return next((job for job in jobs if job.get("step") == step), {})
+
+
+def _completed_at(job: dict[str, Any]) -> str:
+    """完了時刻（ISO 形式なので文字列のまま比べられる）。記録が無ければ空文字列。"""
+    completed = job.get("completed")
+    return completed if isinstance(completed, str) else ""
+
+
 def _positive(value: Any) -> float | None:
     """正の有限の数だけを返す。0 は「記録していない」工程や版と区別できないので、記録なしとして扱う。"""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
@@ -137,15 +148,16 @@ def build_summary(status: dict[str, Any], result: dict[str, Any]) -> str:
     steps = _known_steps()
     current = _jobs(status.get("completed_jobs"))
     previous = _jobs(status.get("previously_completed_jobs"))
-    ran = {job.get("step") for job in current if isinstance(job.get("step"), str)}
+    extraction = _latest_job(current + previous, "extraction")
+    aggregation = _latest_job(current + previous, "hierarchical_aggregation")
 
-    # 抽出だけをやり直した時（--only extraction）の結果 JSON は、前回の件数のまま
-    if "extraction" in ran and "hierarchical_aggregation" not in ran:
+    # 抽出の後に集計していなければ（--only extraction など）、結果 JSON は古い抽出のまま
+    if _completed_at(extraction) > _completed_at(aggregation):
         result = {}
     comments = _positive(result.get("comment_num"))
-    limit = _positive(_dict(status.get("extraction")).get("limit"))
-    if comments is not None and limit is not None:
-        comments = min(comments, limit)
+    # status の extraction.limit は最後の実行の設定なので、抽出した時の記録から取る
+    limit = _positive(_dict(extraction.get("params")).get("limit"))
+    comments = min(comments, limit) if comments is not None and limit is not None else None
     arguments = result.get("arguments")
     version = _dict(result.get("generator")).get("version")
     if not (isinstance(version, str) and re.fullmatch(r"\d+(?:\.\d+){1,3}(?:(?:a|b|rc|\.dev|\.post)\d+)?", version)):

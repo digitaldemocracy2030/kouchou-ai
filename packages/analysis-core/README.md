@@ -56,7 +56,7 @@ result = orchestrator.run_default()
 
 ### 処理時間と token 数の要約
 
-`kouchou-usage-summary outputs/<name>` で、モデルごとの処理時間と token 数を、共有できる形で表示します。保存も送信もしません。出る項目と出ない項目は [CLI クイックスタート](https://digitaldemocracy2030.github.io/kouchou-ai/user-guide/cli-quickstart.html) を参照してください。
+`kouchou-usage-summary outputs/<name>` で、モデルごとの処理時間と token 数を、共有できる形で表示します。保存も送信もしません。PyPI の 0.4.0 には入っていないので、それより後の `main` をインストールして使ってください。出る項目と出ない項目は [CLI クイックスタート](https://digitaldemocracy2030.github.io/kouchou-ai/user-guide/cli-quickstart.html) を参照してください。
 
 ### レポート本文の翻訳（多言語表示）
 
