@@ -121,6 +121,8 @@ def test_exports_every_ready_public_report_by_default(client, slugs):
     }
     # zip のルート直下に index.html があり、展開した場所をそのまま配信できる
     assert {"index.html", "first/index.html", "second/index.html", "_next/app.js"} <= files.keys()
+    # 無いと、GitHub Pages が _next/ を配信しない
+    assert ".nojekyll" in files
     everything = b"".join(files.values()).decode()
     for hidden in ("unlisted の", "private の", "running の", "deleted の", "secret-source"):
         assert hidden not in everything

@@ -60,6 +60,12 @@ make build && make client-build-static
 ```
 
 
+### 管理画面から書き出した ZIP を使う場合
+
+管理画面から書き出した ZIP も、そのまま置けます。展開した中身を、手順 4.1 の `out` の中身の代わりにコピーしてください。`.nojekyll` は名前が `.` で始まるため、ファイル一覧に表示されないことがあります。このファイルが無いと、GitHub Pages が `_next/` の中の JS と CSS を配信せず、レポートが表示されません。必ず一緒にコピーしてください。
+
+サブパスで公開する場合は、書き出す前に、手順 2 の `NEXT_PUBLIC_STATIC_EXPORT_BASE_PATH` を設定し、`docker compose up -d --build api` で API のイメージを作り直してください。
+
 ## 4. 静的ファイルのデプロイ
 
 ### 4.1 ビルド結果のコピー
