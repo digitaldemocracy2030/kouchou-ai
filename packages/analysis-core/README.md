@@ -122,7 +122,7 @@ kouchou-vote-candidates --result outputs/<name>/hierarchical_result.json
   - `source_arg_ids` / `source_opinions`：裏づけになった意見。
   - `unconfirmed_arg_ids`：LLM が根拠に挙げたが、照らし直すとその主張を述べていなかった意見。
   - `similar_to`：似た文の id。LLM が書いた文に似た文があれば `excluded` を `yes` にし、投票用のファイルから外します。意見は、似た文があっても外しません。
-- `vote_candidates_polis.csv`：Polis の seed comments に取り込む形（`comment_text`, `original_id`）。由来が投票に影響しないよう、順番を混ぜ、由来は書きません。`original_id` で上の一覧と突き合わせられます。
+- `vote_candidates_polis.csv`：Polis の seed comments に取り込む形（`comment_text` の 1 列）。由来が投票に影響しないよう、順番を混ぜ、由来は書きません。投票の後は、Polis が書き出す `comments.csv` の `comment-body` と、上の一覧の `statement` を本文で突き合わせます。
 
 **投票にかける前に、必ず人が読んで選んでください。**
 

@@ -72,9 +72,8 @@ def test_opinions_are_used_verbatim_and_polis_file_hides_origin(tmp_path):
         "公園を増やしてほしい",
         "=木を切らないでほしい",
     }
-    # Polis が受け取る見出しはこの 2 つだけ。由来は投票者に伝わらないよう確認用の CSV にだけ書く
-    assert list(polis[0]) == ["comment_text", "original_id"]
-    assert {r["id"] for r in review} == {r["original_id"] for r in polis}
+    # 由来は投票者に伝わらないよう確認用の CSV にだけ書く。original_id は UUID でないと Polis が全行を登録しない
+    assert list(polis[0]) == ["comment_text"]
     by_text = {r["statement"]: r for r in review}
     assert by_text["道路を広げてほしい"]["source_arg_ids"] == "g1_0"
     assert by_text["道路を広げてほしい"]["source_comment_ids"] == "g1-c0"

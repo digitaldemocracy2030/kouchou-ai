@@ -373,7 +373,8 @@ def write_candidates(candidates: Sequence[Candidate], output_dir: Path) -> tuple
             for c in candidates
         ]
     )
-    polis = pl.DataFrame([{"comment_text": c.statement, "original_id": c.id} for c in candidates if not c.excluded])
+    # Polis の original_id 列は UUID しか受け付けず（c001 などは全行が登録されない）、投票後の書き出しにも出ないので書かない
+    polis = pl.DataFrame({"comment_text": [c.statement for c in candidates if not c.excluded]})
     output_dir.mkdir(parents=True, exist_ok=True)
     review_path, polis_path = output_dir / REVIEW_FILENAME, output_dir / POLIS_FILENAME
     _neutralize_spreadsheet_formulas(review).write_csv(review_path, include_bom=True)
