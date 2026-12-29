@@ -16,7 +16,7 @@
     "@chakra-ui/react": "^3.38.0",
     "@emotion/react": "^11.14.0",
     "@next/third-parties": "^16.5.3",
-    "chardet": "^2.2.0",
+    "chardet": "^2.2.2",
     "iconv-lite": "^0.7.3",
     "lucide-react": "^0.474.0",
     "motion": "^15.0.3",
