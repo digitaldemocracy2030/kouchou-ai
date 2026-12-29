@@ -649,7 +649,8 @@ export ANTHROPIC_API_KEY="your-key"
 - Anthropic には埋め込みの API がないので、`is_embedded_at_local` を `true` にします。
 - 一部の工程だけ別の Claude のモデルにするには、`"hierarchical_overview": {"model": "claude-sonnet-5-6"}` のように、工程ごとに `model` を書きます。
 - Claude の契約に付く API クレジットを使うには、[クレジットの説明](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)に沿って Claude Console の organization と紐付け、その organization の API キーを使います。残高が尽きると、分析は途中で止まります。
-- Claude が安全上の理由で応答しなかった回答は、その回答だけを除いて分析を続けます。除いた件数と回答 ID は、分析のログに出ます。
+- 意見の抽出で Claude が安全上の理由で応答しなかった回答は、その回答だけを除いて分析を続けます。除いた件数と回答 ID は、分析のログに出ます。ほかの工程（ラベル・要約と、任意の `opinion_classification`・`opinion_stance` など）で応答しなかった時は、分析が止まります。
+- 1 回の応答は、思考の分も含めて 16,000 トークンまでです。`llm_grouping.use_all_arguments` を `true` にすると、意見の件数が多い時に割り当ての応答が途中で切れ、分析が止まります。その時は `false`（既定）に戻し、件数を分けて割り当ててください。
 - 環境変数 `ANTHROPIC_BASE_URL` を設定していると、回答はその接続先に送られます。
 
 ## 10. output validation の位置づけ
