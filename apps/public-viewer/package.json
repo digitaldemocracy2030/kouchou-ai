@@ -37,7 +37,7 @@
     "polybooljs": "1.2.2"
   },
   "devDependencies": {
-    "@biomejs/biome": "^1.9.4",
+    "@biomejs/biome": "^2.6.12",
     "@chakra-ui/cli": "^3.38.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.3",
