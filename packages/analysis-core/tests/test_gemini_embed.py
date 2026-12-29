@@ -61,7 +61,7 @@ def test_embed_gives_up_after_repeated_rate_limit(monkeypatch):
         patch.object(llm, "genai", _genai_with_client(models)),
         patch.object(llm.time, "sleep", lambda _: None),
     ):
-        with pytest.raises(RuntimeError, match="rate limit"):
+        with pytest.raises(llm.GeminiRateLimitError, match="rate limit"):
             llm.request_to_gemini_embed(["a"], "gemini-embedding-001")
 
 

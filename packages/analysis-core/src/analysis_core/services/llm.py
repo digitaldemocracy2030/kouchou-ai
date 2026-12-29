@@ -69,6 +69,13 @@ class LLMSafetyBlockError(LLMResponseBlockedError):
     """プロバイダの安全・コンテンツフィルタで入力または応答が止められた。"""
 
 
+class GeminiRateLimitError(RuntimeError):
+    """Gemini の利用上限（429）が、送り直しても解けなかった。
+
+    抽出の失敗理由は例外の型名から引くので、ほかの RuntimeError と区別できる専用の型にする。
+    """
+
+
 # Gemini で応答本文が無いまま止まる finish_reason
 _GEMINI_BLOCK_REASONS = frozenset({"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "IMAGE_SAFETY"})
 # Gemini で入力が止められたときの block_reason（BLOCKED_REASON_UNSPECIFIED 以外）
@@ -671,7 +678,7 @@ def request_to_gemini_chatcompletion(
                 "Free tier allows 15 requests per minute per model. "
                 "Consider upgrading to a paid plan."
             )
-            raise RuntimeError("Gemini API rate limit exceeded after retries")
+            raise GeminiRateLimitError("Gemini API rate limit exceeded after retries")
         logging.info(f"Rate limit hit, retrying after {wait_time} seconds (attempt {attempt + 1}/{max_retries})")
         time.sleep(wait_time)
 
@@ -1194,7 +1201,7 @@ def _gemini_embed_with_retry(client, model: str, contents: list[str]):
 
         if attempt >= max_retries - 1:
             logging.error(f"Gemini embedding API rate limit exceeded repeatedly after {max_retries} attempts.")
-            raise RuntimeError("Gemini embedding API rate limit exceeded after retries")
+            raise GeminiRateLimitError("Gemini embedding API rate limit exceeded after retries")
         # ジッターを含む指数バックオフ: base * 2^attempt * (0.5 ~ 1.5)
         jitter = 0.5 + random.random()
         wait_time = min(int(base_wait * (2**attempt) * jitter), 60)
