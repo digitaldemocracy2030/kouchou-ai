@@ -3,6 +3,7 @@
 本物の SDK に偽の HTTP 応答を返し、送った内容・応答の扱い・送り直しの回数を確かめる。外部には接続しない。
 """
 
+import importlib
 import json
 import subprocess
 import sys
@@ -20,7 +21,6 @@ from analysis_core import translate  # noqa: E402
 from analysis_core.core.orchestration import get_specs_path_for_mode, load_specs  # noqa: E402
 from analysis_core.orchestrator import PipelineOrchestrator  # noqa: E402
 from analysis_core.services import anthropic_chat, llm, rate_limit  # noqa: E402
-from analysis_core.steps import extraction as extraction_package  # noqa: E402, F401
 from analysis_core.steps._labelling import LabellingBatchError, run_labelling_batch  # noqa: E402
 from analysis_core.steps.hierarchical_initial_labelling import LabellingFromat as InitialLabel  # noqa: E402
 from analysis_core.steps.hierarchical_merge_labelling import LabellingFromat as MergeLabel  # noqa: E402
@@ -30,7 +30,7 @@ from analysis_core.steps.llm_grouping import GroupAssignmentResponse, GroupDisco
 from analysis_core.steps.opinion_classification import build_response_model  # noqa: E402
 from analysis_core.steps.opinion_stance import StanceResponse  # noqa: E402
 
-extraction_module = sys.modules["analysis_core.steps.extraction"]
+extraction_module = importlib.import_module("analysis_core.steps.extraction")
 ExtractionResponse = extraction_module.ExtractionResponse
 MESSAGES = [{"role": "system", "content": "指示"}, {"role": "user", "content": "回答"}]
 MODEL = "claude-haiku-5-5"
@@ -235,6 +235,7 @@ def test_refusal_message_has_the_category_but_not_the_explanation(api):
 
 MALFORMED = {
     "max_tokens": message('{"extractedOpinionList": ["途中', "max_tokens"),
+    "context_window": message(None, "model_context_window_exceeded"),
     "schema_enforcement_failed": message(None, "schema_enforcement_failed"),
     "schema_mismatch": message('{"other": 1}'),
     "no_text": message(None),
@@ -258,6 +259,14 @@ def test_extraction_gives_up_after_three_malformed_responses(api, name):
         extraction_module.extract_batch(["a"], "p", MODEL, 1, "anthropic", config=config)
     assert len(api.requests) == 3
     assert config["total_token_usage"] == 45
+
+
+def test_tokens_are_counted_when_the_resend_hits_an_api_error(api):
+    api.responses = [MALFORMED["max_tokens"], api_error(401, "authentication_error")]
+    config = {}
+    with pytest.raises(extraction_module.ExtractionBatchError, match="API キーが無効"):
+        extraction_module.extract_batch(["a"], "p", MODEL, 1, "anthropic", config=config)
+    assert config["total_token_usage"] == 15
 
 
 @pytest.mark.parametrize("name", ["max_tokens", "schema_mismatch"])
@@ -437,6 +446,13 @@ def test_omitted_model_stops(tmp_path, entrypoint):
 def test_one_step_with_another_model_stops_with_its_name(tmp_path, entrypoint):
     with pytest.raises(RuntimeError, match=r"項目: hierarchical_overview\.model: gpt-5\.6-luna$"):
         _start(tmp_path, entrypoint, _config(hierarchical_overview={"model": "gpt-5.6-luna"}))
+
+
+@entrypoints
+@pytest.mark.parametrize("model", [None, ""])
+def test_step_with_an_empty_model_stops(tmp_path, entrypoint, model):
+    with pytest.raises(RuntimeError, match=r"hierarchical_overview\.model"):
+        _start(tmp_path, entrypoint, _config(hierarchical_overview={"model": model}))
 
 
 def test_steps_that_do_not_run_are_not_checked(tmp_path):

@@ -425,6 +425,11 @@ def extract_arguments(
                 raise
             _log_malformed_retry(error, attempt)
             continue
+        except Exception as error:
+            # 送り直しの途中で API エラーになっても、それまでに受け取った応答の分は課金されている
+            if total_tokens:
+                _attach_usage(error, total_input, total_output, total_tokens)
+            raise
 
         total_input += token_input
         total_output += token_output

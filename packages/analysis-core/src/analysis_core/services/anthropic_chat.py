@@ -14,7 +14,6 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from analysis_core.services.error_summary import redact_secrets
 from analysis_core.services.llm import LLMMalformedResponseError, LLMSafetyBlockError, _unwrap_openai_json_schema
 
 # 応答 1 件の出力の上限。Claude は既定で思考が有効で、思考のトークンもこの上限に含まれる
@@ -152,7 +151,8 @@ def request_to_anthropic(
     try:
         response = client.messages.create(**payload)
     except (anthropic.BadRequestError, anthropic.PaymentRequiredError) as error:
-        logging.error("Anthropic API error: %s %s", redact_secrets(str(error), (api_key,)), BILLING_HINT)
+        # エラーの文面は、呼び出し側が秘密情報を伏せてログに出す
+        logging.error("Anthropic の API が要求を受け付けませんでした（HTTP %d）。%s", error.status_code, BILLING_HINT)
         raise
 
     usage = _token_usage(response)
@@ -160,7 +160,7 @@ def request_to_anthropic(
     if response.stop_reason == "refusal":
         category = getattr(response.stop_details, "category", None) or "unknown"
         raise LLMSafetyBlockError(f"Anthropic: the request was declined (stop_reason=refusal, category={category})")
-    if response.stop_reason in ("max_tokens", "schema_enforcement_failed"):
+    if response.stop_reason in ("max_tokens", "model_context_window_exceeded", "schema_enforcement_failed"):
         raise LLMMalformedResponseError(f"Anthropic: no usable output (stop_reason={response.stop_reason})", usage)
     if response.stop_reason != "end_turn":
         raise ValueError(f"Anthropic: unexpected stop_reason: {response.stop_reason}")

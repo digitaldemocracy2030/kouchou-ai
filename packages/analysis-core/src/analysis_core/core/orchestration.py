@@ -450,7 +450,7 @@ def validate_chat_models(config: dict[str, Any], plan: list[dict[str, Any]] | No
     for spec in specs:
         step = spec["step"]
         if spec.get("use_llm", False) and plan_runs_step(plan, step):
-            models[f"{step}.model"] = (config.get(step) or {}).get("model") or config.get("model")
+            models[f"{step}.model"] = (config.get(step) or {}).get("model", config.get("model"))
     validate_anthropic_models(models)
 
 

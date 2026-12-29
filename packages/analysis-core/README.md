@@ -21,7 +21,7 @@ Geminiサポートを含める場合:
 pip install 'kouchou-ai-analysis-core[gemini,embeddings,clustering]'
 ```
 
-Anthropic (Claude) サポートを含める場合（[設定方法](../../docs/user-guide/cli-quickstart.md#anthropic-claude-を使用する)）:
+Anthropic (Claude) サポートを含める場合（設定は [CLIクイックスタート](../../docs/user-guide/cli-quickstart.md)の「Anthropic (Claude) を使用する」）:
 ```bash
 pip install 'kouchou-ai-analysis-core[anthropic,embeddings,clustering]'
 ```
