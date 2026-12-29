@@ -173,10 +173,82 @@ def test_group_count_comes_from_step_then_cluster_nums_then_argument_count(confi
     assert grouping._resolve_group_count(config, argument_count) == expected
 
 
-def test_unknown_group_from_llm_goes_to_the_first_group(monkeypatch):
-    """自動グルーピングでは受け皿が無いので、知らない group_id は先頭のグループに寄せる。"""
-    _fake_llm(monkeypatch, assign_to="g99")
-    assert _assign(["a1", "a2"]) == {"a1": "g1", "a2": "g1"}
+def _scripted_llm(monkeypatch, answers):
+    """呼び出しごとに answers の割当を順に返し（例外ならそれを投げ）、聞かれた意見の id を記録する。"""
+    asked = []
+
+    def fake_request(**kwargs):
+        lines = kwargs["messages"][1]["content"].split("意見一覧:\n")[1].splitlines()
+        asked.append([line.removeprefix("- ").split(":")[0] for line in lines])
+        answer = answers[len(asked) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        return {"assignments": [{"arg_id": a, "group_id": g} for a, g in answer.items()]}, 1, 1, 2
+
+    monkeypatch.setattr(grouping, "request_to_chat_ai", fake_request)
+    return asked
+
+
+def test_only_missing_or_invalid_assignments_are_asked_again(monkeypatch):
+    asked = _scripted_llm(monkeypatch, [{"a1": "g2", "a3": "g99"}, {"a2": "g2", "a3": "g1"}])
+    summary = {}
+
+    assert _assign(["a1", "a2", "a3"], summary=summary) == {"a1": "g2", "a2": "g2", "a3": "g1"}
+    assert asked == [["a1", "a2", "a3"], ["a2", "a3"]]
+    assert summary == {
+        "total": 3,
+        "retried": 2,
+        "unresolved": {"missing": 0, "invalid_group_id": 0},
+        "unresolved_group_id": None,
+    }
+
+
+def test_complete_assignment_is_asked_once(monkeypatch, caplog):
+    asked = _scripted_llm(monkeypatch, [{"a1": "g2", "a2": "g1"}])
+    assert _assign(["a1", "a2"]) == {"a1": "g2", "a2": "g1"}
+    assert len(asked) == 1
+    assert not caplog.records
+
+
+@pytest.mark.parametrize(("other_group_id", "expected"), [(None, "unassigned"), ("g2", "g2")])
+def test_assignments_still_broken_after_retries_never_go_to_the_first_group(
+    monkeypatch, caplog, other_group_id, expected
+):
+    # LLM が arg_id の欄に group_id を書いた、実際に起きた壊れ方（a2 は応答に無い扱いになる）
+    broken = {"g1": "g1", "a3": "g99"}
+    _scripted_llm(monkeypatch, [{"a1": "g1", **broken}, broken, broken])
+    summary, config = {}, {}
+
+    result = _assign(["a1", "a2", "a3"], other_group_id=other_group_id, summary=summary, config=config)
+
+    assert result == {"a1": "g1", "a2": expected, "a3": expected}
+    assert summary["retried"] == 2
+    assert summary["unresolved"] == {"missing": 1, "invalid_group_id": 1}
+    assert summary["unresolved_group_id"] == expected
+    assert "2件" in caplog.text
+    assert config["total_token_usage"] == 6
+
+
+def test_failed_retry_keeps_the_assignments_already_made(monkeypatch, caplog):
+    _scripted_llm(monkeypatch, [{"a1": "g2"}, TimeoutError("slow")])
+    assert _assign(["a1", "a2"]) == {"a1": "g2", "a2": "unassigned"}
+    assert "聞き直しに失敗" in caplog.text
+
+
+@pytest.mark.parametrize(("assign_to", "has_unassigned"), [("g99", True), ("g1", False)])
+def test_unassigned_group_appears_in_outputs_only_when_needed(tmp_path, monkeypatch, assign_to, has_unassigned):
+    out = _write_inputs(tmp_path, 4)
+    _fake_llm(monkeypatch, assign_to=assign_to)
+
+    grouping.llm_grouping(_config(tmp_path, group_count=2))
+
+    labels = {row["id"]: row for row in pl.read_csv(out / "hierarchical_merge_labels.csv").iter_rows(named=True)}
+    assert ("unassigned" in labels) is has_unassigned
+    if has_unassigned:
+        assert (labels["unassigned"]["label"], labels["unassigned"]["value"]) == ("未分類", 4)
+        assert labels["g1"]["value"] == 0
+    summary = json.loads((out / grouping.ASSIGNMENT_SUMMARY_FILENAME).read_text(encoding="utf-8"))
+    assert summary["unresolved"] == {"missing": 0, "invalid_group_id": 4 if has_unassigned else 0}
 
 
 @pytest.mark.parametrize(
@@ -196,6 +268,7 @@ def test_all_at_once_assignment_rejects_each_kind_of_broken_response(monkeypatch
 
 
 def _assign(arg_ids, **kwargs):
+    kwargs.setdefault("config", {})
     return grouping._assign_groups(
         arg_ids=arg_ids,
         arguments=["x"] * len(arg_ids),
@@ -205,7 +278,6 @@ def _assign(arg_ids, **kwargs):
         model="m",
         provider="local",
         local_llm_address=None,
-        config={},
         **kwargs,
     )
 
@@ -218,7 +290,9 @@ def test_predefined_categories_send_descriptions_and_the_other_group(tmp_path, m
         _config(tmp_path, predefined_groups=[TRANSPORT, "公園", {"label": "防災"}], other_group_label="どれでもない"),
     )
 
-    (assignment,) = calls
+    # 発見の問い合わせは無い。2 回目以降は、存在しない group_id が返った意見の聞き直し
+    assert all(call["json_schema"] is grouping.GroupAssignmentResponse for call in calls)
+    assignment = calls[0]
     text = assignment["messages"][1]["content"]
     assert "- g1: 交通\n  公共交通に関する意見\n- g2: 公園\n  \n- g3: 防災\n  \n" in text
     assert f"- other: どれでもない\n  {grouping._DEFAULT_OTHER_DESCRIPTION}\n" in text

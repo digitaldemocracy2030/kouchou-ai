@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections import Counter
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
@@ -13,6 +14,8 @@ import polars as pl
 from pydantic import BaseModel, Field
 
 from analysis_core.config import validate_clustering_seed
+from analysis_core.core.utils import write_json_atomic
+from analysis_core.services.error_summary import summarize_exception
 from analysis_core.services.llm import request_to_chat_ai
 from analysis_core.services.timeouts import DEFAULT_REQUEST_TIMEOUT_SECONDS
 from analysis_core.steps._embeddings_io import load_embeddings_pickle, stack_embedding_rows
@@ -34,6 +37,16 @@ _ROOT_CLUSTER_ID = "0"
 _OTHER_GROUP_ID = "other"
 _DEFAULT_OTHER_LABEL = "その他"
 _DEFAULT_OTHER_DESCRIPTION = "指定したどのカテゴリにも明確に当てはまらない意見"
+# 自動グルーピングで、聞き直しても LLM の割当が決まらなかった意見の受け皿。該当する意見がある時だけ結果に足す。
+_UNASSIGNED_GROUP = {
+    "group_id": "unassigned",
+    "label": "未分類",
+    "description": "AI による割り当てが得られず、どのグループにも分類できなかった意見",
+}
+# 割当が欠けた意見を LLM に聞き直す最大の回数
+ASSIGNMENT_RETRY_ROUNDS = 2
+# 割当が決まらなかった件数の内訳。意見の本文は含まない
+ASSIGNMENT_SUMMARY_FILENAME = "llm_grouping_assignment_summary.json"
 
 
 class ProposedGroup(BaseModel):
@@ -109,6 +122,7 @@ def llm_grouping(config: dict) -> None:
             config=config,
         )
         other_group_id = None
+    assignment_summary: dict = {}
     assignments = _assign_groups(
         arg_ids=arg_ids,
         arguments=arguments,
@@ -122,7 +136,10 @@ def llm_grouping(config: dict) -> None:
         other_group_id=other_group_id,
         workers=_resolve_workers(llm_config),
         require_complete=use_all_arguments,
+        summary=assignment_summary,
     )
+    if _UNASSIGNED_GROUP["group_id"] in assignments.values():
+        groups = [*groups, GroupDefinition(**_UNASSIGNED_GROUP)]
     points = _project_embeddings_to_xy(output_base_dir, dataset, arg_ids, random_seed)
 
     clusters_path = f"{output_base_dir}/{dataset}/hierarchical_clusters.csv"
@@ -142,6 +159,8 @@ def llm_grouping(config: dict) -> None:
 
     pl.DataFrame(cluster_rows).write_csv(clusters_path)
     _write_merge_labels(merge_labels_path, groups, assignments)
+    # 0 件でも書く（書かないと、前回の件数が残ったり、数えていないのか無いのかが分からない）
+    write_json_atomic(f"{output_base_dir}/{dataset}/{ASSIGNMENT_SUMMARY_FILENAME}", assignment_summary)
 
 
 def _resolve_group_count(config: dict, argument_count: int) -> int:
@@ -290,6 +309,7 @@ def _assign_groups(
     other_group_id: str | None = None,
     workers: int = 1,
     require_complete: bool = False,
+    summary: dict | None = None,
 ) -> dict[str, str]:
     """意見を batch_size 件ずつのバッチに分け、各バッチの割当を LLM に問い合わせる。
 
@@ -301,12 +321,15 @@ def _assign_groups(
     送らない（先頭側のバッチが遅れていても、その完了を待たずに止める）。ただし、その時点で実行中の
     呼び出しは止められないので、それらが終わるのを待ってから例外を伝える（最長で LLM 呼び出しの
     タイムアウトと再試行の分）。送って成功したバッチのトークン数は、失敗した場合も計上する。
+
+    応答に無い意見と、存在しない group_id が返った意見は、その意見だけを聞き直す。それでも決まらなければ、
+    指定カテゴリ分類では「その他」、自動グルーピングでは「未分類」の id を返す。中身のあるグループには混ぜない。
+    summary を渡すと、決まらなかった件数を理由ごとに書き込む。
     """
     allowed_group_ids = {group.group_id for group in groups}
     group_text = "\n".join(f"- {group.group_id}: {group.label}\n  {group.description}" for group in groups)
 
-    # 指定カテゴリ分類では、非該当・無効応答を先頭枠ではなく「その他」へ寄せる。
-    fallback_group_id = other_group_id if other_group_id in allowed_group_ids else groups[0].group_id
+    fallback_group_id = other_group_id if other_group_id in allowed_group_ids else _UNASSIGNED_GROUP["group_id"]
     other_instruction = ""
     if other_group_id in allowed_group_ids:
         other_label = next((group.label for group in groups if group.group_id == other_group_id), other_group_id)
@@ -315,7 +338,7 @@ def _assign_groups(
             f"『{other_label}』({other_group_id}) に割り当ててください。\n"
         )
 
-    def assign_batch(batch_ids: list[str], batch_arguments: list[str]) -> tuple[dict, int, int, int]:
+    def assign_batch(batch_ids: list[str], batch_arguments: list[str], instruction: str) -> tuple[dict, int, int, int]:
         batch_lines = "\n".join(
             f"- {arg_id}: {argument}" for arg_id, argument in zip(batch_ids, batch_arguments, strict=True)
         )
@@ -324,7 +347,7 @@ def _assign_groups(
             f"{group_text}\n\n"
             "各意見を最も近いグループへ 1 つだけ割り当ててください。\n"
             "新しいグループは作らず、group_id は必ず既知のものから選んでください。\n"
-            f"{other_instruction}\n"
+            f"{other_instruction}{instruction}\n"
             f"意見一覧:\n{batch_lines}"
         )
         response_text, token_input, token_output, token_total = request_to_chat_ai(
@@ -356,56 +379,94 @@ def _assign_groups(
             )
         return batch_assignments, token_input, token_output, token_total
 
-    safe_batch_size = max(1, batch_size)
-    batches = [
-        (arg_ids[start : start + safe_batch_size], arguments[start : start + safe_batch_size])
-        for start in range(0, len(arg_ids), safe_batch_size)
-    ]
-    if not batches:
-        return {}
+    argument_by_id = dict(zip(arg_ids, arguments, strict=True))
+    returned: dict[str, str | None] = {}
 
-    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(batches)))) as executor:
-        futures = [executor.submit(assign_batch, batch_ids, batch_arguments) for batch_ids, batch_arguments in batches]
-        try:
-            # 完了順に失敗を見る。バッチ順に result() を待つと、先頭のバッチが遅い間に
-            # 後ろのバッチの失敗に気づけず、残りのバッチを送り続けてしまう。
-            _, not_done = wait(futures, return_when=FIRST_EXCEPTION)
-        except BaseException:
-            for future in futures:
+    def assign(target_ids: list[str], size: int, instruction: str = "") -> None:
+        """target_ids を size 件ずつ問い合わせ、自分のバッチの意見に返った group_id を returned に入れる。"""
+        batches = [target_ids[start : start + size] for start in range(0, len(target_ids), size)]
+        with ThreadPoolExecutor(max_workers=max(1, min(workers, len(batches)))) as executor:
+            futures = [
+                executor.submit(assign_batch, batch_ids, [argument_by_id[i] for i in batch_ids], instruction)
+                for batch_ids in batches
+            ]
+            try:
+                # 完了順に失敗を見る。バッチ順に result() を待つと、先頭のバッチが遅い間に
+                # 後ろのバッチの失敗に気づけず、残りのバッチを送り続けてしまう。
+                _, not_done = wait(futures, return_when=FIRST_EXCEPTION)
+            except BaseException:
+                for future in futures:
+                    future.cancel()
+                raise
+            # 失敗があれば、まだ始まっていないバッチは送らない（課金と待ち時間を増やさない）
+            for future in not_done:
                 future.cancel()
-            raise
-        # 失敗があれば、まだ始まっていないバッチは送らない（課金と待ち時間を増やさない）
-        for future in not_done:
-            future.cancel()
-    # with を抜けた時点で、実行中だった呼び出しも終わっている
+        # with を抜けた時点で、実行中だった呼び出しも終わっている
 
-    failure: BaseException | None = None
-    results: list[tuple[dict, int, int, int] | None] = []
-    for future in futures:
-        if future.cancelled():
-            results.append(None)
-            continue
-        error = future.exception()
-        if error is not None:
-            failure = failure or error
-            results.append(None)
-            continue
-        batch_result = future.result()
-        # 送って成功したバッチは課金されているので、失敗した場合も計上する
-        _accumulate_token_usage(config, *batch_result[1:])
-        results.append(batch_result)
-    if failure is not None:
-        raise failure
+        failure: BaseException | None = None
+        for batch_ids, future in zip(batches, futures, strict=True):
+            if future.cancelled():
+                continue
+            error = future.exception()
+            if error is not None:
+                failure = failure or error
+                continue
+            batch_assignments, *token_usage = future.result()
+            # 送って成功したバッチは課金されているので、失敗した場合も計上する
+            _accumulate_token_usage(config, *token_usage)
+            returned.update({i: batch_assignments[i] for i in batch_ids if i in batch_assignments})
+        if failure is not None:
+            raise failure
 
-    assignments: dict[str, str] = {}
-    for (batch_ids, _), batch_result in zip(batches, results, strict=True):
-        batch_assignments = batch_result[0]
-        for arg_id in batch_ids:
-            group_id = batch_assignments.get(arg_id, fallback_group_id)
-            if group_id not in allowed_group_ids:
-                group_id = fallback_group_id
-            assignments[arg_id] = group_id
-    return assignments
+    def unresolved_ids() -> list[str]:
+        return [arg_id for arg_id in arg_ids if returned.get(arg_id) not in allowed_group_ids]
+
+    safe_batch_size = max(1, batch_size)
+    if arg_ids:
+        assign(arg_ids, safe_batch_size)
+
+    unresolved = unresolved_ids()
+    retried_count = len(unresolved)
+    for retry_round in range(1, ASSIGNMENT_RETRY_ROUNDS + 1):
+        if not unresolved:
+            break
+        try:
+            # 同じ入力では同じ誤りが返りやすいので、件数を減らし、ID の書き方も念を押す
+            assign(
+                unresolved,
+                max(1, safe_batch_size // 2**retry_round),
+                "arg_id には意見一覧の行頭の ID をそのまま書き、すべての意見の割り当てを返してください。\n",
+            )
+        except Exception as exc:
+            # 割当の大半は済んでいるので、聞き直しの失敗では分析全体を止めない
+            user_api_key = config.get("user_api_key") or os.getenv("USER_API_KEY")
+            logging.warning("割り当ての聞き直しに失敗しました: %s", summarize_exception(exc, (user_api_key,)))
+            unresolved = unresolved_ids()
+            break
+        unresolved = unresolved_ids()
+
+    missing_count = sum(arg_id not in returned for arg_id in unresolved)
+    invalid_count = len(unresolved) - missing_count
+    if unresolved:
+        logging.warning(
+            "LLM の割り当てが決まらなかった意見が %d件あります（応答に無い %d件、存在しないグループ %d件）。"
+            "「%s」に入れました。",
+            len(unresolved),
+            missing_count,
+            invalid_count,
+            next((g.label for g in groups if g.group_id == fallback_group_id), _UNASSIGNED_GROUP["label"]),
+        )
+    if summary is not None:
+        summary.update(
+            {
+                "total": len(arg_ids),
+                "retried": retried_count,
+                "unresolved": {"missing": missing_count, "invalid_group_id": invalid_count},
+                "unresolved_group_id": fallback_group_id if unresolved else None,
+            }
+        )
+    unresolved_set = set(unresolved)
+    return {arg_id: fallback_group_id if arg_id in unresolved_set else returned[arg_id] for arg_id in arg_ids}
 
 
 def _project_embeddings_to_xy(

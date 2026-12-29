@@ -405,8 +405,9 @@ def test_llm_grouping_supervised_skips_discovery_and_routes_unmatched_to_other(t
 
     llm_grouping_step.llm_grouping(config)
 
-    # discovery は呼ばれず、assignment の 1 バッチのみ（＝呼び出し 1 回）。
-    assert len(captured) == 1
+    # discovery は呼ばれず、割り当ての 1 バッチと、応答に無い a3 だけの聞き直し。
+    assert len(captured) == 1 + llm_grouping_step.ASSIGNMENT_RETRY_ROUNDS
+    assert ["a3: " in c and "a1: " not in c for c in captured] == [False, True, True]
     # 非該当 a3 は「その他」へ。
     clusters = pl.read_csv(output_dir / "hierarchical_clusters.csv")
     assert clusters["cluster-level-1-id"].to_list() == ["g1", "park", "other"]
