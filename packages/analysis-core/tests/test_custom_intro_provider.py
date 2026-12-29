@@ -45,6 +45,7 @@ def test_azure_intro_does_not_show_unused_model_name(tmp_path, model):
         ("gemini", "gemini-2.5-flash", "Google Gemini API (gemini-2.5-flash)"),
         ("openrouter", "openai/gpt-4o-mini", "OpenRouter API (openai/gpt-4o-mini)"),
         ("local", "llama3", "Local LLM (llama3)"),
+        ("anthropic", "claude-haiku-5-5", "Anthropic API (claude-haiku-5-5)"),
     ],
 )
 def test_intro_shows_provider_and_model(tmp_path, provider, model, expected):

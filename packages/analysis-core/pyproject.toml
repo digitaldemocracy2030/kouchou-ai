@@ -32,6 +32,8 @@ dependencies = [
 
 [project.optional-dependencies]
 gemini = ["google-genai>=1.0.0"]
+# full には入れない（Docker の API イメージは full を使い、管理画面からは選べないため）
+anthropic = ["anthropic>=2.25.0"]
 embeddings = [
     "sentence-transformers>=2.7.0",
     "torch>=2.0.0",

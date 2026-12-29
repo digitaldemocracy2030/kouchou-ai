@@ -24,6 +24,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from analysis_core.core.orchestration import validate_api_keys
+from analysis_core.services.anthropic_chat import validate_anthropic_models
 from analysis_core.steps.hierarchical_translation import (
     DEFAULT_BATCH_SIZE,
     DEFAULT_WORKERS,
@@ -168,6 +170,14 @@ def run(args: argparse.Namespace, request: RequestFn | None = None) -> int:
         return 1
     usage: dict[str, int] = {}
     if request is None:
+        if provider == "anthropic":
+            # 分析の開始時の検証を通らないので、ここで確かめる（翻訳の失敗は例外の種類しか表示されない）
+            try:
+                validate_api_keys(provider)
+                validate_anthropic_models({"model": model})
+            except RuntimeError as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 1
         # 鍵は環境変数から取る。結果 JSON の config.user_api_key は読まない
         request = make_llm_request(
             provider=provider,

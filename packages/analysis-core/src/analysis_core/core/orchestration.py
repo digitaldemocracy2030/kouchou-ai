@@ -317,7 +317,7 @@ def validate_api_keys(provider: str, user_api_key: str | None = None) -> None:
     before starting the pipeline, rather than failing after N API calls.
 
     Args:
-        provider: The LLM provider name (openai, azure, gemini, local, openrouter)
+        provider: The LLM provider name (openai, azure, gemini, local, openrouter, anthropic)
         user_api_key: Optional user-provided API key (overrides environment variable)
 
     Raises:
@@ -370,6 +370,11 @@ def validate_api_keys(provider: str, user_api_key: str | None = None) -> None:
                 "Please set it in your .env file or environment."
             )
 
+    elif provider == "anthropic":
+        from analysis_core.services.anthropic_chat import validate_anthropic_credentials
+
+        validate_anthropic_credentials(user_api_key)
+
     elif provider == "local":
         pass
 
@@ -396,6 +401,11 @@ def validate_embedding_keys(provider: str, is_embedded_at_local: bool, user_api_
     Raises:
         RuntimeError: If the embedding step would fail for missing settings
     """
+    if provider == "anthropic":
+        from analysis_core.services.anthropic_chat import validate_anthropic_embedding
+
+        validate_anthropic_embedding(is_embedded_at_local)
+
     if is_embedded_at_local:
         return
 
@@ -424,6 +434,24 @@ def validate_embedding_keys(provider: str, is_embedded_at_local: bool, user_api_
             "OpenRouter has no embedding API support. "
             "Enable is_embedded_at_local to embed on the server when using OpenRouter."
         )
+
+
+def validate_chat_models(config: dict[str, Any], plan: list[dict[str, Any]] | None, specs: list[dict[str, Any]]) -> None:
+    """Stop before any paid call when a step that will run has a model the provider cannot serve.
+
+    Only Anthropic is checked: an omitted ``model`` falls back to a GPT model there. The top-level ``model``
+    is checked too, because the published intro and kouchou-translate use it.
+    """
+    if config.get("provider") != "anthropic":
+        return
+    from analysis_core.services.anthropic_chat import validate_anthropic_models
+
+    models = {"model": config.get("model")}
+    for spec in specs:
+        step = spec["step"]
+        if spec.get("use_llm", False) and plan_runs_step(plan, step):
+            models[f"{step}.model"] = (config.get(step) or {}).get("model") or config.get("model")
+    validate_anthropic_models(models)
 
 
 def plan_runs_step(plan: list[dict[str, Any]] | None, step: str) -> bool:
@@ -1146,6 +1174,7 @@ def initialization(
     if validate_api_keys_early and plan_requires_api_key(plan, specs):
         user_api_key = resolve_user_api_key(config)
         validate_api_keys(config["provider"], user_api_key)
+        validate_chat_models(config, plan, specs)
         # The embedding step may need settings beyond the chat credentials checked above.
         # Check them only when it will actually run, so --only / reruns that skip it are not blocked.
         if plan_runs_step(plan, "embedding"):
