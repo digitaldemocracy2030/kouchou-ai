@@ -40,6 +40,7 @@ FAILURE_EXPLANATIONS = {
     "PermissionDeniedError": "API キーにこのモデルを使う権限がありません",
     "NotFoundError": "モデル（Azure ではデプロイ名）が見つかりません",
     "RateLimitError": "API の利用上限に達しました。時間をおくか、並列数を下げて再実行してください",
+    "GeminiRateLimitError": "Gemini API の利用上限に達しました。時間をおくか、並列数を下げて再実行してください",
     "BadRequestError": "API が要求を受け付けませんでした（モデル名や設定の誤りなど）",
     "APITimeoutError": "API の応答が時間内に返りませんでした",
     "APIConnectionError": "API に接続できませんでした",

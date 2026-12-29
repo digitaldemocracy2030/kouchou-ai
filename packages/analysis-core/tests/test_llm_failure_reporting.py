@@ -892,3 +892,23 @@ def test_local_llm_embed_error_log_is_redacted(monkeypatch, caplog, capfd):
     assert any("LocalLLM embedding API error" in m for m in errors)
     out, err = capfd.readouterr()
     _assert_no_key_fragment(caplog.text + out + err)
+
+
+def test_gemini_rate_limit_is_explained_in_extraction_error(monkeypatch):
+    """Gemini の利用上限も、RuntimeError という型名だけでなく理由の説明を出す。"""
+    from google.genai import errors
+
+    client = MagicMock()
+    client.models.generate_content.side_effect = errors.ClientError(
+        429, {"error": {"code": 429, "message": "Resource exhausted", "status": "RESOURCE_EXHAUSTED"}}
+    )
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    with (
+        patch.object(llm.genai, "Client", return_value=client),
+        patch.object(llm.time, "sleep", lambda _: None),
+        pytest.raises(extraction.ExtractionBatchError) as error,
+    ):
+        extraction.extract_batch(["x"], "p", "gemini-2.5-flash", 1, "gemini", config={}, comment_ids=["c1"])
+
+    assert error.value.failures == {0: "GeminiRateLimitError"}
+    assert "GeminiRateLimitError（Gemini API の利用上限に達しました。" in str(error.value)
