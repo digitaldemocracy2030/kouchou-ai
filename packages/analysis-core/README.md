@@ -54,6 +54,10 @@ result = orchestrator.run_default()
 
 `run_default()` が分析を実行する入口です。以前の `run()`（工程の関数を直接呼ぶ旧経路）は削除しました。`run()` を呼んでいた場合は `run_default()` に置き換えてください。
 
+### 処理時間と token 数の要約
+
+`kouchou-usage-summary outputs/<name>` で、モデルごとの処理時間と token 数を、共有できる形で表示します。保存も送信もしません。出る項目と出ない項目は [CLI クイックスタート](https://digitaldemocracy2030.github.io/kouchou-ai/user-guide/cli-quickstart.html) を参照してください。
+
 ### レポート本文の翻訳（多言語表示）
 
 分析が終わった `hierarchical_result.json` の本文を LLM で他言語に翻訳し、`translations` に書き込みます。public-viewer の言語切替（日本語 / English / 한국어）は、表示言語の訳がこのフィールドにあれば本文を差し替え、無ければ元の言語のまま表示します。パイプラインの一部ではなく、分析後に必要な言語だけ追加する後処理です。
