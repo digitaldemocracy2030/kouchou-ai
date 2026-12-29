@@ -1,4 +1,4 @@
-import { type ModelOption, modelDescription, useModelCatalog } from "./useModelCatalog";
+import { type ModelOption, isEmbeddingRow, modelDescription, useModelCatalog } from "./useModelCatalog";
 export type { ModelOption } from "./useModelCatalog";
 import { type ChangeEvent, useEffect, useState } from "react";
 
@@ -21,8 +21,6 @@ const STORAGE_KEYS = {
 };
 
 const DEFAULT_ANALYSIS_MODE: AnalysisMode = "hierarchical";
-/** 埋め込みモデルのカタログ行かどうか。kind 未指定はチャットモデル扱い。 */
-const isEmbeddingRow = (option: ModelOption): boolean => (option.kind ?? "chat") === "embedding";
 
 // LocalLLMのデフォルトアドレスを定数化
 const DEFAULT_LOCAL_LLM_ADDRESS = process.env.NEXT_PUBLIC_LOCAL_LLM_ADDRESS || "ollama:11434";

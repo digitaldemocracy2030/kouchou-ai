@@ -1,7 +1,12 @@
 "use client";
 
 import { ClusterSettingsSection } from "@/app/create/components/ClusterSettingsSection";
-import { modelDescription as describeModel, modelLabel, useModelCatalog } from "@/app/create/hooks/useModelCatalog";
+import {
+  modelDescription as describeModel,
+  isEmbeddingRow,
+  modelLabel,
+  useModelCatalog,
+} from "@/app/create/hooks/useModelCatalog";
 import {
   DialogBackdrop,
   DialogBody,
@@ -95,9 +100,11 @@ export function DuplicateReportDialog({ report, isOpen, setIsOpen }: Props) {
   }, [reuseEnabled]);
 
   const catalog = useModelCatalog(provider, undefined, isOpen && provider !== "local");
-  const selectedModel = catalog.models.find((option) => option.value === model);
+  // カタログには埋め込みモデルも入っている。ここで選ぶのはチャットモデルだけ
+  const chatModels = useMemo(() => catalog.models.filter((option) => !isEmbeddingRow(option)), [catalog.models]);
+  const selectedModel = chatModels.find((option) => option.value === model);
   const modelOptions =
-    model && !selectedModel ? [{ value: model, label: model, available: false }, ...catalog.models] : catalog.models;
+    model && !selectedModel ? [{ value: model, label: model, available: false }, ...chatModels] : chatModels;
   const modelError =
     provider === "local"
       ? !model
@@ -109,11 +116,10 @@ export function DuplicateReportDialog({ report, isOpen, setIsOpen }: Props) {
           (provider !== "azure" && (!selectedModel || selectedModel.available === false)
             ? "このモデルは利用できません。モデルを再選択してください。"
             : "");
-  const modelDescription = modelError || describeModel(provider === "azure" ? catalog.models[0] : selectedModel);
+  const modelDescription = modelError || describeModel(provider === "azure" ? chatModels[0] : selectedModel);
   useEffect(() => {
-    if (!model && catalog.models.length)
-      setModel(catalog.models.find((option) => option.available !== false)?.value || "");
-  }, [catalog.models, model]);
+    if (!model && chatModels.length) setModel(chatModels.find((option) => option.available !== false)?.value || "");
+  }, [chatModels, model]);
 
   useEffect(() => {
     if (!isOpen) {

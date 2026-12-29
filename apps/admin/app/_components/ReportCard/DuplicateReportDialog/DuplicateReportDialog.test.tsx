@@ -43,15 +43,26 @@ it("複製画面も廃止済み設定を保ち、未検証と検証済みモデ�
   );
   await screen.findByRole("option", { name: "Gemini 3.8 Flash（動作未確認）" });
   const [provider, model] = screen.getAllByRole("combobox");
+  const embeddingLabels = serverCatalog
+    .filter((r: { kind?: string }) => r.kind === "embedding")
+    .map((r: { label: string }) => r.label);
+  const shownEmbeddings = () =>
+    Array.from((model as HTMLSelectElement).options).filter((option) =>
+      embeddingLabels.some((label: string) => option.text.startsWith(label)),
+    );
+  expect(embeddingLabels.length).toBeGreaterThan(0);
+  expect(shownEmbeddings()).toEqual([]);
   expect(model).toHaveValue("gemini-1.5-pro");
   expect(screen.getByText(/このモデルは利用できません/)).toBeInTheDocument();
   await user.selectOptions(model, "gemini-3.8-flash");
   expect(model).toHaveValue("gemini-3.8-flash");
   await user.selectOptions(provider, "azure");
   await waitFor(() => expect(model).toBeDisabled());
+  await screen.findByRole("option", { name: /^サーバー設定を使用/ });
   expect(provider).toBeEnabled();
   await user.selectOptions(provider, "openai");
   await screen.findByRole("option", { name: "GPT-5.6 Luna" });
+  expect(shownEmbeddings()).toEqual([]);
   expect(model).toBeEnabled();
   await user.selectOptions(model, "gpt-5.6-luna");
   expect(model).toHaveValue("gpt-5.6-luna");
