@@ -186,6 +186,8 @@ def package_shell(
         for slug, _, body, title in prepared
     }
     shutil.copytree(assets, output)
+    # GitHub Pages は既定で Jekyll を通し、_ で始まるディレクトリ（_next/）を配信しない。それを止める
+    (output / ".nojekyll").touch()
     (output / "index.html").write_text(index, encoding="utf-8")
     data = output / "data"
     (data / "reports").mkdir(parents=True)
