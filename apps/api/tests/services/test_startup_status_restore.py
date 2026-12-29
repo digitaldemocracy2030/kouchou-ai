@@ -284,3 +284,84 @@ def test_neither_response_nor_log_shows_the_content(server, capfd):
 
     output = "".join(capfd.readouterr())
     assert "secret-slug" not in text + output
+
+
+def _restart(server, monkeypatch, name="restarted"):
+    """ディスクが空の新しいサーバーで起動し直した時の、一覧を返す"""
+    server.use_server(name)
+    monkeypatch.setattr(report_status, "STATE_FILE", server.root / "data" / "report_status.json")
+    monkeypatch.setattr(report_status, "_report_status", {})
+    with _start() as client:
+        _wait_until_available(client)
+        return {report["slug"]: report["status"] for report in _list(client).json()}
+
+
+def _reason(slug):
+    path = report_launcher.settings.REPORT_DIR / slug / "hierarchical_status.json"
+    return json.loads(path.read_text(encoding="utf-8"))["error"]
+
+
+def _launch(monkeypatch, popen, slug="new"):
+    monkeypatch.setattr(report_launcher.subprocess, "Popen", popen)
+    monkeypatch.setattr(report_launcher, "_build_config", lambda _: {})
+    monkeypatch.setattr(report_launcher, "save_input_file", lambda _: None)
+    report_launcher.launch_report_generation(
+        ReportInput.model_construct(input=slug, question="問い", intro="", is_pubcom=False)
+    )
+
+
+def test_failed_report_keeps_its_reason_after_a_restart(server, monkeypatch):
+    with _start() as client:
+        _wait_until_available(client)
+        report_status.add_new_report_to_status(
+            ReportInput.model_construct(input="new", question="問い", intro="", is_pubcom=False)
+        )
+        report_launcher._monitor_process(SimpleNamespace(wait=lambda: 137), "new")
+
+    assert _restart(server, monkeypatch)["new"] == "error"
+    assert _reason("new") == report_launcher.SIGKILL_ERROR
+
+
+def test_report_that_could_not_start_stays_in_the_list_after_a_restart(server, monkeypatch):
+    def popen(*args, **kwargs):
+        raise OSError("cannot start")
+
+    with _start() as client:
+        _wait_until_available(client)
+        with pytest.raises(OSError):
+            _launch(monkeypatch, popen)
+
+    assert _restart(server, monkeypatch)["new"] == "error"
+    assert "cannot start" in _reason("new")
+
+
+def test_report_interrupted_by_a_restart_stays_in_the_list(server, monkeypatch):
+    """分析の途中で API が止まっても、一覧から消えず、再起動で中断されたと分かる"""
+    never_finished = threading.Event()
+    with _start() as client:
+        _wait_until_available(client)
+        monkeypatch.setattr(report_launcher, "_monitor_process", lambda *args: never_finished.wait(5))
+        _launch(monkeypatch, lambda *args, **kwargs: SimpleNamespace())
+
+    assert _restart(server, monkeypatch)["new"] == "error"
+    assert _reason("new") == report_launcher.INTERRUPTED_ERROR
+    never_finished.set()
+    # 2 回目の再起動でも、理由が残っている
+    assert _restart(server, monkeypatch, "restarted-again")["new"] == "error"
+    assert _reason("new") == report_launcher.INTERRUPTED_ERROR
+
+
+def test_storage_failure_does_not_stop_the_launch_or_hide_the_reason(server, monkeypatch):
+    with _start() as client:
+        _wait_until_available(client)
+
+        def upload_blob(self, data, overwrite=False):
+            raise ServiceRequestError("unreachable")
+
+        monkeypatch.setattr(FakeBlobClient, "upload_blob", upload_blob)
+        monkeypatch.setattr(report_launcher, "_monitor_process", lambda *args: None)
+        _launch(monkeypatch, lambda *args, **kwargs: SimpleNamespace())
+        report_launcher._settle_failed_report("new", "boom")
+
+    assert report_status.get_status("new") == "error"
+    assert _reason("new") == "boom"

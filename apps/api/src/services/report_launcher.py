@@ -17,10 +17,12 @@ from src.services.analysis_config import (
     resolve_analysis_mode,
 )
 from src.services.report_status import (
+    StatusStorageSyncError,
     add_new_report_to_status,
     invalidate_report_cache,
     load_status_as_reports,
     set_status_unless_deleted,
+    sync_status_to_storage,
     update_token_usage,
 )
 from src.services.report_sync import ReportSyncService
@@ -311,6 +313,41 @@ def _finalize_completed_report(slug: str) -> None:
     ReportSyncService().sync_status_file_to_storage()
 
 
+def _sync_status_or_log(slug: str) -> None:
+    """レポート一覧をストレージに同期する。失敗しても、分析の実行や元の例外の通知は妨げない"""
+    try:
+        sync_status_to_storage()
+    except StatusStorageSyncError as e:
+        logger.error(f"Failed to sync report status for {slug}: {e}")
+
+
+def _record_failure(slug: str, error: str | None) -> None:
+    """失敗したレポートの理由と status を記録し、理由をストレージへ同期する（一覧の同期は呼び出し側で行う）
+
+    画面に出す理由は hierarchical_status.json に入る。analysis.log は起動時に取得しないので同期しない。
+    実行中に削除されたレポートは deleted のまま保ち、理由も同期しない。
+    """
+    _ensure_error_status_payload(slug, error)
+    try:
+        updated = set_status_unless_deleted(slug, "error")
+    except ValueError:
+        logger.info(f"Skip status update for {slug}: report status entry not found")
+        return
+    if not updated:
+        return
+    try:
+        if not ReportSyncService().sync_report_file_to_storage(slug, "hierarchical_status.json"):
+            logger.error(f"Failed to sync the failure reason of {slug} to storage")
+    except Exception as e:
+        logger.error(f"Failed to sync the failure reason of {slug} to storage: {e}")
+
+
+def _settle_failed_report(slug: str, error: str | None) -> None:
+    """失敗を記録し、再起動後も一覧に残るように同期する"""
+    _record_failure(slug, error)
+    _sync_status_or_log(slug)
+
+
 INTERRUPTED_ERROR = "Report generation was interrupted by an API server restart"
 
 
@@ -354,8 +391,7 @@ def recover_interrupted_reports() -> None:
                 _settle_completed_report(slug)
             else:
                 logger.warning(f"Recovering interrupted report {slug}: marking as error")
-                _ensure_error_status_payload(slug, error_override=INTERRUPTED_ERROR)
-                set_status_unless_deleted(slug, "error")
+                _record_failure(slug, INTERRUPTED_ERROR)
         except Exception as e:
             logger.error(f"Failed to recover interrupted report {slug}: {e}")
 
@@ -410,8 +446,7 @@ def _monitor_process(process: subprocess.Popen, slug: str, log_file: Any | None 
             _finalize_completed_report(slug)
 
         else:
-            _ensure_error_status_payload(slug, _error_message_for_retcode(retcode))
-            set_status_unless_deleted(slug, "error")
+            _settle_failed_report(slug, _error_message_for_retcode(retcode))
     finally:
         if log_file is not None:
             log_file.close()
@@ -430,13 +465,6 @@ def _launch_analysis_process(cmd: list[str], slug: str, env: dict[str, str]) -> 
     return process
 
 
-def _set_report_status_if_present(slug: str, status: str) -> None:
-    try:
-        set_status_unless_deleted(slug, status)
-    except ValueError:
-        logger.info(f"Skip status update for {slug}: report status entry not found")
-
-
 def launch_report_generation(report_input: ReportInput, user_api_key: str | None = None) -> None:
     """
     analysis-core パッケージを subprocess で呼び出してレポート生成処理を開始する関数。
@@ -452,9 +480,10 @@ def launch_report_generation(report_input: ReportInput, user_api_key: str | None
             env["USER_API_KEY"] = user_api_key
 
         _launch_analysis_process(cmd, report_input.input, env)
+        # 分析の途中で API が再起動しても、一覧からレポートが消えないようにする
+        _sync_status_or_log(report_input.input)
     except Exception as e:
-        _ensure_error_status_payload(report_input.input, error_override=f"Failed to launch analysis-core: {e}")
-        _set_report_status_if_present(report_input.input, "error")
+        _settle_failed_report(report_input.input, f"Failed to launch analysis-core: {e}")
         logger.error(f"Error launching report generation: {e}")
         raise e
 
@@ -471,9 +500,9 @@ def launch_report_generation_from_config(config_path: Path, slug: str, user_api_
             env["USER_API_KEY"] = user_api_key
 
         _launch_analysis_process(cmd, slug, env)
+        _sync_status_or_log(slug)
     except Exception as e:
-        _ensure_error_status_payload(slug, error_override=f"Failed to launch analysis-core: {e}")
-        _set_report_status_if_present(slug, "error")
+        _settle_failed_report(slug, f"Failed to launch analysis-core: {e}")
         logger.error(f"Error launching report generation from config: {e}")
         raise e
 
@@ -493,7 +522,6 @@ def execute_aggregation(slug: str, user_api_key: str | None = None) -> bool:
         _launch_analysis_process(cmd, slug, env)
         return True
     except Exception as e:
-        _ensure_error_status_payload(slug, error_override=f"Failed to launch analysis-core: {e}")
-        _set_report_status_if_present(slug, "error")
+        _settle_failed_report(slug, f"Failed to launch analysis-core: {e}")
         logger.error(f"Error executing aggregation: {e}")
         return False
