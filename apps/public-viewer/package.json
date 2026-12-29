@@ -49,6 +49,6 @@
     "http-server": "^14.1.1",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^29.7.0",
-    "typescript": "^5"
+    "typescript": "^7"
   }
 }
