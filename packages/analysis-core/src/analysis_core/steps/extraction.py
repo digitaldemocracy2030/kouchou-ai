@@ -12,7 +12,7 @@ from tqdm import tqdm
 
 from analysis_core.core import update_progress
 from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids
-from analysis_core.services.anthropic_chat import BILLING_HINT
+from analysis_core.services.anthropic_chat import REJECTED_REQUEST_HINT
 from analysis_core.services.azure_hint import CHAT_ENV_PREFIX, CONFIG_FAILURE_NAMES, azure_config_hint
 from analysis_core.services.error_summary import summarize_exception
 from analysis_core.services.llm import (
@@ -82,7 +82,7 @@ class ExtractionBatchError(RuntimeError):
             f"意見抽出に失敗した回答が{len(failures)}件あります。分析を中断しました。理由: {reasons}。"
             f" ({'回答ID' if comment_ids is not None else 'batch index'} / error: {identifiers})"
             " 詳しい理由は分析ログにあります。" + (azure_config_hint(CHAT_ENV_PREFIX) if needs_azure_hint else "")
-            + (BILLING_HINT if needs_billing_hint else "")
+            + (REJECTED_REQUEST_HINT if needs_billing_hint else "")
         )
 
 
@@ -330,6 +330,11 @@ def extract_batch(
                 results[i] = result
         except LLMSafetyBlockError as e:
             blocked.add(i)
+            # 送り直しの末に止められた時は、それまでに受け取った応答の分を集計に入れる
+            token_input, token_output, token_total = token_usage_of_rejected_response(e)
+            pending["input"] += token_input
+            pending["output"] += token_output
+            pending["total"] += token_total
             logging.warning(
                 "コンテンツフィルタに止められたため、この回答を分析から除外します。%s %s: %s",
                 "回答ID" if comment_ids is not None else "batch index",

@@ -24,7 +24,7 @@ MISSING_SDK_MESSAGE = f"provider に anthropic を使うには anthropic の SDK
 MISSING_KEY_MESSAGE = (
     "ANTHROPIC_API_KEY が設定されていません。.env か環境変数に Anthropic の API キーを設定してください"
 )
-BILLING_HINT = "Anthropic のクレジット残高と、Claude Console で設定した利用上限も確認してください。"
+REJECTED_REQUEST_HINT = "Anthropic のクレジット残高と、Claude Console で設定した利用上限も確認してください。"
 
 _http_client: Any = None
 _http_client_lock = threading.Lock()
@@ -152,7 +152,7 @@ def request_to_anthropic(
         response = client.messages.create(**payload)
     except (anthropic.BadRequestError, anthropic.PaymentRequiredError) as error:
         # エラーの文面は、呼び出し側が秘密情報を伏せてログに出す
-        logging.error("Anthropic の API が要求を受け付けませんでした（HTTP %d）。%s", error.status_code, BILLING_HINT)
+        logging.error("Anthropic の API が要求を受け付けませんでした（HTTP %d）。%s", error.status_code, REJECTED_REQUEST_HINT)
         raise
 
     usage = _token_usage(response)

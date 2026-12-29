@@ -269,6 +269,13 @@ def test_tokens_are_counted_when_the_resend_hits_an_api_error(api):
     assert config["total_token_usage"] == 15
 
 
+def test_tokens_are_counted_when_the_resend_is_refused(api):
+    api.responses = [MALFORMED["max_tokens"], REFUSAL]
+    config = {}
+    assert extraction_module.extract_batch(["a"], "p", MODEL, 1, "anthropic", config=config) == [[]]
+    assert config["total_token_usage"] == 15
+
+
 @pytest.mark.parametrize("name", ["max_tokens", "schema_mismatch"])
 def test_labelling_resends_a_malformed_response_and_counts_its_tokens(api, name):
     api.responses = [MALFORMED[name], message('{"label": "l", "description": "d"}')]
