@@ -225,6 +225,27 @@ describe("useReportProgressPoll", () => {
     });
   });
 
+  it("工程が始まった後も、成功を挟めば失敗の合計が上限を超えてもポーリングを続ける", async () => {
+    // 失敗と成功を 12 回ずつ交互に返す（失敗の合計は上限の 10 回を超える）
+    for (let i = 0; i < 12; i++) {
+      mockFetch.mockRejectedValueOnce(new Error("Network error")).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ current_step: "extraction" }),
+      } as Response);
+    }
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ current_step: "completed" }) } as Response);
+
+    const { result } = renderHook(() => useReportProgressPoll("test-slug"));
+    for (let i = 0; i < 25; i++) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(5000);
+      });
+    }
+
+    expect(result.current.isError).toBe(false);
+    expect(result.current.progress).toBe("completed");
+  });
+
   it("例外による最大リトライ回数後にエラーが設定される", async () => {
     // maxRetriesより1多い11回の失敗した試行をモック
     for (let i = 0; i < 11; i++) {
