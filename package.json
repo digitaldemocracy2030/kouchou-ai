@@ -15,7 +15,7 @@
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
     "@playwright/test": "1.66.1",
-    "lefthook": "^1.11.8"
+    "lefthook": "^2.3.3"
   },
   "dependencies": {
     "@next/third-parties": "^16.5.3"
