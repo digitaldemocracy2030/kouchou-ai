@@ -228,7 +228,7 @@ make client-dev -j 3
 
 대규모 언어 모델(LLM)에는 편향이 있으며, 신뢰도가 낮은 결과를 생성할 수 있다고 알려져 있습니다. 저희는 이러한 문제를 줄이는 방법에 적극적으로 힘쓰고 있지만, 현 단계에서는 어떠한 보증도 드릴 수 없습니다. 특히 중요한 결정을 내릴 때는 이 앱의 출력 결과에만 의존하지 말고 반드시 내용을 검증해 주세요.
 
-책임의 소재(OSS 개발자／서비스 운영자／리포트 작성자의 3개 계층)에 대한 자세한 내용은 문서의 [결과의 신뢰성·한계·책임의 소재](https://digitaldemocracy2030.github.io/kouchou-ai/user-guide/reliability-and-responsibility/)（일본어）를 참조해 주세요.
+책임의 소재(OSS 개발자／서비스 운영자／리포트 작성자의 3개 계층)에 대한 자세한 내용은 문서의 [결과의 신뢰성·한계·책임의 소재](https://digitaldemocracy2030.github.io/kouchou-ai/user-guide/reliability-and-responsibility)（일본어）를 참조해 주세요.
 
 ## 주의 사항
 
