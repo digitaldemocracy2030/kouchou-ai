@@ -92,6 +92,47 @@ kouchou-translate --result outputs/<name>/hierarchical_result.json --languages e
 }
 ```
 
+### 投票で確かめたい文の候補（試作）
+
+分析が終わった `hierarchical_result.json` から、Polis などで人に賛否を聞く文の候補を書き出します。自由記述から分かるのは「何人が書いたか」で、「聞かれたら何人が賛成するか」ではありません。このコマンドは、支持率や合意を推定しません。
+
+```bash
+# 対象の件数だけ確認する（LLM を呼ばない）
+kouchou-vote-candidates --result outputs/<name>/hierarchical_result.json --dry-run
+
+# 結果 JSON と同じ場所に 2 つの CSV を書き出す（結果 JSON は書き換えない）
+kouchou-vote-candidates --result outputs/<name>/hierarchical_result.json
+```
+
+`python -m analysis_core.vote_candidates` でも同じです。プロバイダー・モデル・API キーの扱いは `kouchou-translate` と同じです。
+
+候補は 4 種類あります。
+
+| `kind` | `origin` | 内容 |
+|---|---|---|
+| `opinion` | `opinion` | 抽出された意見をそのまま使う |
+| `summary` | `llm` | 複数の意見に共通する考えをまとめる |
+| `tradeoff` | `llm` | 求めることに、費用や諦めるものを付ける |
+| `bridge` | `llm` | 違うグループの意見を両立させる |
+
+書き出すファイルは 2 つです。
+
+- `vote_candidates.csv`：人が確認するための一覧。
+  - `added_claims`：元の意見で裏づけられなかった主張。`tradeoff` の代償は、多くがここに入ります。
+  - `source_arg_ids` / `source_opinions`：裏づけになった意見。
+  - `unconfirmed_arg_ids`：LLM が根拠に挙げたが、照らし直すとその主張を述べていなかった意見。
+  - `similar_to`：似た文の id。LLM が書いた文に似た文があれば `excluded` を `yes` にし、投票用のファイルから外します。意見は、似た文があっても外しません。
+- `vote_candidates_polis.csv`：Polis の seed comments に取り込む形（`comment_text` の 1 列）。由来が投票に影響しないよう、順番を混ぜ、由来は書きません。投票の後は、Polis が書き出す `comments.csv` の `comment-body` と、上の一覧の `statement` を本文で突き合わせます。
+
+**投票にかける前に、必ず人が読んで選んでください。**
+
+- 裏づけと似た文の判定も LLM が行うので、間違いがあります。`added_claims` が空でも、元の意見を確かめてください。
+- 意見には、個人の名前、攻撃的な表現、投票に向かない事実の説明が含まれることがあります。このコマンドは取り除きません。
+- `opinion` は、抽出の工程で LLM が書き直した文です。回答者の原文は `source_comment_ids` から確かめられます。
+- 意見がグループごとに `--max-opinions`（既定 100）件を超えると、無作為に選んだ分だけを LLM に見せます。参照した件数は実行中に表示します。
+
+主な設定は、`--picks`（グループごとにそのまま使う意見、既定 4）、`--drafts`（グループごとの `summary` と `tradeoff`、各既定 1）、`--bridges`（既定 4）、`--level`（使う階層、既定 1）です。Polis は 25〜40 件を勧めているので、グループが多い時は `--picks` を減らしてください。
+
 ## プラグインシステム
 
 analysis-core は拡張可能なプラグインアーキテクチャを採用しています。
