@@ -250,6 +250,7 @@ def create_custom_intro(config) -> str:
             "openai": "OpenAI API",
             "gemini": "Google Gemini API",
             "openrouter": "OpenRouter API",
+            "anthropic": "Anthropic API",
             "local": "Local LLM",
         }
 

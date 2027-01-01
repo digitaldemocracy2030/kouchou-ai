@@ -215,6 +215,7 @@ class PipelineOrchestrator:
             plan_runs_step,
             resolve_user_api_key,
             validate_api_keys,
+            validate_chat_models,
             validate_embedding_keys,
         )
 
@@ -254,6 +255,7 @@ class PipelineOrchestrator:
             provider = normalized.get("provider", "openai")
             user_api_key = resolve_user_api_key(normalized)
             validate_api_keys(provider, user_api_key)
+            validate_chat_models(normalized, normalized["plan"], specs)
             if plan_runs_step(normalized["plan"], "embedding"):
                 validate_embedding_keys(provider, bool(normalized.get("is_embedded_at_local", False)), user_api_key)
 

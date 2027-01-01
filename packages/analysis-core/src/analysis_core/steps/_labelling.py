@@ -10,12 +10,19 @@ import openai
 from pydantic import ValidationError
 
 from analysis_core.services.error_summary import summarize_exception
-from analysis_core.services.llm import LLMRefusalError, raise_if_json_refusal, token_usage_of_rejected_response
+from analysis_core.services.llm import (
+    LLMMalformedResponseError,
+    LLMRefusalError,
+    raise_if_json_refusal,
+    token_usage_of_rejected_response,
+)
 
 _usage_lock = Lock()
 # 形式不正・途中切れの応答を受けたときに、同じクラスタを送り直す回数の上限（初回を含む）。
 # ラベル生成は送るたびに意見を選び直すので、送り直すと入力も変わる。
 LABELLING_MALFORMED_RESPONSE_MAX_ATTEMPTS = 3
+# 課金済みの応答が、プロバイダ関数の中で弾かれたことを表す例外（usage を持つ）
+_REJECTED_COMPLETION_ERRORS = (ValidationError, openai.LengthFinishReasonError, LLMMalformedResponseError)
 
 
 class InvalidLabelResponse(ValueError):
@@ -60,9 +67,7 @@ def record_usage(config, token_input, token_output, token_total):
 
 
 def _is_malformed_response(exc):
-    return isinstance(
-        exc, (InvalidLabelResponse, json.JSONDecodeError, ValidationError, openai.LengthFinishReasonError)
-    )
+    return isinstance(exc, (InvalidLabelResponse, json.JSONDecodeError, *_REJECTED_COMPLETION_ERRORS))
 
 
 def _record_usage_of_failed_completion(config, exc):
@@ -87,7 +92,7 @@ def _process_with_retry(process, cluster_id, stage, config=None):
         try:
             return process(cluster_id)
         except Exception as exc:
-            if isinstance(exc, (ValidationError, openai.LengthFinishReasonError)):
+            if isinstance(exc, _REJECTED_COMPLETION_ERRORS):
                 _record_usage_of_failed_completion(config, exc)
             if not _is_malformed_response(exc) or attempt >= LABELLING_MALFORMED_RESPONSE_MAX_ATTEMPTS:
                 raise

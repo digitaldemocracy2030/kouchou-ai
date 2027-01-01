@@ -12,9 +12,11 @@ from tqdm import tqdm
 
 from analysis_core.core import update_progress
 from analysis_core.core.utils import read_input_csv, reject_duplicate_comment_ids
+from analysis_core.services.anthropic_chat import REJECTED_REQUEST_HINT
 from analysis_core.services.azure_hint import CHAT_ENV_PREFIX, CONFIG_FAILURE_NAMES, azure_config_hint
 from analysis_core.services.error_summary import summarize_exception
 from analysis_core.services.llm import (
+    LLMMalformedResponseError,
     LLMRefusalError,
     LLMSafetyBlockError,
     request_to_chat_ai,
@@ -49,7 +51,17 @@ FAILURE_EXPLANATIONS = {
     "ValueError": "LLM の応答を解釈できませんでした",
     "ValidationError": "LLM の応答を解釈できませんでした",
     "LengthFinishReasonError": "LLM の応答が途中で切れました",
+    "LLMMalformedResponseError": "LLM の応答が途中で切れたか、決められた形式になりませんでした",
+    "PaymentRequiredError": "API の支払いに問題があります",
+    "EnforcedSpendLimitReachedError": "API の月の利用上限に達しました",
+    "OverloadedError": "API が混み合っています。時間をおいて再実行してください",
+    "ServiceUnavailableError": "API 側でエラーが起きました。時間をおいて再実行してください",
 }
+
+# Anthropic で、クレジット切れや利用上限が原因のことがある失敗
+_ANTHROPIC_BILLING_FAILURE_NAMES = frozenset(
+    {"BadRequestError", "PaymentRequiredError", "EnforcedSpendLimitReachedError"}
+)
 
 
 class ExtractionBatchError(RuntimeError):
@@ -63,10 +75,14 @@ class ExtractionBatchError(RuntimeError):
             for name in sorted(set(failures.values()))
         )
         needs_azure_hint = provider == "azure" and not CONFIG_FAILURE_NAMES.isdisjoint(failures.values())
+        needs_billing_hint = provider == "anthropic" and not _ANTHROPIC_BILLING_FAILURE_NAMES.isdisjoint(
+            failures.values()
+        )
         super().__init__(
             f"意見抽出に失敗した回答が{len(failures)}件あります。分析を中断しました。理由: {reasons}。"
             f" ({'回答ID' if comment_ids is not None else 'batch index'} / error: {identifiers})"
             " 詳しい理由は分析ログにあります。" + (azure_config_hint(CHAT_ENV_PREFIX) if needs_azure_hint else "")
+            + (REJECTED_REQUEST_HINT if needs_billing_hint else "")
         )
 
 
@@ -314,6 +330,11 @@ def extract_batch(
                 results[i] = result
         except LLMSafetyBlockError as e:
             blocked.add(i)
+            # 送り直しの末に止められた時は、それまでに受け取った応答の分を集計に入れる
+            token_input, token_output, token_total = token_usage_of_rejected_response(e)
+            pending["input"] += token_input
+            pending["output"] += token_output
+            pending["total"] += token_total
             logging.warning(
                 "コンテンツフィルタに止められたため、この回答を分析から除外します。%s %s: %s",
                 "回答ID" if comment_ids is not None else "batch index",
@@ -398,8 +419,8 @@ def extract_arguments(
                 user_api_key=user_api_key or os.getenv("USER_API_KEY"),
                 timeout_seconds=timeout_seconds,
             )
-        except (ValidationError, openai.LengthFinishReasonError) as error:
-            # SDK の構造化出力の parse が、途中で切れた・スキーマに合わない応答を弾いた
+        except (ValidationError, openai.LengthFinishReasonError, LLMMalformedResponseError) as error:
+            # 構造化出力の検証が、途中で切れた・スキーマに合わない応答を弾いた
             token_input, token_output, token_total = token_usage_of_rejected_response(error)
             total_input += token_input
             total_output += token_output
@@ -409,6 +430,11 @@ def extract_arguments(
                 raise
             _log_malformed_retry(error, attempt)
             continue
+        except Exception as error:
+            # 送り直しの途中で API エラーになっても、それまでに受け取った応答の分は課金されている
+            if total_tokens:
+                _attach_usage(error, total_input, total_output, total_tokens)
+            raise
 
         total_input += token_input
         total_output += token_output

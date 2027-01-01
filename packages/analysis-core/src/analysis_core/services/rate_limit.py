@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import random
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -38,7 +39,7 @@ RATE_LIMIT_PAUSE_SECONDS = 1.0
 RATE_LIMIT_DECREASE_INTERVAL_SECONDS = 5
 
 # 待っても直らない 429（課金枠の不足など）。送り直さずに送出する
-_NON_TRANSIENT_RATE_LIMIT_CODES = frozenset({"insufficient_quota"})
+_NON_TRANSIENT_RATE_LIMIT_CODES = frozenset({"insufficient_quota", "enforced_spend_limit_reached"})
 
 
 class AdaptiveConcurrencyLimiter:
@@ -133,10 +134,16 @@ def reset_rate_limiter() -> None:
     _limiter = AdaptiveConcurrencyLimiter()
 
 
+def rate_limit_error_types() -> tuple[type[Exception], ...]:
+    """429 を表す例外の型。Anthropic の SDK は任意の依存なので、読み込み済みの時だけ加える。"""
+    anthropic_error = getattr(sys.modules.get("anthropic"), "RateLimitError", None)
+    return (openai.RateLimitError,) if anthropic_error is None else (openai.RateLimitError, anthropic_error)
+
+
 def is_transient_rate_limit(error: BaseException) -> bool:
-    return isinstance(error, openai.RateLimitError) and getattr(error, "code", None) not in (
-        _NON_TRANSIENT_RATE_LIMIT_CODES
-    )
+    # 理由のコードは、OpenAI の SDK では code、Anthropic の SDK では error_code に入る
+    codes = {getattr(error, "code", None), getattr(error, "error_code", None)}
+    return isinstance(error, rate_limit_error_types()) and _NON_TRANSIENT_RATE_LIMIT_CODES.isdisjoint(codes)
 
 
 def retry_after_seconds(error: BaseException) -> float | None:
@@ -160,7 +167,7 @@ def retry_after_seconds(error: BaseException) -> float | None:
 def call_with_rate_limit(fn: Callable[[], T]) -> T:
     """``fn`` を同時実行数の制限の下で呼び、429 なら待って送り直す。
 
-    429 以外の例外と、待っても直らない 429（課金枠の不足）、待ち時間の上限を超えた 429 はそのまま送出する。
+    429 以外の例外と、待っても直らない 429（課金枠の不足、月の利用上限）、待ち時間の上限を超えた 429 はそのまま送出する。
     """
     limiter = _limiter
     deadline = time.monotonic() + RATE_LIMIT_MAX_WAIT_SECONDS
@@ -169,7 +176,7 @@ def call_with_rate_limit(fn: Callable[[], T]) -> T:
         limiter.acquire()
         try:
             result = fn()
-        except openai.RateLimitError as error:
+        except rate_limit_error_types() as error:
             limiter.release("rate_limited")
             remaining = deadline - time.monotonic()
             if not is_transient_rate_limit(error) or remaining <= 0:

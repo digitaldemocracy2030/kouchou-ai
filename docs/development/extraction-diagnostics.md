@@ -16,8 +16,8 @@
 `error_type` のうち、次の 2 つはモデル・プロバイダが応答本文を返さなかったことを表します。
 
 - `LLMRefusalError`: モデルが回答を拒否した（OpenAI 系の `message.refusal`）。
-- `LLMSafetyBlockError`: プロバイダの安全・コンテンツフィルタで入力または応答が止められた（OpenAI 系の `finish_reason=content_filter`、OpenAI・Azure OpenAI が入力を止めたときの 400 `code=content_filter`、Gemini の `block_reason` や `finish_reason=SAFETY` など）。抽出では、この種類の回答は除外して続けます。
+- `LLMSafetyBlockError`: プロバイダの安全・コンテンツフィルタで入力または応答が止められた（OpenAI 系の `finish_reason=content_filter`、OpenAI・Azure OpenAI が入力を止めたときの 400 `code=content_filter`、Gemini の `block_reason` や `finish_reason=SAFETY`、Anthropic の `stop_reason=refusal` など）。抽出では、この種類の回答は除外して続けます。
 
-形式不正の応答は `ValueError` などになります。
+形式不正の応答は `ValueError` などになります。Anthropic で応答が途中で切れた・決められた形式にならなかった時は `LLMMalformedResponseError` です。
 
 診断には原文が含まれます。公開レポートの出力先とは分け、通常のレポート配布に含めません。必要な入力だけを手元で確認し、調査終了後は診断ファイルを削除してください。API応答や例外本文は診断へ保存しません。実行ユーザーだけが読める権限で新規作成します。

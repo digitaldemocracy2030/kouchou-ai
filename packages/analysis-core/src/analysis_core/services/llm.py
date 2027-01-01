@@ -76,6 +76,17 @@ class GeminiRateLimitError(RuntimeError):
     """
 
 
+class LLMMalformedResponseError(ValueError):
+    """課金済みの応答を受け取ったが、途中で切れた・スキーマに合わないなどで使えなかった。
+
+    送り直せば直ることがあるので、抽出とラベル生成は同じ要求を決まった回数まで送り直す。
+    """
+
+    def __init__(self, message: str, usage: tuple[int, int, int]) -> None:
+        super().__init__(message)
+        self.usage = usage  # 入力・出力・合計。token_usage_of_rejected_response で読む
+
+
 # Gemini で応答本文が無いまま止まる finish_reason
 _GEMINI_BLOCK_REASONS = frozenset({"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "IMAGE_SAFETY"})
 # Gemini で入力が止められたときの block_reason（BLOCKED_REASON_UNSPECIFIED 以外）
@@ -254,6 +265,7 @@ def token_usage_of_rejected_response(error: Exception) -> tuple[int, int, int]:
 
     - 構造化出力の検証で弾かれた ValidationError：_parse_structured_completion が付けた usage
     - 途中切れの LengthFinishReasonError：SDK が付けた completion.usage
+    - LLMMalformedResponseError：作る時に渡した usage
     """
     usage = getattr(error, "usage", None)
     if isinstance(usage, tuple) and len(usage) == 3:
@@ -923,7 +935,7 @@ def request_to_chat_ai(
         model: 使用するモデル名
         is_json: JSONレスポンスを要求するかどうか
         json_schema: JSONスキーマ（Pydanticモデルまたは辞書）
-        provider: 使用するプロバイダー（"openai", "azure", "local", "openrouter", "gemini"）
+        provider: 使用するプロバイダー（"openai", "azure", "local", "openrouter", "gemini", "anthropic"）
         local_llm_address: ローカルLLMのアドレス（provider="local"の場合のみ使用）
         allow_flex: OpenAI の Flex（安いが遅い処理）を使ってよいか。すぐ応答がほしい接続確認では False にする
 
@@ -936,6 +948,7 @@ def request_to_chat_ai(
         - provider="local": ローカルLLM（OllamaやLM Studio）を使用
         - provider="openrouter": OpenRouter APIを使用（OpenAIやGeminiのモデルにアクセス可能）
         - provider="gemini": Google Gemini APIを使用
+        - provider="anthropic": Anthropic (Claude) APIを使用（埋め込みは無い）
         - 429（rate limit）は失敗として返さず、待って送り直す。同時に送る数もプロセス全体で自動で下げる
           （services/rate_limit.py）。Gemini は 429 を独自に送り直すので、この仕組みを通さない。
     """
@@ -984,6 +997,10 @@ def _dispatch_chat_request(
         return request_to_openrouter_chatcompletion(
             messages, model, is_json, json_schema, user_api_key, timeout_seconds
         )
+    elif provider == "anthropic":
+        from analysis_core.services.anthropic_chat import request_to_anthropic
+
+        return request_to_anthropic(messages, model, is_json, json_schema, user_api_key, timeout_seconds)
     else:
         raise ValueError(f"Unknown provider: {provider}")
 
@@ -1074,6 +1091,8 @@ def request_to_embed(
         return request_to_gemini_embed(args, resolved_model, user_api_key)
     elif provider == "openrouter":
         raise NotImplementedError("OpenRouter embedding support is not implemented yet")
+    elif provider == "anthropic":
+        raise NotImplementedError("Anthropic has no embedding API. Enable is_embedded_at_local.")
     elif provider == "local":
         address = local_llm_address or "localhost:11434"
         return request_to_local_llm_embed(args, model, address)

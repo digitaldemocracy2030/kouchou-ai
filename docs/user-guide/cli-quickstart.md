@@ -83,7 +83,7 @@ comment-id,comment-body,source
 | `question` | 分析の問い（概要生成に使用） |
 | `input` | CSVファイル名（拡張子なし、`inputs/` からの相対パス） |
 | `model` | 使用するLLMモデル（`gpt-5.6-luna`, `gpt-5.6-terra` など。省略すると `gpt-5.6-luna`） |
-| `provider` | LLMプロバイダー（`openai`, `azure`, `gemini`, `openrouter`, `local`） |
+| `provider` | LLMプロバイダー（`openai`, `azure`, `gemini`, `openrouter`, `local`, `anthropic`） |
 | `is_embedded_at_local` | ローカルでエンベディングを行うか |
 | `embedding.model` | 埋め込みモデル。チャット用の `model` とは独立に指定でき、省略時は `text-embedding-3-small`。`provider` が `openai` の場合は `text-embedding-3-small` / `text-embedding-3-large` が選択可能（`gemini` は自動的に `gemini-embedding-001` に解決、`is_embedded_at_local: true` ではローカル埋め込みを使用） |
 | `purpose` | 分析の用途（`general` / `public_comment`）。省略時は `general`。`public_comment` は[パブリックコメントを分析する](#パブリックコメントを分析する実験的)を参照 |
@@ -650,6 +650,33 @@ export GEMINI_API_KEY="your-key"
   "model": "gemini-3.5-flash-lite"
 }
 ```
+
+### Anthropic (Claude) を使用する
+
+抽出・ラベル・要約を Claude で行い、埋め込みは手元で計算します。CLI だけの機能で、管理画面からは選べません。
+
+> 実際の Anthropic の API ではまだ動作を確かめていません（偽の応答を使ったテストだけ）。日本語の抽出・ラベルの品質も未確認です。最初は `extraction.limit` を 10 件ほどにして試してください。
+
+```bash
+pip install 'kouchou-ai-analysis-core[anthropic,embeddings,clustering]'
+export ANTHROPIC_API_KEY="your-key"
+```
+
+```json
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "is_embedded_at_local": true
+}
+```
+
+- `model` は必須です。省略すると既定の GPT のモデル名になるので、開始時にエラーで止まります。モデル ID と価格は [Anthropic の価格ページ](https://platform.claude.com/docs/en/about-claude/pricing)を見てください。
+- Anthropic には埋め込みの API がないので、`is_embedded_at_local` を `true` にします。
+- 一部の工程だけ別の Claude のモデルにするには、`"hierarchical_overview": {"model": "claude-sonnet-5-6"}` のように、工程ごとに `model` を書きます。
+- Claude の契約に付く API クレジットを使うには、[クレジットの説明](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)に沿って Claude Console の organization と紐付け、その organization の API キーを使います。残高が尽きると、分析は途中で止まります。
+- 意見の抽出で Claude が安全上の理由で応答しなかった回答は、その回答だけを除いて分析を続けます。除いた件数と回答 ID は、分析のログに出ます。ほかの工程（ラベル・要約と、任意の `opinion_classification`・`opinion_stance` など）で応答しなかった時は、分析が止まります。
+- 1 回の応答は、思考の分も含めて 16,000 トークンまでです。`llm_grouping.use_all_arguments` を `true` にすると、意見の件数が多い時に割り当ての応答が途中で切れ、分析が止まります。その時は `false`（既定）に戻し、件数を分けて割り当ててください。
+- 環境変数 `ANTHROPIC_BASE_URL` を設定していると、回答はその接続先に送られます。
 
 ## 10. output validation の位置づけ
 
