@@ -235,7 +235,7 @@ make client-dev -j 3
 
 大規模言語モデル（LLM）にはバイアスがあり、信頼性の低い結果を生成することが知られています。私たちはこれらの問題を軽減する方法に積極的に取り組んでいますが、現段階ではいかなる保証も提供することはできません。特に重要な決定を下す際は、本アプリの出力結果のみに依存せず、必ず内容を検証してください。
 
-責任の所在（OSS 開発者／サービス運営者／レポート作成者の 3 レイヤー）の詳細は、ドキュメントの[結果の信頼性・限界・責任の所在](https://digitaldemocracy2030.github.io/kouchou-ai/user-guide/reliability-and-responsibility/)を参照してください。
+責任の所在（OSS 開発者／サービス運営者／レポート作成者の 3 レイヤー）の詳細は、ドキュメントの[結果の信頼性・限界・責任の所在](https://digitaldemocracy2030.github.io/kouchou-ai/user-guide/reliability-and-responsibility)を参照してください。
 
 ## 注意事項
 
