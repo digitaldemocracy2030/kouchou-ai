@@ -38,7 +38,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19",
     "jest": "^30.5.2",
-    "jest-environment-jsdom": "^29.7.0",
+    "jest-environment-jsdom": "^30.5.2",
     "typescript": "^5"
   }
 }
