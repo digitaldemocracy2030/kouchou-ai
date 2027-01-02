@@ -10,6 +10,7 @@
 "use client";
 
 import { OriginalComments } from "@/components/report/OriginalComments";
+import { SearchHighlight } from "@/components/report/SearchHighlight";
 import { Button } from "@/components/ui/button";
 import { groupArgumentsByCluster, splitArgumentsByFilter, toIdSet } from "@/lib/argumentIndex";
 import { useMessages } from "@/lib/i18n/LanguageContext";
@@ -108,6 +109,7 @@ function ArgumentsDisplay({
   showOriginalComments,
   disclosureGroup,
   showSourceLinks = false,
+  searchQuery,
 }: {
   arguments: Argument[];
   // フィルタ済み意見 ID の Set（undefined = フィルタなし）。配列の includes による線形探索を避けるため Set で受け取る
@@ -118,6 +120,8 @@ function ArgumentsDisplay({
   disclosureGroup: string;
   // 出典リンクを出すか（レポート設定 enable_source_link）。URL の無い意見には出さない
   showSourceLinks?: boolean;
+  // 意見検索の検索語。一致した箇所に印を付ける（#1421）
+  searchQuery?: string;
 }) {
   const messages = useMessages();
   const [showAll, setShowAll] = useState(false);
@@ -148,7 +152,7 @@ function ArgumentsDisplay({
           return (
             <Box as="li" key={arg.arg_id} mb={2} opacity={isFiltered ? 0.4 : 1}>
               <Text fontSize="sm" color="gray.700">
-                {arg.argument}
+                <SearchHighlight text={arg.argument} query={searchQuery} />
               </Text>
               {showSourceLinks && arg.url && (
                 <Link
@@ -535,6 +539,7 @@ export function HierarchyListChart({
               showOriginalComments={config?.enable_original_comments}
               disclosureGroup={disclosureGroup}
               showSourceLinks={showSourceLinks}
+              searchQuery={textSearch}
             />
           </Box>
         )}

@@ -58,6 +58,7 @@ export const scatterPlugin: ChartPlugin = {
       modeResult,
       selectedChart,
       filteredArgumentIds,
+      textSearch,
       showClusterLabels,
       showConvexHull,
       onHover,
@@ -80,6 +81,7 @@ export const scatterPlugin: ChartPlugin = {
         onHover={onHover}
         showClusterLabels={showClusterLabels}
         filteredArgumentIds={filteredArgumentIds}
+        textSearch={textSearch}
         config={result.config}
         comments={result.comments}
         showConvexHull={
