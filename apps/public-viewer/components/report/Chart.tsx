@@ -4,9 +4,11 @@ import type { ChartRenderContext } from "@/components/charts/plugins/types";
 import { FullscreenToolbar } from "@/components/report/FullscreenToolbar";
 import { LanguageToggle } from "@/components/report/LanguageToggle";
 import { Switch } from "@/components/ui/switch";
+import { FAQ_ITEM_IDS, faqItemHref } from "@/lib/faqAnchors";
 import { useMessages } from "@/lib/i18n/LanguageContext";
 import type { ChartType, Result } from "@/type";
-import { Box, Center, Dialog, Portal, Text } from "@chakra-ui/react";
+import { Box, Center, Dialog, Link, Portal, Text } from "@chakra-ui/react";
+import NextLink from "next/link";
 
 // Ensure plugins are loaded
 ensurePluginsLoaded();
@@ -136,7 +138,21 @@ export function Chart({
   // 全画面は会場で投影されることがあり、見ている人は「?」を開けないので、字を大きくして出す（#1212）
   const scatterCaption = isScatter && (
     <Text flexShrink={0} px={3} py={1} textAlign="center" color="gray.600" fontSize={isFullscreen ? "md" : "xs"}>
-      {messages.scatterCaption}
+      <span>{messages.scatterCaption}</span>
+      {/* 「よくあるご質問」の該当の項目へ（#1420）。全画面は投影して見せることがあり、押すと図から離れるので出さない。
+          絞り込みなどの状態を失わないよう、別のタブで開く */}
+      {!isFullscreen && (
+        <Link asChild ml={2} color="inherit" textDecoration="underline">
+          <NextLink
+            href={faqItemHref(FAQ_ITEM_IDS.scatterAxes)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={messages.scatterCaptionFaqLinkLabel}
+          >
+            {messages.scatterCaptionFaqLink}
+          </NextLink>
+        </Link>
+      )}
     </Text>
   );
 
