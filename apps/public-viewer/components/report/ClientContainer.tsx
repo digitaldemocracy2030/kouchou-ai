@@ -131,7 +131,12 @@ export function ClientContainer({ result }: Props) {
     () => getDenseClusters(result.clusters || [], maxDensity, minValue),
     [result.clusters, maxDensity, minValue],
   );
-  const isDenseGroupEnabled = !isDenseGroupEmpty;
+  // LLM 直接グルーピングのレポートでは、density_rank_percentile が密度ではなく件数の順位になっている（#1427）。
+  // 「濃い意見」は意見の密度から選ぶものなので、このモードのレポートでは使わせない。
+  // 使わせると、件数が最少のグループ（「未分類」のこともある）だけが「濃い意見」として残る
+  const hasDensity = result.config?.analysis_mode !== "llm_grouping";
+  const isDenseGroupEnabled = hasDensity && !isDenseGroupEmpty;
+  const isTreemapDenseOnly = hasDensity && treemapDensityEnabled;
 
   const disabledModeOverrides = useMemo(() => ({ scatterDensity: !isDenseGroupEnabled }), [isDenseGroupEnabled]);
   const modes = useMemo(
@@ -221,7 +226,7 @@ export function ClientContainer({ result }: Props) {
   // --- フィルタ済み結果を派生計算（stale closure問題を解消） ---
   const filteredResult = useMemo(() => {
     if (selectedChart === "treemap") {
-      return treemapDensityEnabled
+      return isTreemapDenseOnly
         ? applyTreemapDensityFilter(result, densityFilteredClusters, filteredArgIds)
         : { ...result, filteredArgumentIds: filteredArgIds };
     }
@@ -251,14 +256,14 @@ export function ClientContainer({ result }: Props) {
       clusters: combinedClusters,
       filteredArgumentIds: filteredArgIds,
     };
-  }, [result, filteredArgIds, selectedChart, densityFilteredClusters, treemapDensityEnabled]);
+  }, [result, filteredArgIds, selectedChart, densityFilteredClusters, isTreemapDenseOnly]);
 
   const visibleTreemapLevel = useMemo(
     () =>
-      selectedChart === "treemap" && treemapDensityEnabled
+      selectedChart === "treemap" && isTreemapDenseOnly
         ? resolveFilteredTreemapLevel(treemapLevel, result, filteredResult)
         : treemapLevel,
-    [selectedChart, treemapDensityEnabled, treemapLevel, result, filteredResult],
+    [selectedChart, isTreemapDenseOnly, treemapLevel, result, filteredResult],
   );
   useEffect(() => {
     if (visibleTreemapLevel !== treemapLevel) setTreemapLevel(visibleTreemapLevel);
@@ -400,8 +405,8 @@ export function ClientContainer({ result }: Props) {
           showConvexHull={showConvexHull}
           treemapLevel={visibleTreemapLevel}
           onTreeZoom={setTreemapLevel}
-          treemapDensityEnabled={treemapDensityEnabled}
-          onTreemapDensityChange={setTreemapDensityEnabled}
+          treemapDensityEnabled={isTreemapDenseOnly}
+          onTreemapDensityChange={hasDensity ? setTreemapDensityEnabled : undefined}
           onSelectCluster={setSelectedClusterId}
           oppositionClusterIds={oppositionClusterIds}
           oppositionClusterId={oppositionOrigin?.clusterId}

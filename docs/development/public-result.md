@@ -104,7 +104,7 @@
 | キー | 用途 |
 |---|---|
 | `question`, `intro` | レポートの問いと、件数・モデルを添えた説明文 |
-| `model`, `provider`, `is_embedded_at_local`, `analysis_mode` | モデル名の表示、レイアウトの既定 |
+| `model`, `provider`, `is_embedded_at_local`, `analysis_mode` | モデル名の表示、レイアウトの既定。`analysis_mode` が `llm_grouping` のレポートでは、クラスタの `density_rank_percentile` が密度ではなく件数の順位なので、「濃い意見」の絞り込みを出しません |
 | `enable_source_link`, `enable_original_comments` | 出典リンク・元コメント表示の有無 |
 | `plan[]` | 各ステップの `step` / `run` / `reason` |
 | `extraction` | `workers` / `limit` / `properties` / `categories` / `category_batch_size` / `source_code` / `prompt` / `model` |

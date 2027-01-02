@@ -518,6 +518,72 @@ describe("階層図の密度フィルター", () => {
   });
 });
 
+describe("LLM 直接グルーピングのレポートの「濃い意見」（#1427）", () => {
+  // analysis-core の llm_grouping が書く形: グループは 1 段で、density_rank_percentile は密度ではなく
+  // 件数の順位（最多が 1.0、最少が 0.0）。「未分類」は割り当てが決まらなかった意見の置き場
+  const clusters = [
+    { id: "0", parent: "", level: 0, label: "全意見のグループ", value: 40, density_rank_percentile: 0 },
+    { id: "g1", parent: "0", level: 1, label: "交通", value: 14, density_rank_percentile: 1 },
+    { id: "g2", parent: "0", level: 1, label: "教育", value: 11, density_rank_percentile: 2 / 3 },
+    { id: "g3", parent: "0", level: 1, label: "防災", value: 9, density_rank_percentile: 1 / 3 },
+    { id: "unassigned", parent: "0", level: 1, label: "未分類", value: 6, density_rank_percentile: 0 },
+  ].map((cluster) => ({ ...cluster, takeaway: "" }));
+  const opinions = clusters
+    .filter((cluster) => cluster.level === 1)
+    .flatMap((cluster) =>
+      Array.from({ length: cluster.value }, (_, i) => ({
+        arg_id: `${cluster.id}-${i}`,
+        argument: `${cluster.label}の意見 ${i}`,
+        cluster_ids: ["0", cluster.id],
+        comment_id: 0,
+        x: 0,
+        y: 0,
+        p: 0,
+      })),
+    );
+  const visualizationConfig = {
+    version: "1.0",
+    enabledCharts: ["scatterAll", "scatterDetail", "scatterDensity", "treemap", "hierarchyList"],
+    defaultChart: "treemap",
+  };
+  const report = (analysis_mode?: string) =>
+    ({
+      clusters,
+      arguments: opinions,
+      visualizationConfig,
+      config: { ...(fixture as unknown as Result).config, analysis_mode },
+    }) as unknown as Partial<Result>;
+  const switchName = "濃い意見グループに絞る";
+  const ALL = "0,g1,g2,g3,unassigned";
+
+  it("階層図に「濃い意見グループに絞る」を出さない（出すと、件数が最少の「未分類」だけが残る）", async () => {
+    await renderViewer(report("llm_grouping"));
+    expect(screen.getByTestId("treemap")).toHaveAttribute("data-clusters", ALL);
+    expect(screen.queryByRole("switch", { name: switchName })).not.toBeInTheDocument();
+    await flush();
+  });
+
+  it("散布図の「濃い意見」も選べない（押しても切り替わらない）", async () => {
+    await renderViewer(report("llm_grouping"));
+    fireEvent.click(screen.getByRole("radio", { name: "濃い意見" }));
+    await flush();
+    // 表示されている図で確かめる（階層図のまま、全部のグループが出ている）
+    expect(screen.getByTestId("treemap")).toHaveAttribute("data-clusters", ALL);
+    expect(screen.queryByTestId("scatter")).not.toBeInTheDocument();
+  });
+
+  it("通常のクラスタリングのレポートは、グループが 1 段でも、これまでどおり絞り込める", async () => {
+    // 同じ値でも、通常のクラスタリングでは座標から計算した密度の順位なので、絞り込みに意味がある
+    for (const mode of ["hierarchical", undefined]) {
+      const view = await renderViewer(report(mode));
+      const toggle = screen.getByRole("switch", { name: switchName });
+      fireEvent.click(toggle);
+      await waitFor(() => expect(screen.getByTestId("treemap")).toHaveAttribute("data-clusters", "0,unassigned"));
+      view.unmount();
+    }
+  });
+});
+
 describe("管理画面と共有する表示の一覧（#1312）", () => {
   it("組み込みプラグインのモードと一致する", () => {
     expect(chartRegistry.getAllModes().map(({ id }) => id)).toEqual([...REPORT_CHART_IDS]);

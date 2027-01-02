@@ -166,6 +166,9 @@ export type Config = {
   provider?: string; // LLM プロバイダ（openai / azure / gemini / openrouter / local）。古いレポートには無い
   intro: string; // イントロダクションの説明文
   is_embedded_at_local: boolean; // ローカルで埋め込みを生成するかどうか
+  // 分析の方式。"hierarchical"（既定）か "llm_grouping"（LLM 直接グルーピング）。古いレポートには無い。
+  // "llm_grouping" のクラスタの density_rank_percentile は、密度ではなく件数の順位（#1427）
+  analysis_mode?: string | null;
   enable_source_link?: boolean; // ソースリンク機能を有効にするかどうか
   enable_original_comments?: boolean; // 元コメント本文を公開レポートに含めるかどうか（true のとき comments に本文が入る）
   extraction: {
