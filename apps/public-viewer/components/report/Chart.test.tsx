@@ -200,7 +200,7 @@ describe("散布図の下の一行の説明（#1212）", () => {
   });
 
   describe("よくあるご質問の該当の項目へのリンク（#1420）", () => {
-    const LINK_NAME = "縦軸と横軸について、よくあるご質問で詳しく読む（別のタブで開きます）";
+    const LINK_NAME = "詳しく（縦軸と横軸について、よくあるご質問を別のタブで開きます）";
 
     it("通常の表示では、軸の項目を別のタブで開くリンクを添える", async () => {
       await renderFullscreen({ result, isFullscreen: false });
@@ -246,6 +246,8 @@ describe("散布図の下の一行の説明（#1212）", () => {
     await flush();
     expect(screen.getByText("The axes have no meaning")).toBeVisible();
     // よくあるご質問は日本語だけなので、そのことをリンクの字に添える（#1420）
-    expect(screen.getByRole("link", { name: /FAQ \(in Japanese/ })).toHaveTextContent("Learn more (Japanese)");
+    expect(screen.getByRole("link", { name: /^Learn more \(Japanese\): opens the FAQ entry/ })).toHaveTextContent(
+      "Learn more (Japanese)",
+    );
   });
 });
