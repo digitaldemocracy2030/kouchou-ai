@@ -124,9 +124,10 @@ it("散布図の点をクリックしたときは、選ばれたカードだけ�
 it("カードの見出しを押すと、そのクラスタを開いた階層表示へ移る", async () => {
   await renderDetailView();
 
-  fireEvent.click(screen.getAllByRole("link")[0]);
+  // 図の下の一行にも「よくあるご質問」へのリンクがあるので（#1420）、カードの見出しは名前で選ぶ
+  const firstLevel2 = [...fixture.clusters].filter((c) => c.level === 2).sort((a, b) => b.value - a.value)[0];
+  fireEvent.click(screen.getByRole("link", { name: firstLevel2.label }));
   await flush();
 
-  const firstLevel2 = [...fixture.clusters].filter((c) => c.level === 2).sort((a, b) => b.value - a.value)[0];
   expect(screen.getByTestId("treemap")).toHaveAttribute("data-level", firstLevel2.id);
 });

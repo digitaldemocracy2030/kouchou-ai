@@ -199,6 +199,31 @@ describe("散布図の下の一行の説明（#1212）", () => {
     expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
   });
 
+  describe("よくあるご質問の該当の項目へのリンク（#1420）", () => {
+    const LINK_NAME = "縦軸と横軸について、よくあるご質問で詳しく読む（別のタブで開きます）";
+
+    it("通常の表示では、軸の項目を別のタブで開くリンクを添える", async () => {
+      await renderFullscreen({ result, isFullscreen: false });
+      const link = screen.getByRole("link", { name: LINK_NAME });
+      expect(link).toHaveTextContent("詳しく");
+      // 配下パスや末尾のスラッシュは Next が足すので、行き先の項目だけを確かめる
+      expect(link.getAttribute("href")).toMatch(/\/faq\/?#scatter-axes$/);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    });
+
+    it("全画面では出さない（投影して見せる場面で、押すと図から離れてしまうため）", async () => {
+      await renderFullscreen({ result });
+      expect(screen.getByText(CAPTION)).toBeVisible();
+      expect(screen.queryByRole("link", { name: LINK_NAME })).not.toBeInTheDocument();
+    });
+
+    it("散布図でない図には出さない", async () => {
+      await renderFullscreen({ result, selectedChart: "treemap", isFullscreen: false });
+      expect(screen.queryByRole("link", { name: LINK_NAME })).not.toBeInTheDocument();
+    });
+  });
+
   it("英語表示では英語で出す", async () => {
     window.history.replaceState(null, "", "/report-1?lang=en");
     render(
@@ -220,5 +245,7 @@ describe("散布図の下の一行の説明（#1212）", () => {
     );
     await flush();
     expect(screen.getByText("The axes have no meaning")).toBeVisible();
+    // よくあるご質問は日本語だけなので、そのことをリンクの字に添える（#1420）
+    expect(screen.getByRole("link", { name: /FAQ \(in Japanese/ })).toHaveTextContent("Learn more (Japanese)");
   });
 });
