@@ -115,6 +115,8 @@ type Props = {
   showClusterLabels?: boolean;
   // フィルター適用後の引数IDのリストを受け取り、フィルターに該当しないポイントの表示を変更する
   filteredArgumentIds?: string[];
+  // 意見検索の検索語。点の吹き出しで、一致した箇所を太字にする（#1421）
+  textSearch?: string;
   config?: Config; // ソースリンク機能の有効/無効を制御するため
   // 元コメント本文（comment_id → 本文）。config.enable_original_comments が true のときだけホバーに出す
   comments?: Comments;
@@ -185,6 +187,7 @@ export function ScatterChart({
   onHover,
   showClusterLabels,
   filteredArgumentIds, // フィルター済みIDリスト（フィルター条件に合致する引数のID）
+  textSearch = "",
   config,
   comments,
   showConvexHull,
@@ -209,17 +212,24 @@ export function ScatterChart({
     (clusterId: string) => argumentsByCluster.get(clusterId) ?? NO_ARGUMENTS,
     [argumentsByCluster],
   );
-  // 意見本文の折り返し（wrapJapaneseText）は全意見分だと重いので、意見ごとに 1 回だけ計算して覚えておく
-  const wrappedTextCacheRef = useRef(new WeakMap<Argument, string>());
-  const wrapArgumentText = useCallback((arg: Argument) => {
-    const cache = wrappedTextCacheRef.current;
-    let text = cache.get(arg);
-    if (text === undefined) {
-      text = wrapJapaneseText(arg.argument, 30);
-      cache.set(arg, text);
-    }
-    return text;
-  }, []);
+  // 意見本文の折り返し（wrapJapaneseText）は全意見分だと重いので、意見ごとに 1 回だけ計算して覚えておく。
+  // 検索語と一致した箇所を太字にするので（#1421）、検索語が変わったら覚えたものを捨てる
+  const wrappedTextCacheRef = useRef({ query: "", cache: new WeakMap<Argument, string>() });
+  const wrapArgumentText = useCallback(
+    (arg: Argument) => {
+      if (wrappedTextCacheRef.current.query !== textSearch) {
+        wrappedTextCacheRef.current = { query: textSearch, cache: new WeakMap() };
+      }
+      const cache = wrappedTextCacheRef.current.cache;
+      let text = cache.get(arg);
+      if (text === undefined) {
+        text = wrapJapaneseText(arg.argument, 30, textSearch);
+        cache.set(arg, text);
+      }
+      return text;
+    },
+    [textSearch],
+  );
 
   // 元コメント本文をホバーに添える。レポート作成者が公開を明示した（config.enable_original_comments）ときだけ出し、
   // 長文はホバー枠に収まるよう先頭だけにする

@@ -50,6 +50,13 @@ function renderList(props: { clusterList: Cluster[]; filteredArgumentIds?: strin
 
 const expandedCount = () => screen.queryAllByRole("button", { name: "折りたたむ" }).length;
 
+/**
+ * 表示されている意見を、文の全体で探す。
+ * 検索中は一致した箇所が <mark> で分かれ（#1421）、getByText では文の全体と比べられないので、段落の文で比べる
+ */
+const shownOpinions = (text: string) =>
+  screen.queryAllByText((_, node) => node?.tagName === "P" && node.textContent === text);
+
 // 「全体」→ 子要素を表示 → 大分類 1_1 → 子要素を表示 → 2_1 → 個別データを表示、まで開く
 function expandDown() {
   fireEvent.click(screen.getAllByRole("button", { name: "展開する" })[0]);
@@ -200,17 +207,17 @@ describe("HierarchyListChart のテキスト検索（#1205）", () => {
     renderSearch({ filteredArgumentIds: ["A4"], textSearch: "A4" });
     // 全体・1_2・2_2 の 3 グループが開き、一致しない 1_1 の枝は閉じたまま
     expect(expandedCount()).toBe(3);
-    expect(screen.getByText("意見 A4")).toBeInTheDocument();
-    expect(screen.queryByText("意見 A1")).not.toBeInTheDocument();
+    expect(shownOpinions("意見 A4")).toHaveLength(1);
+    expect(shownOpinions("意見 A1")).toHaveLength(0);
   });
 
   it("後から検索しても開き、検索語を変えると新しく一致した枝も開く", () => {
     const rerender = renderSearch({});
     expect(expandedCount()).toBe(0);
     rerender({ filteredArgumentIds: ["A1"], textSearch: "A1" });
-    expect(screen.getByText("意見 A1")).toBeInTheDocument();
+    expect(shownOpinions("意見 A1")).toHaveLength(1);
     rerender({ filteredArgumentIds: ["A4"], textSearch: "A4" });
-    expect(screen.getByText("意見 A4")).toBeInTheDocument();
+    expect(shownOpinions("意見 A4")).toHaveLength(1);
   });
 
   it("属性フィルタだけ（検索語なし）のときは自動では開かない", () => {
@@ -229,10 +236,63 @@ describe("HierarchyListChart のテキスト検索（#1205）", () => {
       cluster_ids: ["0", "1_1", "2_1"],
     })) as Argument[];
     renderSearch({ argumentList: many, filteredArgumentIds: ["M11"], textSearch: "M11" });
-    expect(screen.getByText("意見 M11")).toBeInTheDocument();
+    expect(shownOpinions("意見 M11")).toHaveLength(1);
     // 10 件まで表示し、残り 2 件は「さらに表示」の奥
     expect(screen.getByText(/さらに表示/)).toBeInTheDocument();
-    expect(screen.queryByText("意見 M10")).not.toBeInTheDocument();
+    expect(shownOpinions("意見 M10")).toHaveLength(0);
+  });
+
+  describe("一致した文言の強調（#1421）", () => {
+    const marks = () => [...document.querySelectorAll("mark")].map((mark) => mark.textContent);
+
+    it("検索語と一致した箇所だけに印を付け、文そのものは変えない", () => {
+      renderSearch({ filteredArgumentIds: ["A4"], textSearch: "A4" });
+      expect(marks()).toEqual(["A4"]);
+      expect(shownOpinions("意見 A4")).toHaveLength(1);
+    });
+
+    it("大文字と小文字を区別せず、前後の空白を除いた検索語で探す（絞り込みと同じ規則）", () => {
+      renderSearch({ filteredArgumentIds: ["A4"], textSearch: "  a4 " });
+      // 表示するのは元の文の字（大文字のまま）
+      expect(marks()).toEqual(["A4"]);
+    });
+
+    it("1 つの文に何度も出てくるときは、全部に印を付ける", () => {
+      const repeated = [{ ...args[0], argument: "バスが来ない。バス停も遠い。" }, ...args.slice(1)];
+      renderSearch({ argumentList: repeated, filteredArgumentIds: ["A1"], textSearch: "バス" });
+      expect(marks()).toEqual(["バス", "バス"]);
+      expect(shownOpinions("バスが来ない。バス停も遠い。")).toHaveLength(1);
+    });
+
+    it("同じグループの、一致しない意見には印を付けない", () => {
+      renderSearch({ filteredArgumentIds: ["A1"], textSearch: "A1" });
+      expect(marks()).toEqual(["A1"]);
+      // 一致しない A2 は薄く出るだけで、文は 1 つのまま
+      expect(screen.getByText("意見 A2")).toBeInTheDocument();
+    });
+
+    it("検索を解除すると、印が消えて元の表示に戻る", () => {
+      const rerender = renderSearch({ filteredArgumentIds: ["A4"], textSearch: "A4" });
+      expect(marks()).toEqual(["A4"]);
+      rerender({});
+      expect(marks()).toEqual([]);
+      expect(screen.getByText("意見 A4")).toBeInTheDocument();
+    });
+
+    it("属性の絞り込みだけ（検索語なし）では、印を付けない", () => {
+      renderSearch({ filteredArgumentIds: ["A4"] });
+      fireEvent.click(screen.getByRole("button", { name: "すべて開く" }));
+      expect(screen.getByText("意見 A4")).toBeInTheDocument();
+      expect(marks()).toEqual([]);
+    });
+
+    it("意見の文に HTML の記号があっても、そのまま字として表示する", () => {
+      const html = [{ ...args[0], argument: "<b>バス</b> & <script>" }, ...args.slice(1)];
+      renderSearch({ argumentList: html, filteredArgumentIds: ["A1"], textSearch: "バス" });
+      expect(marks()).toEqual(["バス"]);
+      expect(shownOpinions("<b>バス</b> & <script>")).toHaveLength(1);
+      expect(document.querySelector("script")).toBeNull();
+    });
   });
 });
 
@@ -286,16 +346,16 @@ describe("HierarchyListChart の指定グループを開いた表示（#1207）"
 
     // 全体・1_1・2_1 だけが開き、検索に一致した A4 の 1_2 の枝は閉じたまま
     expect(expandedCount()).toBe(3);
-    expect(screen.getByText("意見 A1")).toBeInTheDocument();
-    expect(screen.queryByText("意見 A4")).not.toBeInTheDocument();
+    expect(shownOpinions("意見 A1")).toHaveLength(1);
+    expect(shownOpinions("意見 A4")).toHaveLength(0);
 
     // 同じ検索のまま再描画されても開かない
     view.rerender(element(matches, "意見"));
-    expect(screen.queryByText("意見 A4")).not.toBeInTheDocument();
+    expect(shownOpinions("意見 A4")).toHaveLength(0);
 
     // 検索語を変えたら、一致したグループを自動で開く
     view.rerender(element(["A4"], "A4"));
-    expect(screen.getByText("意見 A4")).toBeInTheDocument();
+    expect(shownOpinions("意見 A4")).toHaveLength(1);
   });
 
   it("対立軸ビューから戻るときは、散布図から開いたグループより戻り先を優先する", () => {
