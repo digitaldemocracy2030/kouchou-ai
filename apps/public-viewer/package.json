@@ -33,7 +33,7 @@
     "react-icons": "^5.7.0",
     "react-plotly.js": "^4.1.0",
     "react-window": "^1.8.11",
-    "plotly.js": "^4.3.1",
+    "plotly.js": "^4.4.0",
     "polybooljs": "1.2.2"
   },
   "devDependencies": {
