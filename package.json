@@ -13,7 +13,7 @@
     "clean": "pnpm -r exec rm -rf node_modules dist .next"
   },
   "devDependencies": {
-    "@biomejs/biome": "1.9.4",
+    "@biomejs/biome": "2.6.12",
     "@playwright/test": "1.66.1",
     "lefthook": "^1.11.8"
   },
